@@ -1,7 +1,0 @@
-{
-  "/recipes/create/page": "app/recipes/create/page.js",
-  "/page": "app/page.js",
-  "/diet-dashboard/page": "app/diet-dashboard/page.js",
-  "/login/page": "app/login/page.js",
-  "/register/page": "app/register/page.js"
-}
