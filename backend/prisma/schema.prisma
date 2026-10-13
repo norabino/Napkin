@@ -1,0 +1,220 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum FoodSource {
+  CIQUAL
+  OPEN_FOOD_FACTS
+  CUSTOM
+  FATSECRET
+  USDA
+  EDAMAM
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
+enum Role {
+  PATIENT
+  DIETITIAN
+  ADMIN
+}
+
+enum Goal {
+  WEIGHT_LOSS
+  MUSCLE_GAIN
+}
+
+enum Sex {
+  MALE
+  FEMALE
+}
+
+enum AccountStatus {
+  PENDING
+  ACTIVE
+}
+
+model User {
+  id             String     @id @default(uuid())
+  email          String     @unique
+  passwordHash   String
+  firstName      String
+  lastName       String
+  age            Int
+  weight         Float
+  height         Float
+  sex            Sex        @default(MALE)
+  
+  baseMetabolism Float?     // MB_kcal
+  status         AccountStatus @default(PENDING)
+  
+  role           Role       @default(PATIENT)
+  goal           Goal       @default(WEIGHT_LOSS)
+  pinnedReminder String?
+
+  targetCalories Int        @default(2000)
+  targetProteins Float      @default(150.0)
+  targetCarbs    Float      @default(250.0)
+  targetFats     Float      @default(70.0)
+
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  dailyLogs      DailyLog[]
+  customFoods    Food[]     @relation("UserCustomFoods")
+  
+  sentMessages     Message[]  @relation("SentMessages")
+  receivedMessages Message[]  @relation("ReceivedMessages")
+  recipesCreated          Recipe[]      @relation("RecipesCreated")
+  appointmentsAsPatient   Appointment[] @relation("PatientAppointments")
+  appointmentsAsDietitian Appointment[] @relation("DietitianAppointments")
+
+  @@map("users")
+}
+
+model Food {
+  id          String     @id @default(uuid())
+  barcode     String?    @unique
+  name        String
+  brand       String?
+  source      FoodSource @default(CIQUAL)
+
+  calories    Float
+  proteins    Float      @default(0)
+  carbs       Float      @default(0)
+  fats        Float      @default(0)
+  fiber       Float?     @default(0)
+
+  createdById String?
+  createdBy   User?      @relation("UserCustomFoods", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  mealItems         MealItem[]
+  recipeIngredients RecipeIngredient[]
+
+  @@index([name])
+  @@index([barcode])
+  @@map("foods")
+}
+
+model DailyLog {
+  id        String     @id @default(uuid())
+  date      DateTime   @db.Date
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  items     MealItem[]
+
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([userId, date])
+  @@map("daily_logs")
+}
+
+model MealItem {
+  id            String   @id @default(uuid())
+  dailyLogId    String
+  dailyLog      DailyLog @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+
+  foodId        String
+  food          Food     @relation(fields: [foodId], references: [id])
+
+  mealType      MealType @default(LUNCH)
+  weightInGrams Float
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("meal_items")
+}
+
+model Message {
+  id         String   @id @default(uuid())
+  senderId   String
+  receiverId String
+  content    String
+  recipeId   String?
+
+  sender     User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  recipe     Recipe?  @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+
+  createdAt  DateTime @default(now())
+
+  @@map("messages")
+}
+
+model Recipe {
+  id           String             @id @default(uuid())
+  name         String
+  instructions String?
+  creatorId    String
+  creator      User               @relation("RecipesCreated", fields: [creatorId], references: [id], onDelete: Cascade)
+
+  ingredients  RecipeIngredient[]
+  messages     Message[]
+
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@map("recipes")
+}
+
+model RecipeIngredient {
+  id            String   @id @default(uuid())
+  recipeId      String
+  recipe        Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  foodId        String
+  food          Food     @relation(fields: [foodId], references: [id], onDelete: Restrict)
+  weightInGrams Float
+
+  @@map("recipe_ingredients")
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+model Appointment {
+  id          String   @id @default(uuid())
+  patientId   String
+  dietitianId String
+  date        DateTime
+  status      AppointmentStatus @default(SCHEDULED)
+  notes       String?
+
+  patient     User     @relation("PatientAppointments", fields: [patientId], references: [id], onDelete: Cascade)
+  dietitian   User     @relation("DietitianAppointments", fields: [dietitianId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("appointments")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  message   String
+  type      String   @default("INFO")
+  userId    String?  // Destinataire (la diététicienne). Si null, admin global.
+  patientId String?  // Patient concerné
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("notifications")
+}

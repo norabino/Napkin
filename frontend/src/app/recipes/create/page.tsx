@@ -1,0 +1,269 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { Search, Loader2, Plus, Trash2, ChefHat, Save, ArrowLeft } from 'lucide-react';
+import Link from 'next/link';
+
+interface Food {
+  id: string;
+  name: string;
+  brand?: string;
+  calories: number;
+  proteins: number;
+  carbs: number;
+  fats: number;
+  source: string;
+}
+
+interface RecipeIngredient {
+  food: Food;
+  grams: number;
+}
+
+export default function CreateRecipe() {
+  const [name, setName] = useState('');
+  const [instructions, setInstructions] = useState('');
+  
+  // Search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [results, setResults] = useState<Food[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  
+  // Recipe state
+  const [ingredients, setIngredients] = useState<RecipeIngredient[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [success, setSuccess] = useState(false);
+
+  // Computed total macros
+  const totalMacros = ingredients.reduce(
+    (acc, item) => {
+      const ratio = item.grams / 100;
+      return {
+        calories: acc.calories + item.food.calories * ratio,
+        proteins: acc.proteins + item.food.proteins * ratio,
+        carbs: acc.carbs + item.food.carbs * ratio,
+        fats: acc.fats + item.food.fats * ratio,
+      };
+    },
+    { calories: 0, proteins: 0, carbs: 0, fats: 0 }
+  );
+
+  useEffect(() => {
+    if (searchQuery.trim().length < 2) {
+      setResults([]);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setIsLoading(true);
+      try {
+        const res = await fetch(`http://localhost:4000/api/foods/search?q=${encodeURIComponent(searchQuery)}`);
+        if (!res.ok) throw new Error(`Erreur HTTP`);
+        const data = await res.json();
+        setResults(data);
+      } catch (err) {
+        console.error('Erreur:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const addIngredient = (food: Food) => {
+    // Prevent duplicates, just increase grams or ignore? Let's just add it with 100g default
+    if (ingredients.find(i => i.food.id === food.id)) return;
+    setIngredients([...ingredients, { food, grams: 100 }]);
+    setSearchQuery('');
+    setResults([]);
+  };
+
+  const updateGrams = (foodId: string, grams: string) => {
+    const val = parseFloat(grams);
+    setIngredients(ingredients.map(item => 
+      item.food.id === foodId ? { ...item, grams: isNaN(val) ? 0 : val } : item
+    ));
+  };
+
+  const removeIngredient = (foodId: string) => {
+    setIngredients(ingredients.filter(item => item.food.id !== foodId));
+  };
+
+  const saveRecipe = async () => {
+    if (!name || ingredients.length === 0) return;
+    
+    setIsSaving(true);
+    try {
+      const res = await fetch('http://localhost:4000/api/recipes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          instructions,
+          creatorId: 'ID_DIETETICIENNE_MOCK', // TODO: Connecter avec la vraie session
+          ingredients: ingredients.map(i => ({
+            foodId: i.food.id,
+            weightInGrams: i.grams
+          }))
+        })
+      });
+
+      if (res.ok) {
+        setSuccess(true);
+        setTimeout(() => setSuccess(false), 3000);
+        setName('');
+        setInstructions('');
+        setIngredients([]);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-6 p-6">
+      <div className="flex items-center gap-4 mb-8">
+        <Link href="/" className="text-slate-400 hover:text-emerald-400 transition-colors p-2 bg-slate-900 rounded-lg">
+          <ArrowLeft className="w-5 h-5" />
+        </Link>
+        <h1 className="text-2xl font-bold text-slate-100 flex items-center gap-2">
+          <ChefHat className="w-6 h-6 text-emerald-400" />
+          Créer une Recette
+        </h1>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Colonne de gauche: Infos Recette */}
+        <div className="space-y-6">
+          <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+            <div>
+              <label className="text-sm font-medium text-slate-400 block mb-1.5">Nom de la recette *</label>
+              <input 
+                type="text" 
+                value={name}
+                onChange={e => setName(e.target.value)}
+                placeholder="Ex: Salade césar allégée..."
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="text-sm font-medium text-slate-400 block mb-1.5">Instructions de préparation</label>
+              <textarea 
+                value={instructions}
+                onChange={e => setInstructions(e.target.value)}
+                placeholder="Étape 1: Couper le poulet en dés..."
+                rows={5}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-emerald-500 resize-none"
+              />
+            </div>
+          </section>
+
+          {/* Résumé des Macros (Total Recette) */}
+          <section className="bg-emerald-500/10 border border-emerald-500/20 p-5 rounded-xl">
+            <h3 className="text-emerald-400 font-semibold mb-3 text-sm">Valeurs nutritionnelles (Totales)</h3>
+            <div className="grid grid-cols-4 gap-2 text-center text-sm">
+              <div className="bg-slate-900/50 p-2 rounded border border-emerald-500/10">
+                <span className="block text-slate-400 text-xs mb-1">Calories</span>
+                <span className="font-bold text-slate-200">{Math.round(totalMacros.calories)}</span>
+              </div>
+              <div className="bg-slate-900/50 p-2 rounded border border-emerald-500/10">
+                <span className="block text-slate-400 text-xs mb-1">Prot.</span>
+                <span className="font-bold text-slate-200">{totalMacros.proteins.toFixed(1)}g</span>
+              </div>
+              <div className="bg-slate-900/50 p-2 rounded border border-emerald-500/10">
+                <span className="block text-slate-400 text-xs mb-1">Gluc.</span>
+                <span className="font-bold text-slate-200">{totalMacros.carbs.toFixed(1)}g</span>
+              </div>
+              <div className="bg-slate-900/50 p-2 rounded border border-emerald-500/10">
+                <span className="block text-slate-400 text-xs mb-1">Lip.</span>
+                <span className="font-bold text-slate-200">{totalMacros.fats.toFixed(1)}g</span>
+              </div>
+            </div>
+          </section>
+
+          <button 
+            onClick={saveRecipe}
+            disabled={!name || ingredients.length === 0 || isSaving}
+            className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-3 rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
+            Enregistrer la recette
+          </button>
+          
+          {success && (
+            <p className="text-emerald-400 text-sm text-center font-medium">Recette enregistrée avec succès !</p>
+          )}
+        </div>
+
+        {/* Colonne de droite: Ingrédients */}
+        <div className="space-y-4">
+          <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+            <h2 className="text-base font-semibold text-slate-100 mb-2">Ingrédients</h2>
+            
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Chercher un ingrédient..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-4 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+              />
+              {isLoading && (
+                <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-400 animate-spin" />
+              )}
+            </div>
+
+            {/* Résultats de recherche */}
+            {results.length > 0 && (
+              <div className="border border-slate-800 rounded-lg overflow-hidden max-h-48 overflow-y-auto">
+                {results.map((food) => (
+                  <div
+                    key={food.id}
+                    onClick={() => addIngredient(food)}
+                    className="p-2 border-b border-slate-800 last:border-b-0 flex justify-between items-center hover:bg-slate-800 cursor-pointer text-sm"
+                  >
+                    <span className="text-slate-200 truncate pr-2">{food.name}</span>
+                    <Plus className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Liste des ingrédients ajoutés */}
+            <div className="mt-6 space-y-3">
+              {ingredients.length === 0 ? (
+                <p className="text-sm text-slate-500 text-center py-4 italic">Aucun ingrédient ajouté.</p>
+              ) : (
+                ingredients.map((item) => (
+                  <div key={item.food.id} className="flex items-center gap-3 bg-slate-950 p-3 rounded-lg border border-slate-800">
+                    <div className="flex-1 truncate">
+                      <p className="text-sm font-medium text-slate-200 truncate">{item.food.name}</p>
+                      <p className="text-xs text-slate-500">{item.food.calories} kcal/100g</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input 
+                        type="number" 
+                        value={item.grams || ''} 
+                        onChange={(e) => updateGrams(item.food.id, e.target.value)}
+                        className="w-16 bg-slate-900 border border-slate-700 rounded text-sm text-center py-1 text-slate-200 focus:outline-none focus:border-emerald-500"
+                      />
+                      <span className="text-xs text-slate-400">g</span>
+                      <button onClick={() => removeIngredient(item.food.id)} className="text-slate-500 hover:text-rose-400 p-1 ml-1">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
