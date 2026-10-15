@@ -1,4 +1,4 @@
-.PHONY: all up down clean fclean re install
+.PHONY: all up down clean fclean re install db-import db-seed db-translate typecheck
 
 all: up
 
@@ -7,13 +7,13 @@ install:
 	cd backend && npm install
 	cd frontend && npm install
 
-# Démarre la base de données via Docker Compose
+# Démarre toute la stack via Docker Compose
 up:
-	docker compose up -d
+	docker compose up --build -d
 	@echo "--------------------------------------------------------"
-	@echo "✅ Base de données PostgreSQL démarrée (port 5432)."
-	@echo "👉 Pour le backend : cd backend && npm run start"
-	@echo "👉 Pour le frontend : cd frontend && npm run dev"
+	@echo "✅ Stack Docker démarrée : PostgreSQL, backend et frontend."
+	@echo "👉 Frontend : http://localhost:3000"
+	@echo "👉 Backend : http://localhost:4000"
 	@echo "--------------------------------------------------------"
 
 # Arrête les conteneurs Docker
@@ -32,3 +32,14 @@ fclean:
 
 # Relance proprement à partir de zéro
 re: fclean install up
+
+db-import:
+	docker compose exec backend npm run db:import-ciqual
+db-seed:
+	docker compose exec backend npm run db:seed
+db-translate:
+	docker compose exec backend npm run db:translate-ciqual
+# Vérifie les types (backend en strict, frontend) dans les conteneurs
+typecheck:
+	docker compose exec backend npm run typecheck
+	docker compose exec frontend npx tsc --noEmit

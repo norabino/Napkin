@@ -5,7 +5,11 @@
   "scripts": {
     "start": "tsx src/server.ts",
     "db:migrate": "prisma migrate dev",
-    "db:import-ciqual": "tsx importCiqual.ts ./ciqual.csv"
+    "db:deploy": "prisma migrate deploy",
+    "db:import-ciqual": "tsx importCiqual.ts ./ciqual.csv",
+    "db:translate-ciqual": "tsx translate-foods.ts ./ciqual.csv",
+    "db:seed": "tsx seed.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
