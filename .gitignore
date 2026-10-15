@@ -1,5 +1,15 @@
+# Dépendances et builds
 node_modules
-# Keep environment variables out of version control
-.env
-
+.next
+dist
 /generated/prisma
+*.tsbuildinfo
+
+# Variables d'environnement (secrets) : ne jamais les versionner
+.env
+.env.*
+!.env.example
+
+# Divers
+.DS_Store
+*.log
