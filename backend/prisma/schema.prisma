@@ -31,6 +31,24 @@ enum Role {
 }
 
 
+// Étiquettes cliniques attribuées par Clara (catalogue et nutriments associés : src/tags.ts)
+enum PatientTag {
+  MCV
+  RENAL_FAILURE
+  DIABETES
+  CHOLESTEROL
+  CYCLE_DISORDERS
+  VEGETARIAN
+  VEGAN
+  SMOKER
+  PRECONCEPTION
+  PREGNANT
+  CHILD
+  OSTEOPOROSIS
+  MENOPAUSE
+  ATHLETE
+}
+
 enum Sex {
   MALE
   FEMALE
@@ -58,6 +76,7 @@ model User {
   role           Role       @default(PATIENT)
   pinnedReminder String?
   nap            Float?     // Niveau d'activité physique attribué par la diététicienne (AET = MB × NAP)
+  tags           PatientTag[] @default([]) // étiquettes cliniques attribuées par Clara
 
   // Photo du visage (obligatoire à l'inscription), recadrée en 256×256 côté navigateur
   avatar          Bytes?
@@ -100,6 +119,17 @@ model Food {
   carbs       Float      @default(0)
   fats        Float      @default(0)
   fiber       Float?     @default(0)
+
+  // Micronutriments pour 100 g (null = valeur inconnue), suivis selon les étiquettes du patient
+  saturatedFat Float?    // g
+  sugars       Float?    // g
+  salt         Float?    // g
+  potassium    Float?    // mg
+  iron         Float?    // mg
+  vitaminC     Float?    // mg
+  folate       Float?    // µg (vitamine B9)
+  vitaminD     Float?    // µg
+  calcium      Float?    // mg
 
   createdById String?
   createdBy   User?      @relation("UserCustomFoods", fields: [createdById], references: [id], onDelete: SetNull)

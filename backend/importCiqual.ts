@@ -4,6 +4,7 @@
 //
 // - normalise les en-têtes (retours à la ligne, espaces, casse)
 // - ignore les aliments sans valeur énergétique (filtrage kcal)
+// - importe les micronutriments suivis par les étiquettes (AGS, sucres, sel, K, Fe, vit. C, B9, D, Ca)
 // - noms français officiels (ciqual-noms-fr.csv), sinon traduction mot à mot des libellés anglais
 // - upsert par code CIQUAL (stocké dans barcode = "CIQUAL-<code>") : on peut relancer l'import sans doublons
 
@@ -60,6 +61,7 @@ async function main() {
           carbs: f.carbs,
           fats: f.fats,
           fiber: f.fiber,
+          ...f.micros,
         };
         return prisma.food.upsert({
           where: { barcode: ciqualBarcode(f.code) },

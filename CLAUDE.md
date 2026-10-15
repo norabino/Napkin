@@ -121,16 +121,16 @@ frontend/src/
 
 ## 🥗 Nutrition & Planning
 - [ ] **Gestion des Recettes** : Onglet de création de recettes + génération automatique de la liste de courses associée.
-- [ ] **Planning Alimentaire** : Élaboration des menus de la semaine et centralisation de la liste de courses globale.
+- [ ] **Planning Alimentaire** : Élaboration des menus de la semaine et centralisation de la liste de courses globale.²
 
 ## 🏷️ Tagging & Alertes Nutritives (Gestion Diététicien)
-- [ ] **Tags de Profiling Initial** : Prise/Perte de poids, Diabète, Femme enceinte, etc. (à configurer avant ou après validation).
+- [ ] **Tags de Profiling Initial** : Diabète, Femme enceinte, etc. (à configurer avant ou après validation).
 - [ ] **Tags Cliniques & Règles d'Association Nutriments** :
-  - **Mcv** $\rightarrow$ Sel, Acides Gras Saturés (AGS)
-  - **Insuffisance Rénale / DFG** $\rightarrow$ Sel, Potassium ($K^+$)
-  - **Diabète** $\rightarrow$ Glucides, Sucres
-  - **Cholestérol / Triglycérides** $\rightarrow$ AGS
-  - **Troubles du cycle / Végétarien / Végane** $\rightarrow$ Fer
-  - **Fumeurs** $\rightarrow$ Vitamine C (Acide ascorbique)
-  - **Pré-conception** $\rightarrow$ Vitamine B9
-  - **Enfants / Ostéoporose / Ménopause / Sportifs** $\rightarrow$ Vitamine D, Calcium
+  - **Maladies cardio-vasculaires** -> Sel, Acides Gras Saturés (AGS)
+  - **Insuffisance Rénale / DFG** -> Sel, Potassium (k+)
+  - **Diabète** -> Glucides, Sucres
+  - **Cholestérol / Triglycérides** -> AGS
+  - **Troubles du cycle / Végétarien / Végane** -> Fer
+  - **Fumeurs** -> Vitamine C (Acide ascorbique)
+  - **Pré-conception** -> Vitamine B9
+  - **Enfants / Ostéoporose / Ménopause / Sportifs** -> Vitamine D, Calcium

@@ -10,6 +10,7 @@ import { signToken, verifyToken } from './token';
 import { currentUser, requireAuth, requireRole, toPublicUser } from './auth';
 import { baseMetabolismKcal, computeTargets, heightToMeters, recomputeProfile } from './nutrition';
 import { normalizeSearch, rankFoods, searchTokens } from './search';
+import { nutrientTargets, TAG_KEYS, tagCatalog } from './tags';
 
 const app = express();
 const httpServer = createServer(app);
@@ -89,6 +90,27 @@ function offProductToFood(p: any, barcode: string): Prisma.FoodCreateInput | nul
     carbs: Number(n.carbohydrates_100g) || 0,
     fats: Number(n.fat_100g) || 0,
     fiber: Number(n.fiber_100g) || 0,
+    ...offMicros(n),
+  };
+}
+
+// Micronutriments Open Food Facts : valeurs pour 100 g exprimées en g → converties en mg / µg.
+// Absent → null (inconnu), pas 0.
+function offMicros(n: Record<string, unknown>) {
+  const v = (key: string, factor = 1) => {
+    const x = Number(n[`${key}_100g`]);
+    return n[`${key}_100g`] !== undefined && n[`${key}_100g`] !== '' && Number.isFinite(x) ? x * factor : null;
+  };
+  return {
+    saturatedFat: v('saturated-fat'),
+    sugars: v('sugars'),
+    salt: v('salt'),
+    potassium: v('potassium', 1000),
+    iron: v('iron', 1000),
+    vitaminC: v('vitamin-c', 1000),
+    folate: v('vitamin-b9', 1e6) ?? v('folates', 1e6),
+    vitaminD: v('vitamin-d', 1e6),
+    calcium: v('calcium', 1000),
   };
 }
 
@@ -214,8 +236,10 @@ app.post('/api/auth/login', async (req, res) => {
   return res.json({ message: 'Connexion réussie', user: toPublicUser(user), token: signToken(user.id, user.role) });
 });
 
+// nutrientTargets : micronutriments suivis selon les étiquettes posées par Clara (src/tags.ts)
 app.get('/api/auth/me', requireAuth({ allowPending: true }), (req, res) => {
-  res.json({ user: currentUser(req) });
+  const user = currentUser(req);
+  res.json({ user, nutrientTargets: nutrientTargets(user) });
 });
 
 // Le patient peut remplacer sa photo
@@ -320,16 +344,18 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
 // ---------------------------------------------------------------------------
 // Journal alimentaire (DailyLog / MealItem) de l'utilisateur connecté
 // ---------------------------------------------------------------------------
+async function dayItems(userId: string, day: Date) {
+  const log = await prisma.dailyLog.findUnique({
+    where: { userId_date: { userId, date: day } },
+    include: { items: { include: mealItemInclude, orderBy: { createdAt: 'desc' } } },
+  });
+  return log?.items ?? [];
+}
+
 app.get('/api/logs/:date', requireAuth(), async (req, res) => {
   const day = parseDay(param(req, 'date'));
   if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
-
-  const log = await prisma.dailyLog.findUnique({
-    where: { userId_date: { userId: currentUser(req).id, date: day } },
-    include: { items: { include: mealItemInclude, orderBy: { createdAt: 'desc' } } },
-  });
-
-  return res.json({ date: param(req, 'date'), items: log?.items ?? [] });
+  return res.json({ date: param(req, 'date'), items: await dayItems(currentUser(req).id, day) });
 });
 
 app.post('/api/logs/:date/items', requireAuth(), async (req, res) => {
@@ -401,6 +427,7 @@ const patientSelect = {
   targetProteins: true,
   targetCarbs: true,
   targetFats: true,
+  tags: true,
   createdAt: true,
 } satisfies Prisma.UserSelect;
 
@@ -476,7 +503,7 @@ const findPatient = (id: string) => prisma.user.findFirst({ where: { id, role: '
 // Prévient le patient que ses objectifs ont changé (son journal se met à jour en direct)
 async function emitTargetsUpdated(patientId: string) {
   const fresh = await prisma.user.findUnique({ where: { id: patientId } });
-  if (fresh) io.to(userRoom(patientId)).emit('targets_updated', { user: toPublicUser(fresh) });
+  if (fresh) io.to(userRoom(patientId)).emit('targets_updated', { user: toPublicUser(fresh), nutrientTargets: nutrientTargets(fresh) });
 }
 
 app.get('/api/users/:id', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
@@ -491,7 +518,39 @@ app.get('/api/users/:id', requireAuth(), requireRole('DIETITIAN'), async (req, r
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
 
   const { weightEntries, notesAbout, ...profile } = patient;
-  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout });
+  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout, nutrientTargets: nutrientTargets(profile) });
+});
+
+// Catalogue des étiquettes (libellés + nutriments suivis)
+app.get('/api/tags', requireAuth(), requireRole('DIETITIAN'), (_req, res) => {
+  res.json(tagCatalog());
+});
+
+// Étiquettes d'un patient : remplacées en bloc, modifiables à tout moment
+app.put('/api/users/:id/tags', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const tags: unknown = req.body?.tags;
+  if (!Array.isArray(tags) || !tags.every((t) => isOneOf(TAG_KEYS, t))) {
+    return res.status(400).json({ error: 'Étiquettes invalides.' });
+  }
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+
+  const updated = await prisma.user.update({
+    where: { id: patient.id },
+    data: { tags: [...new Set(tags)] },
+    select: patientSelect,
+  });
+  await emitTargetsUpdated(patient.id);
+  return res.json({ patient: updated, nutrientTargets: nutrientTargets(updated) });
+});
+
+// Journal d'un jour du patient, consulté par Clara (lecture seule)
+app.get('/api/users/:id/logs/:date', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const day = parseDay(param(req, 'date'));
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  return res.json({ date: param(req, 'date'), items: await dayItems(patient.id, day) });
 });
 
 // Ajustement à tout moment : soit le NAP (→ AET = MB × NAP), soit directement l'AET (→ NAP = AET / MB)

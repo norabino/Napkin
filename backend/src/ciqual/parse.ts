@@ -13,7 +13,24 @@ export interface CiqualFood {
   carbs: number;
   fats: number;
   fiber: number;
+  micros: Record<MicroKey, number | null>;
 }
+
+// Micronutriments importés (null = valeur absente dans CIQUAL, différent de 0)
+export type MicroKey = 'saturatedFat' | 'sugars' | 'salt' | 'potassium' | 'iron' | 'vitaminC' | 'folate' | 'vitaminD' | 'calcium';
+
+// En-têtes normalisés, export anglais puis français
+const MICRO_PATTERNS: Record<MicroKey, RegExp[]> = {
+  saturatedFat: [/^fa saturated \(g/, /^ag saturés \(g/],
+  sugars: [/^sugars \(g/, /^sucres \(g/],
+  salt: [/^salt \(g/, /^sel chlorure de sodium \(g/],
+  potassium: [/^potassium \(mg/],
+  iron: [/^iron \(mg/, /^fer \(mg/],
+  vitaminC: [/^vitamin c \(mg/, /^vitamine c \(mg/],
+  folate: [/^vitamin b9 or total folates \(µg/, /^vitamine b9 ou folates totaux \(µg/],
+  vitaminD: [/^vitamin d \(µg/, /^vitamine d \(µg/],
+  calcium: [/^calcium \(mg/],
+};
 
 export interface ColumnMap {
   code: string;
@@ -24,6 +41,7 @@ export interface ColumnMap {
   carbs: string;
   fats: string;
   fiber: string | null;
+  micros: Partial<Record<MicroKey, string>>;
 }
 
 // Les en-têtes CIQUAL contiennent des retours à la ligne et des espaces multiples :
@@ -64,7 +82,13 @@ export function detectColumns(headers: string[]): ColumnMap {
     throw new Error(`Colonnes CIQUAL introuvables : ${missing.join(', ')}`);
   }
 
-  return { code, name, nameIsEnglish: !nameFr, calories, proteins, carbs, fats, fiber: fiber ?? null };
+  const micros: Partial<Record<MicroKey, string>> = {};
+  for (const [key, patterns] of Object.entries(MICRO_PATTERNS) as [MicroKey, RegExp[]][]) {
+    const col = findColumn(headers, patterns);
+    if (col) micros[key] = col;
+  }
+
+  return { code, name, nameIsEnglish: !nameFr, calories, proteins, carbs, fats, fiber: fiber ?? null, micros };
 }
 
 // "4,41" → 4.41 ; "traces" / "< 0,5" → 0 (sous le seuil de détection) ; "-" ou vide → null
@@ -115,6 +139,12 @@ export function toCiqualFoods(rows: CiqualRow[], cols: ColumnMap, frenchNames = 
       carbs: parseCiqualNumber(row[cols.carbs]) ?? 0,
       fats: parseCiqualNumber(row[cols.fats]) ?? 0,
       fiber: cols.fiber ? parseCiqualNumber(row[cols.fiber]) ?? 0 : 0,
+      micros: Object.fromEntries(
+        (Object.keys(MICRO_PATTERNS) as MicroKey[]).map((k) => {
+          const col = cols.micros[k];
+          return [k, col ? parseCiqualNumber(row[col]) : null];
+        })
+      ) as Record<MicroKey, number | null>,
     });
   }
 

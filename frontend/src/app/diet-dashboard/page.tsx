@@ -9,13 +9,14 @@ import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import Avatar from '@/components/Avatar';
-import { bmi, type Notification, type User } from '@/lib/types';
+import { bmi, type Notification, type TagInfo, type User } from '@/lib/types';
 
 export default function DietDashboard() {
   const router = useRouter();
   const { session, ready } = useSession();
   const [pendingPatients, setPendingPatients] = useState<User[]>([]);
   const [patients, setPatients] = useState<User[]>([]);
+  const [tagLabels, setTagLabels] = useState<Record<string, string>>({});
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [validatingId, setValidatingId] = useState<string | null>(null);
@@ -62,6 +63,9 @@ export default function DietDashboard() {
     fetchPending();
     fetchPatients();
     fetchNotifications();
+    apiFetch<TagInfo[]>('/api/tags')
+      .then((catalog) => setTagLabels(Object.fromEntries(catalog.map((t) => [t.key, t.label]))))
+      .catch(console.error);
 
     const socket = connectSocket(token);
     socket.on('new_patient', ({ patient }: { patient: User }) => {
@@ -269,6 +273,15 @@ export default function DietDashboard() {
                     <p className="text-xs text-slate-400 mt-1">
                       {p.weight} kg · IMC {bmi(p.weight, p.height).toFixed(1)} · NAP {p.nap ? p.nap.toFixed(2) : '—'} · {p.targetCalories} kcal
                     </p>
+                    {p.tags.length > 0 && (
+                      <p className="flex flex-wrap gap-1 mt-1.5">
+                        {p.tags.map((t) => (
+                          <span key={t} className="text-[11px] px-1.5 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/30">
+                            {tagLabels[t] ?? t}
+                          </span>
+                        ))}
+                      </p>
+                    )}
                   </div>
                   <ChevronRight className="w-5 h-5 text-slate-500" />
                 </Link>

@@ -1,6 +1,7 @@
 export type Role = 'PATIENT' | 'DIETITIAN' | 'ADMIN';
 export type Sex = 'MALE' | 'FEMALE';
 export type MealType = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK';
+export type PatientTag = string; // clé d'étiquette (catalogue : GET /api/tags, défini dans backend/src/tags.ts)
 
 export interface User {
   id: string;
@@ -21,6 +22,38 @@ export interface User {
   targetProteins: number;
   targetCarbs: number;
   targetFats: number;
+  tags: PatientTag[];
+}
+
+// Étiquette du catalogue (GET /api/tags)
+export interface TagInfo {
+  key: PatientTag;
+  label: string;
+  nutrients: string[]; // libellés des nutriments suivis
+}
+
+// Micronutriments pour 100 g dans Food (null = valeur inconnue)
+export type NutrientKey =
+  | 'carbs'
+  | 'sugars'
+  | 'saturatedFat'
+  | 'salt'
+  | 'potassium'
+  | 'iron'
+  | 'vitaminC'
+  | 'folate'
+  | 'vitaminD'
+  | 'calcium';
+
+// Nutriment suivi pour un patient, selon ses étiquettes (calculé par le backend)
+export interface NutrientTarget {
+  key: NutrientKey;
+  label: string;
+  unit: string;
+  kind: 'max' | 'min'; // max = à ne pas dépasser, min = à atteindre
+  target: number;
+  reference: string;
+  tags: string[]; // libellés des étiquettes à l'origine du suivi
 }
 
 export interface WeightEntry {
@@ -41,6 +74,7 @@ export interface PatientDetail {
   patient: User & { createdAt: string };
   weights: WeightEntry[];
   notes: PatientNote[];
+  nutrientTargets: NutrientTarget[];
 }
 
 export interface Food {
@@ -52,6 +86,15 @@ export interface Food {
   carbs: number;
   fats: number;
   source: string;
+  saturatedFat?: number | null;
+  sugars?: number | null;
+  salt?: number | null;
+  potassium?: number | null;
+  iron?: number | null;
+  vitaminC?: number | null;
+  folate?: number | null;
+  vitaminD?: number | null;
+  calcium?: number | null;
 }
 
 export interface MealItem {
@@ -114,4 +157,17 @@ export function bmiCategory(value: number) {
   if (value < 35) return 'Obésité modérée';
   if (value < 40) return 'Obésité sévère';
   return 'Obésité morbide';
+}
+
+// Quantité consommée d'un nutriment sur la journée ; `missing` = aliments sans valeur connue
+// (comptés pour 0, signalés pour ne pas faire croire à un apport nul).
+export function nutrientIntake(items: MealItem[], key: NutrientKey) {
+  let total = 0;
+  let missing = 0;
+  for (const item of items) {
+    const per100 = item.food[key];
+    if (per100 === null || per100 === undefined) missing++;
+    else total += (per100 * item.weightInGrams) / 100;
+  }
+  return { total, missing };
 }

@@ -4,12 +4,25 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Gauge, Loader2, NotebookPen, Pencil, Save, Scale, StickyNote, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, Gauge, Loader2, NotebookPen, Pencil, Save, Scale, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { bmi, bmiCategory, todayKey, type PatientDetail, type PatientNote, type User, type WeightEntry } from '@/lib/types';
+import {
+  bmi,
+  bmiCategory,
+  portionMacros,
+  todayKey,
+  type MealItem,
+  type NutrientTarget,
+  type PatientDetail,
+  type PatientNote,
+  type TagInfo,
+  type User,
+  type WeightEntry,
+} from '@/lib/types';
 import WeightChart from '@/components/WeightChart';
 import Avatar from '@/components/Avatar';
+import NutrientTracking from '@/components/NutrientTracking';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -20,6 +33,7 @@ export default function PatientPage() {
   const { session, ready } = useSession();
   const [data, setData] = useState<PatientDetail | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [catalog, setCatalog] = useState<TagInfo[]>([]);
 
   const isDietitian = session?.user.role === 'DIETITIAN';
 
@@ -39,7 +53,11 @@ export default function PatientPage() {
   }, [id]);
 
   useEffect(() => {
-    if (isDietitian) load();
+    if (!isDietitian) return;
+    load();
+    apiFetch<TagInfo[]>('/api/tags')
+      .then(setCatalog)
+      .catch((err) => toast.error(err.message));
   }, [isDietitian, load]);
 
   if (!isDietitian) return null;
@@ -60,8 +78,8 @@ export default function PatientPage() {
     );
   }
 
-  const { patient, weights, notes } = data;
-  const setPatient = (p: User) => setData((d) => (d ? { ...d, patient: { ...d.patient, ...p } } : d));
+  const { patient, weights, notes, nutrientTargets } = data;
+  const tagLabel = (key: string) => catalog.find((t) => t.key === key)?.label ?? key;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 p-6">
@@ -79,12 +97,29 @@ export default function PatientPage() {
               {patient.age} ans · {patient.sex === 'MALE' ? 'Homme' : 'Femme'} · {fmt(patient.height * 100, 0)} cm ·{' '}
               {patient.email} · suivi depuis le {new Date(patient.createdAt).toLocaleDateString('fr-FR')}
             </p>
+            {/* Mémo : étiquettes du patient */}
+            {patient.tags.length > 0 && (
+              <ul className="flex flex-wrap gap-1.5 mt-2" aria-label="Étiquettes">
+                {patient.tags.map((t) => (
+                  <li key={t} className="text-xs px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/30">
+                    {tagLabel(t)}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       </div>
 
       <ProfileStats patient={patient} weights={weights} />
-      <NutritionForm patient={patient} onSaved={setPatient} />
+      <TagsSection
+        patientId={patient.id}
+        tags={patient.tags}
+        catalog={catalog}
+        onSaved={(p, targets) => setData((d) => (d ? { ...d, patient: { ...d.patient, ...p }, nutrientTargets: targets } : d))}
+      />
+      <TodayJournal patient={patient} nutrientTargets={nutrientTargets} />
+      <NutritionForm patient={patient} onSaved={load} />
       <WeightSection patientId={patient.id} weights={weights} onChange={load} />
       <ReminderPostIt patientId={patient.id} initial={patient.pinnedReminder} />
       <NotesSection patientId={patient.id} notes={notes} onChange={(n) => setData((d) => (d ? { ...d, notes: n } : d))} />
@@ -128,8 +163,140 @@ function ProfileStats({ patient, weights }: { patient: User; weights: WeightEntr
   );
 }
 
+// Étiquettes cliniques : chacune active le suivi de nutriments (catalogue : backend/src/tags.ts).
+// Enregistrées à chaque clic ; le journal du patient se met à jour en direct.
+function TagsSection({
+  patientId,
+  tags,
+  catalog,
+  onSaved,
+}: {
+  patientId: string;
+  tags: string[];
+  catalog: TagInfo[];
+  onSaved: (p: User, targets: NutrientTarget[]) => void;
+}) {
+  const [saving, setSaving] = useState<string | null>(null);
+
+  const toggle = async (key: string) => {
+    const next = tags.includes(key) ? tags.filter((t) => t !== key) : [...tags, key];
+    setSaving(key);
+    try {
+      const res = await apiFetch<{ patient: User; nutrientTargets: NutrientTarget[] }>(`/api/users/${patientId}/tags`, {
+        method: 'PUT',
+        body: { tags: next },
+      });
+      onSaved(res.patient, res.nutrientTargets);
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  return (
+    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+      <div>
+        <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+          <Tags className="w-5 h-5 text-emerald-400" /> Étiquettes
+        </h2>
+        <p className="text-xs text-slate-500 mt-1">Chaque étiquette active le suivi de nutriments dans le journal du patient.</p>
+      </div>
+      {catalog.length === 0 ? (
+        <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+      ) : (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {catalog.map((t) => {
+            const active = tags.includes(t.key);
+            return (
+              <li key={t.key}>
+                <button
+                  onClick={() => toggle(t.key)}
+                  disabled={saving !== null}
+                  aria-pressed={active}
+                  className={`w-full text-left rounded-lg border px-3 py-2 flex items-start gap-2.5 transition-colors disabled:opacity-60 ${
+                    active ? 'border-sky-500/50 bg-sky-500/10' : 'border-slate-800 bg-slate-950 hover:border-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${
+                      active ? 'bg-sky-500 border-sky-500 text-slate-950' : 'border-slate-600'
+                    }`}
+                  >
+                    {saving === t.key ? <Loader2 className="w-3 h-3 animate-spin" /> : active && <Check className="w-3 h-3" />}
+                  </span>
+                  <span>
+                    <span className={`text-sm font-medium ${active ? 'text-slate-100' : 'text-slate-300'}`}>{t.label}</span>
+                    <span className="block text-xs text-slate-500">{t.nutrients.join(', ')}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// Journal du jour du patient (lecture seule) : macros + nutriments suivis
+function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTargets: NutrientTarget[] }) {
+  const [items, setItems] = useState<MealItem[] | null>(null);
+
+  useEffect(() => {
+    apiFetch<{ items: MealItem[] }>(`/api/users/${patient.id}/logs/${todayKey()}`)
+      .then((d) => setItems(d.items))
+      .catch((err) => toast.error(err.message));
+  }, [patient.id]);
+
+  if (!items) return null;
+
+  const totals = items.reduce(
+    (acc, item) => {
+      const m = portionMacros(item.food, item.weightInGrams);
+      return { calories: acc.calories + m.calories, proteins: acc.proteins + m.proteins, carbs: acc.carbs + m.carbs, fats: acc.fats + m.fats };
+    },
+    { calories: 0, proteins: 0, carbs: 0, fats: 0 }
+  );
+
+  return (
+    <>
+      <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-3">
+        <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+          <Utensils className="w-5 h-5 text-emerald-400" /> Journal d&apos;aujourd&apos;hui
+        </h2>
+        {items.length === 0 ? (
+          <p className="text-sm text-slate-500">Rien de saisi aujourd&apos;hui.</p>
+        ) : (
+          <>
+            <p className="text-sm text-slate-400">
+              <span className="text-slate-100 font-semibold">{Math.round(totals.calories)}</span> / {patient.targetCalories} kcal · P{' '}
+              {fmt(totals.proteins)} / {patient.targetProteins} g · G {fmt(totals.carbs)} / {patient.targetCarbs} g · L {fmt(totals.fats)} /{' '}
+              {patient.targetFats} g
+            </p>
+            <ul className="divide-y divide-slate-800 text-sm max-h-48 overflow-y-auto">
+              {items.map((item) => (
+                <li key={item.id} className="flex justify-between py-1.5 gap-3">
+                  <span className="text-slate-300">{item.food.name}</span>
+                  <span className="text-slate-500 whitespace-nowrap">{item.weightInGrams} g</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+      <NutrientTracking
+        targets={nutrientTargets}
+        items={items}
+        title="Suivi spécifique du jour"
+        subtitle="Nutriments activés par les étiquettes, sur le journal d'aujourd'hui du patient."
+      />
+    </>
+  );
+}
+
 // Ajustement du NAP ou directement de l'AET : le backend recalcule le reste
-function NutritionForm({ patient, onSaved }: { patient: User; onSaved: (p: User) => void }) {
+function NutritionForm({ patient, onSaved }: { patient: User; onSaved: () => void }) {
   const [nap, setNap] = useState(patient.nap ? patient.nap.toFixed(2) : '');
   const [aet, setAet] = useState(String(patient.targetCalories));
   const [saving, setSaving] = useState<'nap' | 'aet' | null>(null);
@@ -145,7 +312,7 @@ function NutritionForm({ patient, onSaved }: { patient: User; onSaved: (p: User)
     setSaving(field);
     try {
       const updated = await apiFetch<User>(`/api/users/${patient.id}/nutrition`, { method: 'PUT', body: { [field]: value } });
-      onSaved(updated);
+      onSaved(); // recharge aussi les objectifs des nutriments suivis (certains dépendent de l'AET)
       toast.success(`Objectifs recalculés : ${updated.targetCalories} kcal`);
     } catch (err: any) {
       toast.error(err.message);

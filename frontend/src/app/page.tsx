@@ -8,6 +8,7 @@ import { Search, Utensils, Loader2, Plus, RotateCcw, Trash2, X, Calculator, PieC
 import { apiFetch } from '@/lib/api';
 import { getSession, updateSessionUser, useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
+import NutrientTracking from '@/components/NutrientTracking';
 import {
   defaultMealType,
   MEAL_LABELS,
@@ -16,6 +17,7 @@ import {
   type Food,
   type MealItem,
   type MealType,
+  type NutrientTarget,
   type User,
 } from '@/lib/types';
 
@@ -32,6 +34,7 @@ export default function Dashboard() {
   const [isLoading, setIsLoading] = useState(false);
 
   const [items, setItems] = useState<MealItem[]>([]);
+  const [nutrientTargets, setNutrientTargets] = useState<NutrientTarget[]>([]);
   const [logLoading, setLogLoading] = useState(true);
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -64,10 +67,11 @@ export default function Dashboard() {
   useEffect(() => {
     if (!userId) return;
 
-    apiFetch<{ user: User }>('/api/auth/me')
-      .then(({ user: fresh }) => {
+    apiFetch<{ user: User; nutrientTargets: NutrientTarget[] }>('/api/auth/me')
+      .then(({ user: fresh, nutrientTargets }) => {
         setUser(fresh);
         updateSessionUser(fresh);
+        setNutrientTargets(nutrientTargets);
       })
       .catch((err) => console.error('Profil :', err));
 
@@ -88,8 +92,9 @@ export default function Dashboard() {
       if (stored) updateSessionUser({ ...stored.user, pinnedReminder: data.pinnedReminder });
       if (data.pinnedReminder) toast('Nouveau conseil de votre diététicienne', { icon: '💡' });
     });
-    socket.on('targets_updated', ({ user: fresh }: { user: User }) => {
+    socket.on('targets_updated', ({ user: fresh, nutrientTargets }: { user: User; nutrientTargets: NutrientTarget[] }) => {
       updateSessionUser(fresh);
+      setNutrientTargets(nutrientTargets);
       toast('Vos objectifs ont été mis à jour par votre diététicienne', { icon: '🎯' });
     });
     return () => {
@@ -260,6 +265,9 @@ export default function Dashboard() {
 
       {/* Section Camembert SVG */}
       <MacroPieSection current={current} targetCalories={targets.calories} />
+
+      {/* Nutriments suivis selon les étiquettes posées par Clara */}
+      <NutrientTracking targets={nutrientTargets} items={items} />
 
       {/* Barre de Recherche */}
       <section className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
