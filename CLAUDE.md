@@ -104,7 +104,6 @@ frontend/src/
 - Aucun test automatisé (mais `make typecheck` passe sans erreur).
 - Traduction CIQUAL très partielle : beaucoup de mots anglais restent (« Riz bran », « starch », « drumstick », « turnover »…).
 - Recherche insensible à la casse mais pas aux accents (« pates » ne trouve pas « pâtes »).
-- `backend/test-off.js` est un script de test manuel de l'API Open Food Facts.
 
 # Roadmap & Feature Checklist
 

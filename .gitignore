@@ -13,3 +13,10 @@ dist
 # Divers
 .DS_Store
 *.log
+
+# Outils / IDE
+.windsurf
+.agents
+.claude
+.vscode
+.idea
