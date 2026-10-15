@@ -1,13 +1,14 @@
 'use client';
 
-import { useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { LogOut } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { LayoutDashboard, LogOut, MessagesSquare, NotebookText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiFetch } from '@/lib/api';
 import { toSquareJpeg } from '@/lib/image';
 import { clearSession, updateSessionUser, useSession } from '@/lib/session';
+import { disconnectSharedSocket, useSocketEvent } from '@/lib/socket';
 import type { User } from '@/lib/types';
 import Avatar from './Avatar';
 
@@ -17,8 +18,30 @@ export default function Header() {
   const { session } = useSession();
   const user = session?.user;
   const fileInput = useRef<HTMLInputElement>(null);
+  const pathname = usePathname();
+  const [unread, setUnread] = useState(0);
+  const loggedIn = Boolean(user && user.status === 'ACTIVE');
+
+  // Badge des messages non lus, tenu à jour en temps réel
+  const refreshUnread = useCallback(() => {
+    if (!loggedIn) return;
+    apiFetch<{ count: number }>('/api/messages/unread')
+      .then((d) => setUnread(d.count))
+      .catch(() => {});
+  }, [loggedIn]);
+  useEffect(refreshUnread, [refreshUnread, pathname]);
+  useSocketEvent('new_message', refreshUnread);
+  useSocketEvent('messages_read', refreshUnread);
 
   if (!user) return null;
+
+  const home = user.role === 'DIETITIAN' ? '/diet-dashboard' : '/';
+  const links = [
+    user.role === 'DIETITIAN'
+      ? { href: home, label: 'Tableau de bord', Icon: LayoutDashboard }
+      : { href: home, label: 'Journal', Icon: NotebookText },
+    { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread },
+  ];
 
   // Le patient change sa photo en cliquant sur son avatar
   const changePhoto = async (file: File | undefined) => {
@@ -34,15 +57,43 @@ export default function Header() {
   };
 
   const logout = () => {
+    disconnectSharedSocket();
     clearSession();
     router.push('/login');
   };
 
   return (
     <header className="bg-slate-900 border-b border-slate-800 px-6 py-4 flex justify-between items-center mb-6">
-      <Link href={user.role === 'DIETITIAN' ? '/diet-dashboard' : '/'} className="font-bold text-lg text-emerald-400">
-        NutriApp
-      </Link>
+      <div className="flex items-center gap-6">
+        <Link href={home} className="font-bold text-lg text-emerald-400">
+          NutriApp
+        </Link>
+        {loggedIn && (
+          <nav className="flex gap-1" aria-label="Navigation principale">
+            {links.map(({ href, label, Icon, badge }) => {
+              const active = href === '/messages' ? pathname.startsWith('/messages') : pathname === href;
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg transition-colors ${
+                    active ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span className="hidden sm:inline">{label}</span>
+                  {badge ? (
+                    <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold rounded-full min-w-4 h-4 px-1 flex items-center justify-center" aria-label={`${badge} message(s) non lu(s)`}>
+                      {badge}
+                    </span>
+                  ) : null}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+      </div>
 
       <div className="flex items-center gap-3">
         <div className="text-right hidden sm:block">

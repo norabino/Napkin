@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Users, UserCheck, Loader2, Activity, Bell, Check, ChevronRight, StickyNote } from 'lucide-react';
+import { Users, UserCheck, Loader2, Activity, Bell, Check, ChevronRight, StickyNote, CalendarClock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import Avatar from '@/components/Avatar';
-import { bmi, type Notification, type TagInfo, type User } from '@/lib/types';
+import { useSocketEvent } from '@/lib/socket';
+import { bmi, formatAppointmentDate, type Appointment, type Notification, type TagInfo, type User } from '@/lib/types';
 
 export default function DietDashboard() {
   const router = useRouter();
@@ -184,6 +185,8 @@ export default function DietDashboard() {
         )}
       </section>
 
+      {session && <UpcomingAppointments meId={session.user.id} />}
+
       {/* Patients en attente */}
       <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
         <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
@@ -291,5 +294,57 @@ export default function DietDashboard() {
         )}
       </section>
     </div>
+  );
+}
+
+// Rendez-vous à venir de tous les patients : propositions en attente puis confirmés
+function UpcomingAppointments({ meId }: { meId: string }) {
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+
+  const load = useCallback(() => {
+    apiFetch<Appointment[]>('/api/appointments')
+      .then(setAppointments)
+      .catch(console.error);
+  }, []);
+  useEffect(load, [load]);
+  useSocketEvent('appointment_updated', load);
+
+  const upcoming = appointments.filter((a) => (a.status === 'PROPOSED' || a.status === 'CONFIRMED') && new Date(a.date).getTime() > Date.now());
+  const status = (a: Appointment) =>
+    a.status === 'CONFIRMED'
+      ? { text: 'Confirmé', className: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' }
+      : a.proposedById === meId
+        ? { text: 'En attente du patient', className: 'text-slate-300 border-slate-600 bg-slate-800' }
+        : { text: 'À vous de répondre', className: 'text-amber-300 border-amber-500/30 bg-amber-500/10' };
+
+  return (
+    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+      <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+        <CalendarClock className="w-5 h-5 text-emerald-400" /> Rendez-vous à venir
+      </h2>
+      {upcoming.length === 0 ? (
+        <p className="text-sm text-slate-500">Aucun rendez-vous prévu.</p>
+      ) : (
+        <ul className="divide-y divide-slate-800">
+          {upcoming.map((a) => {
+            const s = status(a);
+            return (
+              <li key={a.id}>
+                <Link href={`/messages?with=${a.patientId}`} className="flex items-center gap-3 py-2.5 hover:bg-slate-800/40 rounded-lg px-2 -mx-2">
+                  <Avatar user={a.patient} size="sm" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm text-slate-100 truncate">
+                      {a.patient.firstName} {a.patient.lastName}
+                    </span>
+                    <span className="block text-xs text-slate-400 first-letter:uppercase">{formatAppointmentDate(a.date)}</span>
+                  </span>
+                  <span className={`text-[11px] px-2 py-0.5 rounded-full border whitespace-nowrap ${s.className}`}>{s.text}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

@@ -9,6 +9,7 @@ import { apiFetch } from '@/lib/api';
 import { getSession, updateSessionUser, useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import NutrientTracking from '@/components/NutrientTracking';
+import NextAppointmentCard from '@/components/NextAppointmentCard';
 import {
   defaultMealType,
   MEAL_LABELS,
@@ -254,6 +255,8 @@ export default function Dashboard() {
           <p className="mt-2 whitespace-pre-line leading-relaxed">{user.pinnedReminder}</p>
         </div>
       )}
+
+      <NextAppointmentCard meId={user.id} />
 
       {/* Cards de Macros */}
       <section className="grid grid-cols-2 md:grid-cols-4 gap-4">

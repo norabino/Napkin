@@ -7,7 +7,7 @@ import { Server } from 'socket.io';
 import type { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { signToken, verifyToken } from './token';
-import { currentUser, requireAuth, requireRole, toPublicUser } from './auth';
+import { currentUser, requireAuth, requireRole, toPublicUser, type PublicUser } from './auth';
 import { baseMetabolismKcal, computeTargets, heightToMeters, recomputeProfile } from './nutrition';
 import { normalizeSearch, rankFoods, searchTokens } from './search';
 import { nutrientTargets, TAG_KEYS, tagCatalog } from './tags';
@@ -736,112 +736,250 @@ app.post('/api/recipes', requireAuth(), async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Messages
+// Discussions privées patient ↔ Clara
 // ---------------------------------------------------------------------------
-app.post('/api/messages', requireAuth(), async (req, res) => {
-  const { receiverId, content, recipeId } = req.body ?? {};
-  if (typeof receiverId !== 'string' || typeof content !== 'string' || !content.trim()) {
-    return res.status(400).json({ error: 'Destinataire et contenu requis.' });
-  }
+const personSelect = { id: true, firstName: true, lastName: true, role: true, avatarUpdatedAt: true } satisfies Prisma.UserSelect;
+const messageInclude = { sender: { select: personSelect } } satisfies Prisma.MessageInclude;
 
-  const receiver = await prisma.user.findUnique({ where: { id: receiverId }, select: { id: true } });
-  if (!receiver) return res.status(404).json({ error: 'Destinataire introuvable.' });
+// Clara est l'unique diététicienne : c'est l'interlocutrice implicite de tous les patients
+const getDietitian = () => prisma.user.findFirst({ where: { role: 'DIETITIAN' }, select: personSelect });
 
-  const newMessage = await prisma.message.create({
-    data: {
-      senderId: currentUser(req).id,
-      receiverId,
-      content: content.trim(),
-      recipeId: typeof recipeId === 'string' && recipeId ? recipeId : null,
-    },
-    include: { recipe: true, sender: { select: { id: true, firstName: true, lastName: true, role: true } } },
-  });
+// Interlocuteur d'une discussion : pour un patient, toujours Clara ; pour Clara, un patient validé.
+async function resolveCorrespondent(me: PublicUser, otherId: unknown) {
+  if (me.role === 'PATIENT') return getDietitian();
+  if (typeof otherId !== 'string') return null;
+  return prisma.user.findFirst({ where: { id: otherId, role: 'PATIENT', status: 'ACTIVE' }, select: personSelect });
+}
 
-  io.to(userRoom(receiverId)).emit('new_message', newMessage);
-  return res.status(201).json(newMessage);
+const between = (a: string, b: string): Prisma.MessageWhereInput => ({
+  OR: [
+    { senderId: a, receiverId: b },
+    { senderId: b, receiverId: a },
+  ],
 });
 
-// Messages de l'utilisateur connecté (optionnellement filtrés sur un interlocuteur : ?with=<id>)
-app.get('/api/messages', requireAuth(), async (req, res) => {
-  const me = currentUser(req).id;
-  const other = typeof req.query.with === 'string' ? req.query.with : null;
-
-  const where: Prisma.MessageWhereInput = other
-    ? {
-        OR: [
-          { senderId: me, receiverId: other },
-          { senderId: other, receiverId: me },
-        ],
-      }
-    : { OR: [{ senderId: me }, { receiverId: me }] };
-
-  const messages = await prisma.message.findMany({
-    where,
-    include: {
-      recipe: true,
-      sender: { select: { id: true, firstName: true, lastName: true, role: true } },
-    },
-    orderBy: { createdAt: 'asc' },
-  });
-  return res.json(messages);
-});
-
-// ---------------------------------------------------------------------------
-// Rendez-vous
-// ---------------------------------------------------------------------------
-app.post('/api/appointments', requireAuth(), async (req, res) => {
+// Liste des discussions : dernier message + nombre de messages non lus.
+// Clara voit tous ses patients validés (même sans message) ; un patient ne voit que Clara.
+app.get('/api/messages/conversations', requireAuth(), async (req, res) => {
   const me = currentUser(req);
-  const { patientId, dietitianId, date, notes } = req.body ?? {};
+  const others =
+    me.role === 'DIETITIAN'
+      ? await prisma.user.findMany({ where: { role: 'PATIENT', status: 'ACTIVE' }, select: personSelect })
+      : [await getDietitian()].filter((u) => u !== null);
 
-  const when = new Date(date);
-  if (typeof date !== 'string' || Number.isNaN(when.getTime())) {
-    return res.status(400).json({ error: 'Date de rendez-vous invalide.' });
-  }
-
-  // L'utilisateur connecté est forcément l'une des deux parties.
-  const finalPatientId = me.role === 'PATIENT' ? me.id : patientId;
-  const finalDietitianId = me.role === 'DIETITIAN' ? me.id : dietitianId;
-  if (typeof finalPatientId !== 'string' || typeof finalDietitianId !== 'string') {
-    return res.status(400).json({ error: 'Patient et diététicienne requis.' });
-  }
-
-  const [patient, dietitian] = await Promise.all([
-    prisma.user.findFirst({ where: { id: finalPatientId, role: 'PATIENT' }, select: { id: true } }),
-    prisma.user.findFirst({ where: { id: finalDietitianId, role: 'DIETITIAN' }, select: { id: true } }),
-  ]);
-  if (!patient || !dietitian) {
-    return res.status(404).json({ error: 'Patient ou diététicienne introuvable.' });
-  }
-
-  const newAppointment = await prisma.appointment.create({
-    data: {
-      patientId: patient.id,
-      dietitianId: dietitian.id,
-      date: when,
-      notes: typeof notes === 'string' && notes.trim() ? notes.trim() : null,
-    },
+  const unread = await prisma.message.groupBy({
+    by: ['senderId'],
+    where: { receiverId: me.id, readAt: null },
+    _count: { _all: true },
   });
+  const unreadBy = new Map(unread.map((u) => [u.senderId, u._count._all]));
 
-  const other = me.id === patient.id ? dietitian.id : patient.id;
-  io.to(userRoom(other)).emit('new_appointment', newAppointment);
-  return res.status(201).json(newAppointment);
+  const conversations = await Promise.all(
+    others.map(async (user) => ({
+      user,
+      lastMessage: await prisma.message.findFirst({ where: between(me.id, user.id), orderBy: { createdAt: 'desc' } }),
+      unread: unreadBy.get(user.id) ?? 0,
+    }))
+  );
+  // Discussions récentes d'abord, puis ordre alphabétique
+  conversations.sort(
+    (a, b) =>
+      (b.lastMessage?.createdAt.getTime() ?? 0) - (a.lastMessage?.createdAt.getTime() ?? 0) ||
+      a.user.lastName.localeCompare(b.user.lastName, 'fr') ||
+      a.user.firstName.localeCompare(b.user.firstName, 'fr')
+  );
+  return res.json(conversations);
 });
 
-// Prochains rendez-vous de l'utilisateur connecté
+// Nombre total de messages non lus (badge du header)
+app.get('/api/messages/unread', requireAuth(), async (req, res) => {
+  const count = await prisma.message.count({ where: { receiverId: currentUser(req).id, readAt: null } });
+  return res.json({ count });
+});
+
+// Fil d'une discussion (?with=<patientId> pour Clara ; ignoré pour un patient)
+app.get('/api/messages', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const other = await resolveCorrespondent(me, req.query.with);
+  if (!other) return res.status(404).json({ error: 'Interlocuteur introuvable.' });
+
+  // Les 200 derniers messages, renvoyés dans l'ordre chronologique
+  const messages = await prisma.message.findMany({
+    where: between(me.id, other.id),
+    include: messageInclude,
+    orderBy: { createdAt: 'desc' },
+    take: 200,
+  });
+  return res.json({ with: other, messages: messages.reverse() });
+});
+
+app.post('/api/messages', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+  if (!content || content.length > 2000) {
+    return res.status(400).json({ error: 'Message vide ou trop long (2 000 caractères max).' });
+  }
+  const other = await resolveCorrespondent(me, req.body?.to);
+  if (!other) return res.status(404).json({ error: 'Destinataire introuvable.' });
+
+  const message = await prisma.message.create({
+    data: { senderId: me.id, receiverId: other.id, content },
+    include: messageInclude,
+  });
+  // Aussi vers l'expéditeur : ses autres onglets restent à jour
+  io.to(userRoom(other.id)).to(userRoom(me.id)).emit('new_message', message);
+  return res.status(201).json(message);
+});
+
+// Marque comme lus les messages reçus de l'interlocuteur
+app.post('/api/messages/read', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const other = await resolveCorrespondent(me, req.body?.with);
+  if (!other) return res.status(404).json({ error: 'Interlocuteur introuvable.' });
+
+  const readAt = new Date();
+  const result = await prisma.message.updateMany({
+    where: { senderId: other.id, receiverId: me.id, readAt: null },
+    data: { readAt },
+  });
+  if (result.count > 0) {
+    // L'expéditeur voit « Lu », et les autres onglets du lecteur mettent leur badge à jour
+    io.to(userRoom(other.id)).to(userRoom(me.id)).emit('messages_read', { readerId: me.id, senderId: other.id, readAt });
+  }
+  return res.json({ read: result.count });
+});
+
+// ---------------------------------------------------------------------------
+// Rendez-vous à double accord
+// ---------------------------------------------------------------------------
+// Une proposition (de Clara ou du patient) attend la réponse de l'autre partie : accepter,
+// refuser ou proposer une autre date (la contre-proposition attend alors la réponse du premier).
+const appointmentInclude = { patient: { select: personSelect }, dietitian: { select: personSelect } } satisfies Prisma.AppointmentInclude;
+type AppointmentWithPeople = Prisma.AppointmentGetPayload<{ include: typeof appointmentInclude }>;
+
+const MAX_AHEAD_MS = 366 * 24 * 3600 * 1000;
+function parseFutureDate(value: unknown): Date | null {
+  if (typeof value !== 'string') return null;
+  const when = new Date(value);
+  const now = Date.now();
+  if (Number.isNaN(when.getTime()) || when.getTime() <= now || when.getTime() > now + MAX_AHEAD_MS) return null;
+  return when;
+}
+const optionalText = (v: unknown, max = 1000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+const formatWhen = (d: Date) => d.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'full', timeStyle: 'short' });
+
+async function findAppointmentFor(me: PublicUser, id: string) {
+  const appt = await prisma.appointment.findUnique({ where: { id }, include: appointmentInclude });
+  return appt && (appt.patientId === me.id || appt.dietitianId === me.id) ? appt : null;
+}
+
+// Prévient les deux parties ; quand c'est le patient qui agit, Clara reçoit aussi une notification.
+async function broadcastAppointment(appt: AppointmentWithPeople, actor: PublicUser, action: string) {
+  io.to(userRoom(appt.patientId)).to(userRoom(appt.dietitianId)).emit('appointment_updated', appt);
+  if (actor.role === 'PATIENT') {
+    await prisma.notification.create({
+      data: {
+        message: `${appt.patient.firstName} ${appt.patient.lastName} ${action} : ${formatWhen(appt.date)}.`,
+        type: 'APPOINTMENT',
+        userId: appt.dietitianId,
+        patientId: appt.patientId,
+      },
+    });
+    io.to(userRoom(appt.dietitianId)).emit('notifications_changed');
+  }
+}
+
+// RDV de l'utilisateur connecté depuis 30 jours (Clara : ?patientId= pour un patient)
 app.get('/api/appointments', requireAuth(), async (req, res) => {
-  const me = currentUser(req).id;
+  const me = currentUser(req);
+  const patientFilter = me.role === 'DIETITIAN' && typeof req.query.patientId === 'string' ? { patientId: req.query.patientId } : {};
   const appointments = await prisma.appointment.findMany({
     where: {
-      OR: [{ patientId: me }, { dietitianId: me }],
-      date: { gte: new Date() },
+      ...(me.role === 'DIETITIAN' ? { dietitianId: me.id, ...patientFilter } : { patientId: me.id }),
+      date: { gte: new Date(Date.now() - 30 * 24 * 3600 * 1000) },
     },
-    include: {
-      patient: { select: { firstName: true, lastName: true } },
-      dietitian: { select: { firstName: true, lastName: true } },
-    },
+    include: appointmentInclude,
     orderBy: { date: 'asc' },
   });
   return res.json(appointments);
+});
+
+// Nouvelle proposition : le patient propose à Clara, Clara propose à un patient (patientId)
+app.post('/api/appointments', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const when = parseFutureDate(req.body?.date);
+  if (!when) return res.status(400).json({ error: 'Date invalide : elle doit être dans le futur (un an maximum).' });
+
+  const other = await resolveCorrespondent(me, req.body?.patientId);
+  if (!other) return res.status(404).json({ error: 'Patient ou diététicienne introuvable.' });
+  const [patientId, dietitianId] = me.role === 'PATIENT' ? [me.id, other.id] : [other.id, me.id];
+
+  const appt = await prisma.appointment.create({
+    data: { patientId, dietitianId, date: when, proposedById: me.id, notes: optionalText(req.body?.notes) },
+    include: appointmentInclude,
+  });
+  await broadcastAppointment(appt, me, 'demande un rendez-vous');
+  return res.status(201).json(appt);
+});
+
+// Réponse à une proposition de l'autre partie : { action: 'accept' | 'decline' | 'counter', date?, notes? }
+app.post('/api/appointments/:id/respond', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const appt = await findAppointmentFor(me, param(req, 'id'));
+  if (!appt) return res.status(404).json({ error: 'Rendez-vous introuvable.' });
+  if (appt.status !== 'PROPOSED') return res.status(409).json({ error: 'Ce rendez-vous n’attend plus de réponse.' });
+  if (appt.proposedById === me.id) return res.status(403).json({ error: 'C’est à l’autre personne de répondre à votre proposition.' });
+
+  const action = req.body?.action;
+  let data: Prisma.AppointmentUpdateInput;
+  let label: string;
+  if (action === 'accept') {
+    if (appt.date.getTime() <= Date.now()) return res.status(409).json({ error: 'Cette date est passée : proposez-en une autre.' });
+    data = { status: 'CONFIRMED' };
+    label = 'a accepté le rendez-vous';
+  } else if (action === 'decline') {
+    data = { status: 'DECLINED' };
+    label = 'a refusé le rendez-vous';
+  } else if (action === 'counter') {
+    const when = parseFutureDate(req.body?.date);
+    if (!when) return res.status(400).json({ error: 'Date invalide : elle doit être dans le futur (un an maximum).' });
+    data = { date: when, proposedBy: { connect: { id: me.id } }, notes: optionalText(req.body?.notes) };
+    label = 'propose une autre date';
+  } else {
+    return res.status(400).json({ error: 'Action invalide.' });
+  }
+
+  const updated = await prisma.appointment.update({ where: { id: appt.id }, data, include: appointmentInclude });
+  await broadcastAppointment(updated, me, label);
+  return res.json(updated);
+});
+
+// Annulation : sa propre proposition en attente, ou un rendez-vous confirmé (par l'une ou l'autre partie)
+app.post('/api/appointments/:id/cancel', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const appt = await findAppointmentFor(me, param(req, 'id'));
+  if (!appt) return res.status(404).json({ error: 'Rendez-vous introuvable.' });
+  const allowed = appt.status === 'CONFIRMED' || (appt.status === 'PROPOSED' && appt.proposedById === me.id);
+  if (!allowed) return res.status(409).json({ error: 'Ce rendez-vous ne peut pas être annulé.' });
+
+  const updated = await prisma.appointment.update({ where: { id: appt.id }, data: { status: 'CANCELLED' }, include: appointmentInclude });
+  await broadcastAppointment(updated, me, 'a annulé le rendez-vous');
+  return res.json(updated);
+});
+
+// Objectifs du rendez-vous, fixés par Clara et visibles par le patient
+app.put('/api/appointments/:id/objectives', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const me = currentUser(req);
+  const appt = await findAppointmentFor(me, param(req, 'id'));
+  if (!appt) return res.status(404).json({ error: 'Rendez-vous introuvable.' });
+
+  const updated = await prisma.appointment.update({
+    where: { id: appt.id },
+    data: { objectives: optionalText(req.body?.objectives, 2000) },
+    include: appointmentInclude,
+  });
+  await broadcastAppointment(updated, me, '');
+  return res.json(updated);
 });
 
 // ---------------------------------------------------------------------------

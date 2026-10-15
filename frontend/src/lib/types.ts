@@ -171,3 +171,52 @@ export function nutrientIntake(items: MealItem[], key: NutrientKey) {
   }
   return { total, missing };
 }
+
+// Personne affichée dans les discussions et les rendez-vous
+export interface Person {
+  id: string;
+  firstName: string;
+  lastName: string;
+  role: Role;
+  avatarUpdatedAt: string | null;
+}
+
+export interface Message {
+  id: string;
+  senderId: string;
+  receiverId: string;
+  content: string;
+  createdAt: string;
+  readAt: string | null;
+  sender: Person;
+}
+
+// GET /api/messages/conversations
+export interface Conversation {
+  user: Person;
+  lastMessage: Omit<Message, 'sender'> | null;
+  unread: number;
+}
+
+// Double accord : PROPOSED attend la réponse de l'autre partie que proposedById
+export type AppointmentStatus = 'PROPOSED' | 'CONFIRMED' | 'DECLINED' | 'CANCELLED';
+
+export interface Appointment {
+  id: string;
+  patientId: string;
+  dietitianId: string;
+  proposedById: string;
+  date: string;
+  status: AppointmentStatus;
+  notes: string | null;
+  objectives: string | null;
+  patient: Person;
+  dietitian: Person;
+}
+
+export const formatAppointmentDate = (iso: string) =>
+  new Date(iso).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+// Prochain rendez-vous confirmé (à venir)
+export const nextConfirmed = (appointments: Appointment[]) =>
+  appointments.find((a) => a.status === 'CONFIRMED' && new Date(a.date).getTime() > Date.now()) ?? null;

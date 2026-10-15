@@ -101,6 +101,7 @@ model User {
   recipesCreated          Recipe[]      @relation("RecipesCreated")
   appointmentsAsPatient   Appointment[] @relation("PatientAppointments")
   appointmentsAsDietitian Appointment[] @relation("DietitianAppointments")
+  appointmentsProposed    Appointment[] @relation("AppointmentsProposed")
 
   @@map("users")
 }
@@ -189,7 +190,9 @@ model Message {
   recipe     Recipe?  @relation(fields: [recipeId], references: [id], onDelete: SetNull)
 
   createdAt  DateTime @default(now())
+  readAt     DateTime? // lu par le destinataire
 
+  @@index([senderId, receiverId, createdAt])
   @@map("messages")
 }
 
@@ -220,9 +223,12 @@ model RecipeIngredient {
   @@map("recipe_ingredients")
 }
 
+// Double accord : une proposition (de Clara ou du patient) attend la réponse de l'autre partie.
+// Contre-proposition = nouvelle date, proposedById change de camp, le statut reste PROPOSED.
 enum AppointmentStatus {
-  SCHEDULED
-  COMPLETED
+  PROPOSED
+  CONFIRMED
+  DECLINED
   CANCELLED
 }
 
@@ -231,11 +237,14 @@ model Appointment {
   patientId   String
   dietitianId String
   date        DateTime
-  status      AppointmentStatus @default(SCHEDULED)
-  notes       String?
+  status      AppointmentStatus @default(PROPOSED)
+  proposedById String   // auteur de la dernière proposition : c'est à l'autre partie de répondre
+  notes       String?  // message joint à la dernière proposition
+  objectives  String?  // objectifs du rendez-vous, fixés par Clara, visibles par le patient
 
   patient     User     @relation("PatientAppointments", fields: [patientId], references: [id], onDelete: Cascade)
   dietitian   User     @relation("DietitianAppointments", fields: [dietitianId], references: [id], onDelete: Cascade)
+  proposedBy  User     @relation("AppointmentsProposed", fields: [proposedById], references: [id], onDelete: Cascade)
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

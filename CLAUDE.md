@@ -46,15 +46,18 @@ frontend/src/
   app/login, app/register      authentification (register écoute la validation en temps réel)
   app/diet-dashboard/page.tsx  espace diététicienne : notifications, patients en attente (NAP), liste des patients suivis → fiche
   app/patients/[id]/page.tsx   fiche patient (Clara) : stats (poids, IMC, MB, NAP, AET), ajustement NAP/AET, pesées + courbe, post-it, notes privées
+  app/messages/page.tsx        onglet Discussions : fil privé patient ↔ Clara (Clara : liste des patients, ?with=<id>) + panneau des rendez-vous
   app/recipes/create/page.tsx  création de recette
   lib/api.ts       apiUrl + apiFetch (TOUS les appels backend passent par là)
   lib/session.ts   session {user, token} dans localStorage + hook useSession()
-  lib/socket.ts    connectSocket(token)
+  lib/socket.ts    connectSocket(token) ; useSocketEvent(event, handler) sur une connexion partagée (header, discussions, RDV), disconnectSharedSocket() à la déconnexion
   lib/image.ts     toSquareJpeg(file) : recadrage carré 256×256 JPEG avant envoi
   lib/types.ts     types partagés, MEAL_LABELS, portionMacros, todayKey, bmi/bmiCategory
   components/Header.tsx
   components/WeightChart.tsx   courbe de poids SVG (réticule + infobulle au survol)
   components/NutrientTracking.tsx  jauges des nutriments suivis (plafond « max » / objectif « min »), patient et Clara
+  components/AppointmentsPanel.tsx  RDV à double accord (proposer, accepter, refuser, autre date, annuler ; objectifs édités par Clara)
+  components/NextAppointmentCard.tsx  accueil patient : prochain RDV confirmé + objectifs, propositions à traiter
   components/Avatar.tsx        photo de profil chargée en blob avec le token (cache par id + avatarUpdatedAt), initiales sinon
 ```
 
@@ -64,7 +67,7 @@ frontend/src/
 - **Session** : `useSession()` / `getSession()` / `setSession()` / `clearSession()` dans `@/lib/session` (clé localStorage `nutriapp_session`). Les pages protégées redirigent elles-mêmes vers `/login` quand `ready && !session`.
 - **Auth backend** : chaque route métier est derrière `requireAuth()` (+ `requireRole('DIETITIAN')` si besoin). L'utilisateur courant s'obtient avec `currentUser(req)` — ne jamais faire confiance à un id d'utilisateur envoyé dans le body (auteur de recette, expéditeur de message, etc.).
 - **Comptes PENDING** : un patient non validé ne peut pas se connecter (403 `code: 'PENDING'`). À l'inscription il reçoit quand même un token, utilisable seulement pour `/api/auth/me` (`requireAuth({ allowPending: true })`) et le socket.
-- **Socket.IO** : le client s'authentifie via `io(url, { auth: { token } })`. Le serveur place chaque socket dans la room `user:<id>`, et les diététiciennes dans `dietitians`. Toujours émettre vers une room (`io.to(...)`), jamais `io.emit` à tout le monde. Événements : `new_patient`, `notifications_changed` (diététiciennes) ; `patient_validated`, `reminder_updated`, `targets_updated` (`{ user, nutrientTargets }`, après ajustement NAP/AET, pesée ou changement d'étiquettes), `new_message`, `new_appointment` (utilisateur ciblé).
+- **Socket.IO** : le client s'authentifie via `io(url, { auth: { token } })`. Le serveur place chaque socket dans la room `user:<id>`, et les diététiciennes dans `dietitians`. Toujours émettre vers une room (`io.to(...)`), jamais `io.emit` à tout le monde. Événements : `new_patient`, `notifications_changed` (diététiciennes) ; `patient_validated`, `reminder_updated`, `targets_updated` (`{ user, nutrientTargets }`, après ajustement NAP/AET, pesée ou changement d'étiquettes), `new_message` (vers le destinataire **et** l'expéditeur), `messages_read` (`{ readerId, senderId, readAt }`), `appointment_updated` (vers les deux parties du RDV). Côté front, préférer `useSocketEvent` à une nouvelle connexion.
 - **Express 5** : les erreurs des handlers async remontent toutes seules au middleware d'erreur en fin de `server.ts` (pas besoin de try/catch partout).
 - **Dates du journal** : clé `AAAA-MM-JJ` en date **locale** côté front (`todayKey()`), stockée en `@db.Date` (minuit UTC) côté back via `parseDay()`.
 
@@ -76,7 +79,9 @@ frontend/src/
 - Journal : `GET /api/logs/:date`, `POST /api/logs/:date/items` `{ foodId, weightInGrams, mealType? }`, `DELETE /api/logs/items/:itemId`, `DELETE /api/logs/:date` (vide la journée).
 - Diététicienne : `GET /api/users/pending`, `GET /api/users/patients`, `POST /api/users/:id/validate-nap` `{ nap }` (1–3), `PUT /api/users/:id/reminder` `{ reminder }`, `GET /api/notifications?unread=true`, `PATCH /api/notifications/:id/read`, `POST /api/notifications/read-all`.
 - Fiche patient (diététicienne) : `GET /api/users/:id` → `{ patient, weights, notes, nutrientTargets }` ; `GET /api/tags` (catalogue) ; `PUT /api/users/:id/tags` `{ tags: string[] }` → `{ patient, nutrientTargets }` ; `GET /api/users/:id/logs/:date` (journal du patient, lecture seule) ; `PUT /api/users/:id/nutrition` `{ nap }` ou `{ aet }` ; `POST /api/users/:id/weights` `{ weight, date? }`, `DELETE /api/users/:id/weights/:entryId` ; `POST /api/users/:id/notes` `{ content }`, `PUT|DELETE /api/notes/:noteId`.
-- Autres : `POST /api/recipes`, `POST|GET /api/messages` (`?with=<id>`), `POST|GET /api/appointments`, `GET /api/health`.
+- Discussions : `GET /api/messages/conversations` (dernier message + non lus ; Clara : tous ses patients validés), `GET /api/messages/unread` → `{ count }`, `GET /api/messages?with=<patientId>` → `{ with, messages }` (200 derniers), `POST /api/messages` `{ content, to? }`, `POST /api/messages/read` `{ with? }`. Pour un patient, l'interlocuteur est toujours Clara (`with`/`to` ignorés).
+- Rendez-vous : `GET /api/appointments` (`?patientId=` pour Clara ; 30 derniers jours + à venir), `POST /api/appointments` `{ date, notes?, patientId? }`, `POST /api/appointments/:id/respond` `{ action: 'accept'|'decline'|'counter', date?, notes? }`, `POST /api/appointments/:id/cancel`, `PUT /api/appointments/:id/objectives` `{ objectives }` (Clara).
+- Autres : `POST /api/recipes`, `GET /api/health`.
 
 ## Règles métier
 
@@ -91,13 +96,15 @@ frontend/src/
 - **Photo du visage** : obligatoire à l'inscription (400 sinon). Recadrée en 256×256 JPEG dans le navigateur, envoyée en data URL (`express.json` limité à 1 Mo), vérifiée côté serveur (`parseAvatar` : JPEG/PNG/WebP, ≤ 500 Ko, signature binaire), stockée en `bytea` (`users.avatar` + `avatarMime`). `avatar`/`avatarMime` ne sortent jamais dans `toPublicUser` ; `avatarUpdatedAt` est public (présence + clé de cache). Le patient change sa photo en cliquant sur son avatar dans le header. Les comptes du seed n'ont pas de photo (initiales).
 - **Étiquettes** (`users.tags`, enum `PatientTag`) : posées/retirées par Clara sur la fiche (enregistrées à chaque clic), affichées en mémo sous le nom du patient et dans la liste du tableau de bord. Chaque étiquette active le suivi de nutriments (catalogue et correspondances dans `src/tags.ts` : MCV → sel, AGS ; insuffisance rénale → sel, potassium ; diabète → glucides, sucres ; cholestérol → AGS ; troubles du cycle / végétarien / végane → fer ; fumeur → vit. C ; pré-conception → B9 ; femme enceinte → B9, fer (ajout) ; enfant / ostéoporose / ménopause / sportif → vit. D, calcium). Le patient voit les jauges « Suivi spécifique » sur son journal, Clara les voit sur la fiche (journal du jour du patient). Valeurs par défaut **à faire confirmer par Clara** : sel ≤ 5 g, AGS ≤ 10 % AET, sucres ≤ 10 % AET, glucides ≤ objectif glucides, potassium ≤ 2 500 mg, fer ≥ 16 mg (F) / 11 mg (H), vit. C ≥ 130 mg, B9 ≥ 400 µg, vit. D ≥ 15 µg, calcium ≥ 1 150 / 1 000 / 950 mg selon l'âge. Plusieurs étiquettes sur le même nutriment → un seul suivi qui liste ses étiquettes. Les seuils dépendant de l'AET suivent les ajustements NAP/AET. Pas d'alerte pour l'instant.
 - **Micronutriments des aliments** (`foods` : `saturatedFat`, `sugars`, `salt` en g ; `potassium`, `iron`, `vitaminC`, `calcium` en mg ; `folate`, `vitaminD` en µg, pour 100 g) : importés de CIQUAL (colonnes détectées dans `src/ciqual/parse.ts`, `make db-import` pour remplir une base existante) et d'Open Food Facts (`offMicros`, g → mg/µg ; les produits mis en cache avant cette version n'en ont pas). `null` = valeur inconnue (fréquent dans CIQUAL, ex. B9 : 1 507 aliments renseignés sur 3 341) : comptée 0 mais signalée « n aliments sans donnée » sous la jauge.
+- **Discussions privées** : uniquement entre un patient validé et Clara (`resolveCorrespondent`) ; 2 000 caractères max ; `messages.readAt` sert aux badges non lus (header, liste de Clara) et à l'indication « Lu ». Le fil est marqué lu à l'ouverture, à la réception si l'onglet est visible, et au retour sur l'onglet.
+- **Rendez-vous à double accord** : statuts `PROPOSED` → `CONFIRMED` | `DECLINED`, et `CANCELLED`. `proposedById` = auteur de la dernière proposition : seule l'autre partie peut accepter / refuser / proposer une autre date (la contre-proposition change `date` et `proposedById`, le statut reste `PROPOSED`). Annulation : sa propre proposition en attente, ou un RDV confirmé (par l'une ou l'autre partie). Dates futures, un an maximum. `objectives` : objectifs du RDV fixés par Clara, visibles par le patient (accueil + Discussions). Quand le patient agit, Clara reçoit une notification `APPOINTMENT`. Les propositions dont la date est passée apparaissent « expiré sans réponse » dans l'historique.
 - **Notes privées** (`patient_notes`) : visibles et modifiables par Clara seulement, jamais renvoyées au patient. Macros (`computeTargets` dans `src/nutrition.ts`, valeurs par défaut à faire confirmer) : protéines 1,6 g/kg, plafonnées à 30 % de l'AET (il n'y a pas d'objectif « perte de poids / prise de masse » : la donnée a été supprimée, Clara n'en a pas besoin) ; lipides 30 % de l'AET ; glucides = le reste.
 - **CIQUAL** : `backend/ciqual.csv` est l'export **anglais** (3 484 lignes, 84 colonnes, en-têtes multi-lignes). L'import ignore les aliments sans kcal (143) et stocke le code CIQUAL dans `foods.barcode` sous la forme `CIQUAL-<alim_code>`, ce qui rend l'import ré-exécutable sans doublons. **Noms français officiels** : `backend/ciqual-noms-fr.csv` (extrait de `alim_2025_11_03.xml` de la table Ciqual 2025, recherche.data.gouv.fr, doi:10.57745/RDMHWY), couvre les 3 484 codes ; le dictionnaire mot à mot de `src/ciqual/translate.ts` ne sert qu'en secours. `make db-translate` réapplique les noms (et `searchName`) sur une base déjà importée.
 - **`searchName`** : rempli à l'import CIQUAL, à la mise en cache Open Food Facts et, au démarrage du serveur, pour toute ligne où il est vide (`backfillSearchNames`). Tout nouveau chemin qui crée un `Food` doit le renseigner avec `normalizeSearch`.
 
 ## Base de données / migrations
 
-- Migrations : `20261008103148_init`, `20261015170000_sync_schema` (écrite à la main, vérifiée : `migrate dev` ne détecte aucune différence parasite), `20261015175019_patient_profile` (`nap`, `weight_entries`, `patient_notes` + backfill), `20261015175633_avatar`, `20261015181347_food_search_name`, `20261015183000_remove_goal` (écrite à la main : `migrate dev` refuse une perte de données sans confirmation interactive), `20261015184810_patient_tags_micronutrients`.
+- Migrations : `20261008103148_init`, `20261015170000_sync_schema` (écrite à la main, vérifiée : `migrate dev` ne détecte aucune différence parasite), `20261015175019_patient_profile` (`nap`, `weight_entries`, `patient_notes` + backfill), `20261015175633_avatar`, `20261015181347_food_search_name`, `20261015183000_remove_goal` (écrite à la main : `migrate dev` refuse une perte de données sans confirmation interactive), `20261015184810_patient_tags_micronutrients`, `20261015190000_appointments_agreement_messages_read` (générée avec `prisma migrate diff --script`, faute de mode interactif).
 - **Créer une migration** (Prisma n'est pas installé sur l'hôte) : modifier `schema.prisma`, puis `docker compose cp backend/prisma/schema.prisma backend:/app/prisma/schema.prisma`, `docker compose exec backend npx prisma migrate dev --create-only --name <nom>`, relire le SQL, le rapatrier avec `docker compose cp backend:/app/prisma/migrations/<dossier> backend/prisma/migrations/`, puis `docker compose up --build -d backend` (le démarrage applique `migrate deploy`).
 - Le Dockerfile backend installe `openssl` : sans lui, le moteur Prisma ne se charge pas sur Alpine (« Could not parse schema engine response ») et le conteneur redémarre en boucle.
 - `backend/.env` sert au développement hors Docker ; il est exclu de l'image (`.dockerignore`), c'est `docker-compose.yml` qui fournit `DATABASE_URL` et `JWT_SECRET` au conteneur.
@@ -105,7 +112,6 @@ frontend/src/
 
 ## Pas encore fait / pistes
 
-- Pas d'interface pour la messagerie ni les rendez-vous (les routes existent).
 - Recherche limitée à Open Food Facts en complément de CIQUAL (FatSecret / USDA / Edamam : TODO dans `server.ts`, nécessitent des clés API).
 - Le journal ne gère que la journée en cours (pas de navigation entre les jours).
 - Aucun test automatisé (mais `make typecheck` passe sans erreur).
@@ -113,12 +119,13 @@ frontend/src/
 # Roadmap & Feature Checklist
 
 ## 📅 Renseignements & Suivi Patient
-- [ ] **Onglet RDV** : Section dédiées aux prochains rendez-vous.
+- [x] **Onglet RDV** : panneau dans l'onglet Discussions et sur la fiche patient, « Rendez-vous à venir » sur le tableau de bord, prochain RDV sur l'accueil patient.
+- [x] **Discussions privées** patient ↔ Clara (onglet Discussions, non lus en temps réel).
 - [x] **Accueil & Rappels** : Intégration des conseils / rappels de Clara (post-it unique par patient).
 - [x] **Espace Notes** : Prise de notes individuelle par fiche patient.
-- [ ] **Profil Patient Complet** :
+- [x] **Profil Patient Complet** :
   - [x] Avatar / Photo de visage (obligatoire à l'inscription)
-  - Métriques : IMC, objectifs du prochain RDV, ajustement dynamique du NAP et de l'AET — *fait : IMC, historique de poids, ajustement NAP/AET ; reste : objectifs du prochain RDV*
+  - Métriques : IMC, objectifs du prochain RDV, ajustement dynamique du NAP et de l'AET — *fait (objectifs : par RDV, édités par Clara)*
 - [ ] **Journaux de Suivi Quotidien** :
   - Hydratation, activité sportive, transit
   - Relevé de glycémie (spécifique diabète)

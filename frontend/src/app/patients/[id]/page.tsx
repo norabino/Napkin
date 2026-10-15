@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Check, Gauge, Loader2, NotebookPen, Pencil, Save, Scale, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
+import { ArrowLeft, Check, Gauge, MessagesSquare, Loader2, NotebookPen, Pencil, Save, Scale, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import {
@@ -23,6 +23,7 @@ import {
 import WeightChart from '@/components/WeightChart';
 import Avatar from '@/components/Avatar';
 import NutrientTracking from '@/components/NutrientTracking';
+import AppointmentsPanel from '@/components/AppointmentsPanel';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -89,7 +90,7 @@ export default function PatientPage() {
         </Link>
         <div className="flex items-center gap-4">
           <Avatar user={patient} size="xl" />
-          <div>
+          <div className="flex-1">
             <h1 className="text-2xl font-bold text-slate-100">
               {patient.firstName} {patient.lastName}
             </h1>
@@ -108,6 +109,12 @@ export default function PatientPage() {
               </ul>
             )}
           </div>
+          <Link
+            href={`/messages?with=${patient.id}`}
+            className="self-start text-sm text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 rounded-lg px-3 py-1.5 flex items-center gap-1.5"
+          >
+            <MessagesSquare className="w-4 h-4" /> Discussion
+          </Link>
         </div>
       </div>
 
@@ -118,6 +125,7 @@ export default function PatientPage() {
         catalog={catalog}
         onSaved={(p, targets) => setData((d) => (d ? { ...d, patient: { ...d.patient, ...p }, nutrientTargets: targets } : d))}
       />
+      {session && <AppointmentsPanel me={session.user} patientId={patient.id} otherName={`${patient.firstName} ${patient.lastName}`} />}
       <TodayJournal patient={patient} nutrientTargets={nutrientTargets} />
       <NutritionForm patient={patient} onSaved={load} />
       <WeightSection patientId={patient.id} weights={weights} onChange={load} />
