@@ -1,0 +1,438 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
+import { ArrowLeft, Gauge, Loader2, NotebookPen, Pencil, Save, Scale, StickyNote, Trash2, X } from 'lucide-react';
+import { apiFetch } from '@/lib/api';
+import { useSession } from '@/lib/session';
+import { bmi, bmiCategory, GOAL_LABELS, todayKey, type PatientDetail, type PatientNote, type User, type WeightEntry } from '@/lib/types';
+import WeightChart from '@/components/WeightChart';
+import Avatar from '@/components/Avatar';
+
+const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
+const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
+
+export default function PatientPage() {
+  const router = useRouter();
+  const { id } = useParams<{ id: string }>();
+  const { session, ready } = useSession();
+  const [data, setData] = useState<PatientDetail | null>(null);
+  const [notFound, setNotFound] = useState(false);
+
+  const isDietitian = session?.user.role === 'DIETITIAN';
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!session) router.replace('/login');
+    else if (session.user.role !== 'DIETITIAN') router.replace('/');
+  }, [ready, session, router]);
+
+  const load = useCallback(async () => {
+    try {
+      setData(await apiFetch<PatientDetail>(`/api/users/${id}`));
+    } catch (err: any) {
+      if (err.status === 404) setNotFound(true);
+      else toast.error(err.message);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (isDietitian) load();
+  }, [isDietitian, load]);
+
+  if (!isDietitian) return null;
+
+  if (notFound) {
+    return (
+      <div className="max-w-4xl mx-auto p-6 text-slate-400">
+        Patient introuvable. <Link href="/diet-dashboard" className="text-emerald-400">Retour</Link>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="flex justify-center p-12">
+        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
+      </div>
+    );
+  }
+
+  const { patient, weights, notes } = data;
+  const setPatient = (p: User) => setData((d) => (d ? { ...d, patient: { ...d.patient, ...p } } : d));
+
+  return (
+    <div className="max-w-4xl mx-auto space-y-6 p-6">
+      <div>
+        <Link href="/diet-dashboard" className="text-sm text-slate-400 hover:text-emerald-400 inline-flex items-center gap-1 mb-3">
+          <ArrowLeft className="w-4 h-4" /> Espace diététicienne
+        </Link>
+        <div className="flex items-center gap-4">
+          <Avatar user={patient} size="xl" />
+          <div>
+            <h1 className="text-2xl font-bold text-slate-100">
+              {patient.firstName} {patient.lastName}
+            </h1>
+            <p className="text-sm text-slate-400 mt-1">
+              {patient.age} ans · {patient.sex === 'MALE' ? 'Homme' : 'Femme'} · {fmt(patient.height * 100, 0)} cm · {GOAL_LABELS[patient.goal]} ·{' '}
+              {patient.email} · suivi depuis le {new Date(patient.createdAt).toLocaleDateString('fr-FR')}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <ProfileStats patient={patient} weights={weights} />
+      <NutritionForm patient={patient} onSaved={setPatient} />
+      <WeightSection patientId={patient.id} weights={weights} onChange={load} />
+      <ReminderPostIt patientId={patient.id} initial={patient.pinnedReminder} />
+      <NotesSection patientId={patient.id} notes={notes} onChange={(n) => setData((d) => (d ? { ...d, notes: n } : d))} />
+    </div>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="bg-slate-900 p-4 rounded-xl border border-slate-800">
+      <p className="text-xs text-slate-400">{label}</p>
+      <p className="text-xl font-bold text-slate-100 mt-1">{value}</p>
+      {sub && <p className="text-xs text-slate-500 mt-0.5">{sub}</p>}
+    </div>
+  );
+}
+
+function ProfileStats({ patient, weights }: { patient: User; weights: WeightEntry[] }) {
+  const imc = bmi(patient.weight, patient.height);
+  const first = weights[0];
+  const delta = first ? patient.weight - first.weight : 0;
+
+  return (
+    <section className="space-y-3">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <Stat
+          label="Poids actuel"
+          value={`${fmt(patient.weight)} kg`}
+          sub={weights.length > 1 ? `${delta > 0 ? '+' : ''}${fmt(delta)} kg depuis le début` : undefined}
+        />
+        <Stat label="IMC" value={fmt(imc)} sub={bmiCategory(imc)} />
+        <Stat label="Métabolisme de base" value={`${Math.round(patient.baseMetabolism ?? 0)} kcal`} />
+        <Stat label="NAP" value={patient.nap ? fmt(patient.nap, 2) : '—'} />
+        <Stat label="AET" value={`${patient.targetCalories} kcal`} sub="= MB × NAP" />
+      </div>
+      <p className="text-sm text-slate-400">
+        Objectifs journaliers : <span className="text-slate-200">P {patient.targetProteins} g</span> ·{' '}
+        <span className="text-slate-200">G {patient.targetCarbs} g</span> · <span className="text-slate-200">L {patient.targetFats} g</span>
+      </p>
+    </section>
+  );
+}
+
+// Ajustement du NAP ou directement de l'AET : le backend recalcule le reste
+function NutritionForm({ patient, onSaved }: { patient: User; onSaved: (p: User) => void }) {
+  const [nap, setNap] = useState(patient.nap ? patient.nap.toFixed(2) : '');
+  const [aet, setAet] = useState(String(patient.targetCalories));
+  const [saving, setSaving] = useState<'nap' | 'aet' | null>(null);
+
+  useEffect(() => {
+    setNap(patient.nap ? patient.nap.toFixed(2) : '');
+    setAet(String(patient.targetCalories));
+  }, [patient.nap, patient.targetCalories]);
+
+  const save = async (field: 'nap' | 'aet') => {
+    const value = parseNum(field === 'nap' ? nap : aet);
+    if (isNaN(value)) return toast.error('Valeur invalide.');
+    setSaving(field);
+    try {
+      const updated = await apiFetch<User>(`/api/users/${patient.id}/nutrition`, { method: 'PUT', body: { [field]: value } });
+      onSaved(updated);
+      toast.success(`Objectifs recalculés : ${updated.targetCalories} kcal`);
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const input = 'w-28 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 outline-none';
+  const button =
+    'bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 rounded-lg px-3 py-2 text-sm flex items-center gap-1.5 disabled:opacity-50';
+
+  return (
+    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+      <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+        <Gauge className="w-5 h-5 text-emerald-400" /> Ajuster le NAP ou l&apos;AET
+      </h2>
+      <div className="flex flex-wrap gap-6">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            save('nap');
+          }}
+          className="flex items-end gap-2"
+        >
+          <label className="text-xs text-slate-400">
+            NAP (1,0 – 3,0)
+            <input type="text" inputMode="decimal" value={nap} onChange={(e) => setNap(e.target.value)} className={`${input} block mt-1`} />
+          </label>
+          <button disabled={saving !== null} className={button}>
+            {saving === 'nap' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Appliquer
+          </button>
+        </form>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            save('aet');
+          }}
+          className="flex items-end gap-2"
+        >
+          <label className="text-xs text-slate-400">
+            AET (kcal/jour)
+            <input type="text" inputMode="numeric" value={aet} onChange={(e) => setAet(e.target.value)} className={`${input} block mt-1`} />
+          </label>
+          <button disabled={saving !== null} className={button}>
+            {saving === 'aet' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Appliquer
+          </button>
+        </form>
+      </div>
+      <p className="text-xs text-slate-500">
+        Modifier le NAP recalcule l&apos;AET (MB × NAP) ; saisir une AET recalcule le NAP. Les macros suivent, et le journal du patient se met à
+        jour en direct.
+      </p>
+    </section>
+  );
+}
+
+function WeightSection({ patientId, weights, onChange }: { patientId: string; weights: WeightEntry[]; onChange: () => void }) {
+  const [weight, setWeight] = useState('');
+  const [date, setDate] = useState(() => todayKey());
+  const [saving, setSaving] = useState(false);
+
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const value = parseNum(weight);
+    if (isNaN(value)) return toast.error('Poids invalide.');
+    setSaving(true);
+    try {
+      await apiFetch(`/api/users/${patientId}/weights`, { method: 'POST', body: { weight: value, date } });
+      setWeight('');
+      onChange();
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async (entryId: string) => {
+    try {
+      await apiFetch(`/api/users/${patientId}/weights/${entryId}`, { method: 'DELETE' });
+      onChange();
+    } catch (err: any) {
+      toast.error(err.message);
+    }
+  };
+
+  return (
+    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+      <div className="flex flex-wrap justify-between items-end gap-3">
+        <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+          <Scale className="w-5 h-5 text-emerald-400" /> Évolution du poids
+        </h2>
+        <form onSubmit={add} className="flex items-end gap-2">
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder="kg"
+            value={weight}
+            onChange={(e) => setWeight(e.target.value)}
+            className="w-20 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 outline-none"
+          />
+          <input
+            type="date"
+            value={date}
+            max={todayKey()}
+            onChange={(e) => setDate(e.target.value)}
+            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 outline-none [color-scheme:dark]"
+          />
+          <button
+            disabled={saving || !weight}
+            className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg px-3 py-2 text-sm disabled:opacity-50"
+          >
+            Ajouter la pesée
+          </button>
+        </form>
+      </div>
+
+      <WeightChart weights={weights} />
+
+      <ul className="divide-y divide-slate-800 text-sm max-h-48 overflow-y-auto">
+        {[...weights].reverse().map((w) => (
+          <li key={w.id} className="flex justify-between items-center py-1.5">
+            <span className="text-slate-400">{new Date(w.date).toLocaleDateString('fr-FR')}</span>
+            <span className="flex items-center gap-3">
+              <span className="text-slate-100 font-medium">{fmt(w.weight)} kg</span>
+              {weights.length > 1 && (
+                <button onClick={() => remove(w.id)} className="p-1 text-slate-500 hover:text-rose-400" aria-label="Supprimer la pesée">
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// Conseil unique du patient, affiché en post-it sur son accueil
+function ReminderPostIt({ patientId, initial }: { patientId: string; initial: string | null }) {
+  const [text, setText] = useState(initial ?? '');
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await apiFetch(`/api/users/${patientId}/reminder`, { method: 'PUT', body: { reminder: text } });
+      toast.success(text.trim() ? 'Post-it enregistré' : 'Post-it retiré');
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+      <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+        <StickyNote className="w-5 h-5 text-emerald-400" /> Post-it du patient
+      </h2>
+      <div className="flex flex-col sm:flex-row gap-4 items-start">
+        <textarea
+          rows={4}
+          maxLength={500}
+          placeholder="Conseil affiché en post-it sur l'accueil du patient… (vide = pas de post-it)"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          className="postit w-full sm:w-72 p-4 text-sm resize-none outline-none"
+        />
+        <button
+          onClick={save}
+          disabled={saving}
+          className="bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 rounded-lg px-3 py-2 flex items-center gap-1.5 text-sm disabled:opacity-50"
+        >
+          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+          Enregistrer
+        </button>
+      </div>
+    </section>
+  );
+}
+
+// Notes privées : jamais visibles par le patient
+function NotesSection({ patientId, notes, onChange }: { patientId: string; notes: PatientNote[]; onChange: (n: PatientNote[]) => void }) {
+  const [draft, setDraft] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState('');
+
+  const add = async () => {
+    if (!draft.trim()) return;
+    try {
+      const note = await apiFetch<PatientNote>(`/api/users/${patientId}/notes`, { method: 'POST', body: { content: draft } });
+      onChange([note, ...notes]);
+      setDraft('');
+    } catch (err: any) {
+      toast.error(err.message);
+    }
+  };
+
+  const saveEdit = async (id: string) => {
+    try {
+      const note = await apiFetch<PatientNote>(`/api/notes/${id}`, { method: 'PUT', body: { content: editText } });
+      onChange(notes.map((n) => (n.id === id ? note : n)));
+      setEditingId(null);
+    } catch (err: any) {
+      toast.error(err.message);
+    }
+  };
+
+  const remove = async (id: string) => {
+    try {
+      await apiFetch(`/api/notes/${id}`, { method: 'DELETE' });
+      onChange(notes.filter((n) => n.id !== id));
+    } catch (err: any) {
+      toast.error(err.message);
+    }
+  };
+
+  const area = 'w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 outline-none resize-y';
+
+  return (
+    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+      <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+        <NotebookPen className="w-5 h-5 text-emerald-400" /> Notes privées
+        <span className="text-xs font-normal text-slate-500">(non visibles par le patient)</span>
+      </h2>
+      <div className="space-y-2">
+        <textarea rows={3} placeholder="Nouvelle note…" value={draft} onChange={(e) => setDraft(e.target.value)} className={area} />
+        <button
+          onClick={add}
+          disabled={!draft.trim()}
+          className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg px-3 py-2 text-sm disabled:opacity-50"
+        >
+          Ajouter la note
+        </button>
+      </div>
+
+      {notes.length === 0 ? (
+        <p className="text-sm text-slate-500">Aucune note pour le moment.</p>
+      ) : (
+        <ul className="space-y-3">
+          {notes.map((n) => (
+            <li key={n.id} className="bg-slate-950 border border-slate-800 rounded-lg p-3">
+              <div className="flex justify-between items-center gap-2 mb-1">
+                <span className="text-xs text-slate-500">
+                  {new Date(n.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                  {n.updatedAt !== n.createdAt && ' · modifiée'}
+                </span>
+                <span className="flex gap-1">
+                  {editingId === n.id ? (
+                    <>
+                      <button onClick={() => saveEdit(n.id)} className="p-1 text-slate-500 hover:text-emerald-400" aria-label="Enregistrer">
+                        <Save className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={() => setEditingId(null)} className="p-1 text-slate-500 hover:text-slate-200" aria-label="Annuler">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => {
+                          setEditingId(n.id);
+                          setEditText(n.content);
+                        }}
+                        className="p-1 text-slate-500 hover:text-emerald-400"
+                        aria-label="Modifier"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={() => remove(n.id)} className="p-1 text-slate-500 hover:text-rose-400" aria-label="Supprimer">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                </span>
+              </div>
+              {editingId === n.id ? (
+                <textarea rows={3} value={editText} onChange={(e) => setEditText(e.target.value)} className={area} />
+              ) : (
+                <p className="text-sm text-slate-200 whitespace-pre-line">{n.content}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

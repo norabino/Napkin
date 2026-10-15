@@ -1,47 +1,54 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
+import { recomputeProfile } from './src/nutrition';
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log('--- Nettoyage du cache Open Food Facts ---');
+  // On ne supprime que les aliments qui ne sont utilisés ni dans un journal ni dans une recette
+  // (sinon la contrainte de clé étrangère ferait échouer le seed).
   const deleted = await prisma.food.deleteMany({
-    where: { source: 'OPEN_FOOD_FACTS' }
+    where: {
+      source: 'OPEN_FOOD_FACTS',
+      mealItems: { none: {} },
+      recipeIngredients: { none: {} },
+    }
   });
   console.log(`${deleted.count} aliments supprimés du cache local.`);
 
-  console.log('--- Création d\'un compte Diététicienne de test ---');
+  console.log('--- Compte de Clara, unique diététicienne ---');
   const email = 'admin@diet.com';
-  
-  let diet = await prisma.user.findUnique({ where: { email } });
-  
-  if (!diet) {
-    const passwordHash = await bcrypt.hash('password123', 10);
-    diet = await prisma.user.create({
-      data: {
-        email,
-        passwordHash,
-        firstName: 'Alice',
-        lastName: 'Diet',
-        age: 35,
-        weight: 65,
-        height: 1.70,
-        sex: 'FEMALE',
-        role: 'DIETITIAN',
-        status: 'ACTIVE',
-        goal: 'WEIGHT_LOSS',
-      }
-    });
-    console.log('Diététicienne créée avec succès !');
-  } else {
-    console.log('La diététicienne existe déjà.');
-  }
+  const dietData = { firstName: 'Clara', lastName: '' };
+
+  // Clara est la seule diététicienne : les autres comptes DIETITIAN sont supprimés.
+  const removed = await prisma.user.deleteMany({ where: { role: 'DIETITIAN', email: { not: email } } });
+  if (removed.count) console.log(`${removed.count} autre(s) compte(s) diététicienne supprimé(s).`);
+
+  const diet = await prisma.user.upsert({
+    where: { email },
+    update: dietData,
+    create: {
+      email,
+      passwordHash: await bcrypt.hash('password123', 10),
+      ...dietData,
+      age: 35,
+      weight: 65,
+      height: 1.70,
+      sex: 'FEMALE',
+      role: 'DIETITIAN',
+      status: 'ACTIVE',
+      goal: 'WEIGHT_LOSS',
+    },
+  });
   
   console.log('ID de la diététicienne :', diet.id);
   
   console.log('--- Création d\'un compte Patient de test ---');
   const patientEmail = 'patient@test.com';
   let patient = await prisma.user.findUnique({ where: { email: patientEmail } });
+  // MB, NAP 1,5 → AET et macros, comme si Clara l'avait validé
+  const profile = recomputeProfile({ weightKg: 85, heightM: 1.8, age: 40, sex: 'MALE', goal: 'WEIGHT_LOSS', nap: 1.5 });
   
   if (!patient) {
     const passwordHash = await bcrypt.hash('password123', 10);
@@ -52,15 +59,19 @@ async function main() {
         firstName: 'Jean',
         lastName: 'Dupont',
         age: 40,
-        weight: 85,
         height: 1.80,
         sex: 'MALE',
         role: 'PATIENT',
         status: 'ACTIVE',
         goal: 'WEIGHT_LOSS',
+        ...profile,
+        weightEntries: { create: { weight: 85 } },
       }
     });
     console.log('Patient créé avec succès !');
+  } else if (!patient.baseMetabolism || !patient.nap) {
+    patient = await prisma.user.update({ where: { id: patient.id }, data: profile });
+    console.log('Patient existant : MB, NAP et objectifs recalculés.');
   } else {
     console.log('Le patient existe déjà.');
   }

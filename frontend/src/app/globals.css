@@ -16,3 +16,10 @@ input[type='number']::-webkit-outer-spin-button {
 input[type='number'] {
   -moz-appearance: textfield; /* Firefox */
 }
+/* Post-it : conseil de la diététicienne (accueil patient + édition dans la fiche) */
+@layer components {
+  .postit {
+    @apply bg-amber-200 text-amber-950 rounded-sm shadow-lg shadow-black/40 placeholder:text-amber-900/50;
+    background-image: linear-gradient(to bottom, rgb(0 0 0 / 0.06), transparent 1.5rem);
+  }
+}
