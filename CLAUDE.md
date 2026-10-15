@@ -110,6 +110,12 @@ frontend/src/
 - `backend/.env` sert au développement hors Docker ; il est exclu de l'image (`.dockerignore`), c'est `docker-compose.yml` qui fournit `DATABASE_URL` et `JWT_SECRET` au conteneur.
 - `JWT_SECRET` a une valeur de développement par défaut (`docker-compose.yml`) ; à définir dans un `.env` à la racine avant toute mise en ligne. `NODE_ENV=production` sans `JWT_SECRET` fait planter le démarrage, volontairement.
 
+## TODO — signalé par l'utilisateur (15/10/2026), à traiter en priorité
+
+- [ ] **RDV affiché en double** après une proposition. Pas de doublon en base (vérifié) : c'est l'affichage. Dans `AppointmentsPanel`, `ProposeForm.onCreated` ajoute le RDV renvoyé par le `POST` sans dédoublonner, alors que l'événement `appointment_updated` (émis aussi vers l'auteur) l'a souvent déjà ajouté. Corriger : passer par une fonction d'insertion unique (remplacer si même `id`), utilisée par `onCreated` et par le handler socket.
+- [ ] **Modification de l'AET → message d'erreur du NAP**. `PUT /api/users/:id/nutrition` calcule `nap = aet / MB` puis applique la borne NAP 1,0–3,0 : une AET hors de [MB × 1 ; MB × 3] renvoie « Le NAP doit être compris entre 1,0 et 3,0 », incompréhensible quand on a saisi une AET. Corriger : message propre à l'AET avec la plage autorisée calculée (ex. « Pour ce patient, l'AET doit être entre 1 814 et 5 442 kcal (NAP 1,0 – 3,0) »), et l'afficher aussi sous le champ AET côté fiche.
+- [ ] **Clara partage des recettes aux patients**. Base existante : `messages.recipeId` (relation `Recipe` ↔ `Message`) et `POST /api/recipes` (page `/recipes/create`, aujourd'hui accessible au patient). À faire : liste des recettes de Clara ; bouton « Partager une recette » dans le fil Discussions (et/ou sur la fiche) qui envoie un message avec `recipeId` ; carte recette dans le fil (nom, ingrédients, kcal/macros totales et par portion) avec « Ajouter à mon journal » côté patient ; décider si le patient garde la création de recettes.
+
 ## Pas encore fait / pistes
 
 - Recherche limitée à Open Food Facts en complément de CIQUAL (FatSecret / USDA / Edamam : TODO dans `server.ts`, nécessitent des clés API).
