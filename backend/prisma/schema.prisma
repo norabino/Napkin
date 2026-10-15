@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["omitApi"]
 }
 
 datasource db {
@@ -61,6 +62,12 @@ model User {
   role           Role       @default(PATIENT)
   goal           Goal       @default(WEIGHT_LOSS)
   pinnedReminder String?
+  nap            Float?     // Niveau d'activité physique attribué par la diététicienne (AET = MB × NAP)
+
+  // Photo du visage (obligatoire à l'inscription), recadrée en 256×256 côté navigateur
+  avatar          Bytes?
+  avatarMime      String?
+  avatarUpdatedAt DateTime?
 
   targetCalories Int        @default(2000)
   targetProteins Float      @default(150.0)
@@ -71,6 +78,8 @@ model User {
   updatedAt      DateTime   @updatedAt
 
   dailyLogs      DailyLog[]
+  weightEntries  WeightEntry[]
+  notesAbout     PatientNote[]
   customFoods    Food[]     @relation("UserCustomFoods")
   
   sentMessages     Message[]  @relation("SentMessages")
@@ -217,4 +226,30 @@ model Notification {
   createdAt DateTime @default(now())
 
   @@map("notifications")
+}
+
+// Historique des pesées d'un patient (la dernière pesée = User.weight)
+model WeightEntry {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weight    Float
+  date      DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  @@index([userId, date])
+  @@map("weight_entries")
+}
+
+// Notes privées de la diététicienne sur un patient (jamais visibles par le patient)
+model PatientNote {
+  id        String   @id @default(uuid())
+  patientId String
+  patient   User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([patientId])
+  @@map("patient_notes")
 }

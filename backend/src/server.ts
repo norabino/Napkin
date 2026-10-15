@@ -1,435 +1,823 @@
-import express from 'express';
+import 'dotenv/config';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
-import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
+import type { Prisma } from '@prisma/client';
+import { prisma } from './prisma';
+import { signToken, verifyToken } from './token';
+import { currentUser, requireAuth, requireRole, toPublicUser } from './auth';
+import { baseMetabolismKcal, computeTargets, heightToMeters, recomputeProfile } from './nutrition';
 
 const app = express();
 const httpServer = createServer(app);
-const io = new Server(httpServer, {
-  cors: {
-    origin: '*',
-  }
-});
+const corsOrigin = process.env.CORS_ORIGIN || '*';
+const io = new Server(httpServer, { cors: { origin: corsOrigin } });
 
-const prisma = new PrismaClient();
+app.use(cors({ origin: corsOrigin }));
+app.use(express.json({ limit: '1mb' })); // photo de profil en base64 à l'inscription
 
-app.use(cors());
-app.use(express.json());
+// ---------------------------------------------------------------------------
+// Socket.IO : chaque client s'authentifie avec son token et rejoint des "rooms"
+//   user:<id>     → événements qui ne concernent que lui
+//   dietitians    → événements destinés aux diététiciennes
+// ---------------------------------------------------------------------------
+const userRoom = (id: string) => `user:${id}`;
+const DIETITIANS_ROOM = 'dietitians';
 
-// API Route : Recherche d'aliments (Ciqual + Open Food Facts)
-app.get('/api/foods/search', async (req, res) => {
-  const query = req.query.q as string;
-  const barcode = req.query.barcode as string;
+io.use(async (socket, next) => {
+  const token = typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : null;
+  const payload = token ? verifyToken(token) : null;
+  if (!payload) return next(new Error('unauthorized'));
 
   try {
-    // 1. Recherche par Code-barres
-    if (barcode) {
-      let food = await prisma.food.findUnique({ where: { barcode } });
+    const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, role: true } });
+    if (!user) return next(new Error('unauthorized'));
 
-      if (!food) {
-        const offRes = await fetch(`https://fr.openfoodfacts.org/api/v2/product/${barcode}.json`);
-        const data = await offRes.json();
-
-        if (data.status === 1 && data.product) {
-          const p = data.product;
-          const nutriments = p.nutriments || {};
-
-          food = await prisma.food.create({
-            data: {
-              barcode,
-              name: p.product_name_fr || p.product_name || 'Produit inconnu',
-              brand: p.brands || null,
-              source: 'OPEN_FOOD_FACTS',
-              calories: nutriments['energy-kcal_100g'] || 0,
-              proteins: nutriments.proteins_100g || 0,
-              carbs: nutriments.carbohydrates_100g || 0,
-              fats: nutriments.fat_100g || 0,
-              fiber: nutriments.fiber_100g || 0,
-            },
-          });
-        }
-      }
-      return res.json(food ? [food] : []);
-    }
-
-    // 2. Recherche par Nom dans Ciqual / BDD locale
-    if (query && query.trim().length >= 2) {
-      // Recherche locale d'abord
-      let foods = await prisma.food.findMany({
-        where: {
-          name: {
-            contains: query,
-            mode: 'insensitive',
-          },
-        },
-        take: 20,
-      });
-
-      // Si peu de résultats locaux, on interroge Open Food Facts "à la volée"
-      if (foods.length < 5) {
-        try {
-          const offRes = await fetch(`https://fr.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=10&lc=fr&cc=fr`);
-          const data = await offRes.json();
-          
-          if (data.products && data.products.length > 0) {
-            const newFoods = [];
-            for (const p of data.products) {
-              // Vérifier si le code barre existe déjà pour éviter les doublons
-              if (p.code && p.product_name) {
-                const existing = await prisma.food.findUnique({ where: { barcode: p.code } });
-                if (!existing) {
-                  const nutriments = p.nutriments || {};
-                  const created = await prisma.food.create({
-                    data: {
-                      barcode: p.code,
-                      name: p.product_name_fr || p.product_name || 'Produit inconnu',
-                      brand: p.brands || null,
-                      source: 'OPEN_FOOD_FACTS',
-                      calories: nutriments['energy-kcal_100g'] || 0,
-                      proteins: nutriments.proteins_100g || 0,
-                      carbs: nutriments.carbohydrates_100g || 0,
-                      fats: nutriments.fat_100g || 0,
-                      fiber: nutriments.fiber_100g || 0,
-                    }
-                  });
-                  newFoods.push(created);
-                }
-              }
-            }
-            // Ajouter les nouveaux résultats à la liste locale
-            foods = [...foods, ...newFoods];
-          }
-        } catch (apiError) {
-          console.error("Erreur API externe OpenFoodFacts:", apiError);
-        }
-        
-        // TODO: Implémenter FatSecret, USDA, Edamam de la même façon ici
-        // (Nécessite des clés API pour ces services)
-      }
-
-      return res.json(foods.slice(0, 20)); // Retourner 20 max
-    }
-
-    return res.json([]);
-  } catch (error) {
-    console.error('Erreur API Foods Search:', error);
-    return res.status(500).json({ error: 'Erreur serveur' });
+    socket.data.userId = user.id;
+    socket.data.role = user.role;
+    next();
+  } catch (err) {
+    console.error('Erreur auth Socket.IO :', err);
+    next(new Error('server_error'));
   }
 });
 
-// API Route : Création de compte (Inscription)
+io.on('connection', (socket) => {
+  socket.join(userRoom(socket.data.userId));
+  if (socket.data.role === 'DIETITIAN') socket.join(DIETITIANS_ROOM);
+});
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+const SEX_VALUES = ['MALE', 'FEMALE'] as const;
+const GOAL_VALUES = ['WEIGHT_LOSS', 'MUSCLE_GAIN'] as const;
+const MEAL_TYPES = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const;
+
+const isOneOf = <T extends string>(values: readonly T[], v: unknown): v is T =>
+  typeof v === 'string' && (values as readonly string[]).includes(v);
+
+const toNumber = (v: unknown) => (typeof v === 'number' ? v : Number.parseFloat(String(v)));
+
+// "2026-10-15" → Date à minuit UTC (colonne @db.Date)
+function parseDay(value: unknown): Date | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const d = new Date(`${value}T00:00:00.000Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+const param = (req: Request, name: string) => String(req.params[name] ?? '');
+
+// Mapping d'un produit Open Food Facts vers un Food (null si pas de valeur énergétique)
+function offProductToFood(p: any, barcode: string): Prisma.FoodCreateInput | null {
+  const n = p?.nutriments ?? {};
+  const kcal = Number(n['energy-kcal_100g']);
+  if (!Number.isFinite(kcal)) return null;
+  return {
+    barcode,
+    name: p.product_name_fr || p.product_name || 'Produit inconnu',
+    brand: p.brands || null,
+    source: 'OPEN_FOOD_FACTS',
+    calories: kcal,
+    proteins: Number(n.proteins_100g) || 0,
+    carbs: Number(n.carbohydrates_100g) || 0,
+    fats: Number(n.fat_100g) || 0,
+    fiber: Number(n.fiber_100g) || 0,
+  };
+}
+
+// Pertinence d'un nom d'aliment pour une recherche :
+// nom qui commence par la saisie < mot qui commence par la saisie < simple sous-chaîne,
+// puis CIQUAL avant le reste, puis les noms les plus courts (les plus génériques).
+function rankFoods<T extends { name: string; source: string }>(foods: T[], query: string): T[] {
+  const q = query.toLowerCase();
+  const score = (name: string) => {
+    const n = name.toLowerCase();
+    if (n.startsWith(q)) return 0;
+    if (n.split(/[\s(',-]+/).some((w) => w.startsWith(q))) return 1;
+    return 2;
+  };
+  return foods
+    .map((f) => ({ f, s: score(f.name), ciqual: f.source === 'CIQUAL' ? 0 : 1 }))
+    .sort((a, b) => a.s - b.s || a.ciqual - b.ciqual || a.f.name.length - b.f.name.length || a.f.name.localeCompare(b.f.name, 'fr'))
+    .map((x) => x.f);
+}
+
+async function fetchJson(url: string) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status} sur ${url}`);
+  return res.json();
+}
+
+const mealItemInclude = { food: true } satisfies Prisma.MealItemInclude;
+
+// Photo envoyée en data URL ("data:image/jpeg;base64,...") : type autorisé, taille
+// raisonnable et signature binaire cohérente avec le type annoncé.
+const MAX_AVATAR_BYTES = 500 * 1024;
+const AVATAR_SIGNATURES: Record<string, (b: Buffer) => boolean> = {
+  'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  'image/png': (b) => b.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])),
+  'image/webp': (b) => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP',
+};
+
+function parseAvatar(value: unknown): { avatar: Buffer; avatarMime: string } | null {
+  if (typeof value !== 'string') return null;
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(value);
+  if (!match) return null;
+  const mime = match[1]!;
+  const bytes = Buffer.from(match[2]!, 'base64');
+  if (bytes.length === 0 || bytes.length > MAX_AVATAR_BYTES || !AVATAR_SIGNATURES[mime]?.(bytes)) return null;
+  return { avatar: bytes, avatarMime: mime };
+}
+
+// ---------------------------------------------------------------------------
+// Santé
+// ---------------------------------------------------------------------------
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok' });
+});
+
+// ---------------------------------------------------------------------------
+// Authentification
+// ---------------------------------------------------------------------------
 app.post('/api/auth/register', async (req, res) => {
-  try {
-    const { email, password, firstName, lastName, age, weight, height, goal, sex } = req.body;
+  const { email, password, firstName, lastName, age, weight, height, goal, sex, photo } = req.body ?? {};
 
-    // Vérifier que tous les champs requis sont présents
-    if (!email || !password || !firstName || !lastName || !age || !weight || !height || !goal || !sex) {
-      return res.status(400).json({ error: 'Tous les champs sont requis.' });
-    }
-
-    // Vérifier si l'utilisateur existe déjà
-    const existingUser = await prisma.user.findUnique({ where: { email } });
-    if (existingUser) {
-      return res.status(400).json({ error: 'Cet email est déjà utilisé.' });
-    }
-
-    // Hasher le mot de passe
-    const saltRounds = 10;
-    const passwordHash = await bcrypt.hash(password, saltRounds);
-
-    // Auto-calcul MB
-    const P = parseFloat(weight);
-    // Si la taille est fournie en cm (ex: 175), la convertir en mètres pour la formule
-    const T = parseFloat(height) > 3 ? parseFloat(height) / 100 : parseFloat(height);
-    const A = parseInt(age, 10);
-    
-    // Formule de Black et al. (MB_mj)
-    const coeff = sex === 'FEMALE' ? 0.963 : 1.083;
-    const MB_mj = coeff * Math.pow(P, 0.48) * Math.pow(T, 0.5) * Math.pow(A, -0.13);
-    const MB_kcal = MB_mj / 0.004184;
-
-    // Créer l'utilisateur dans la base de données (Statut: PENDING par défaut)
-    const newUser = await prisma.user.create({
-      data: {
-        email,
-        passwordHash,
-        firstName,
-        lastName,
-        age: A,
-        weight: P,
-        height: T,
-        sex,
-        goal,
-        baseMetabolism: MB_kcal,
-        status: 'PENDING'
-      },
-    });
-
-    // Créer une notification pour la diététicienne
-    await prisma.notification.create({
-      data: {
-        message: `Nouveau patient inscrit : ${firstName} ${lastName}. Veuillez lui attribuer un NAP pour valider son compte.`,
-        type: 'NEW_PATIENT',
-        patientId: newUser.id
-      }
-    });
-
-    // Ne pas renvoyer le mot de passe hashé
-    const { passwordHash: _, ...userWithoutPassword } = newUser;
-
-    // Emettre l'événement websocket
-    io.emit('new_patient', userWithoutPassword);
-
-    return res.status(201).json({ message: 'Compte créé avec succès', user: userWithoutPassword });
-  } catch (error) {
-    console.error('Erreur lors de la création du compte :', error);
-    return res.status(500).json({ error: 'Erreur serveur lors de la création du compte.' });
+  if (!email || !password || !firstName || !lastName || !age || !weight || !height || !goal || !sex) {
+    return res.status(400).json({ error: 'Tous les champs sont requis.' });
   }
+  if (typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' });
+  }
+  if (!isOneOf(SEX_VALUES, sex) || !isOneOf(GOAL_VALUES, goal)) {
+    return res.status(400).json({ error: 'Sexe ou objectif invalide.' });
+  }
+
+  const A = Number.parseInt(String(age), 10);
+  const P = toNumber(weight);
+  const T = heightToMeters(toNumber(height));
+  if (!(A >= 1 && A <= 120) || !(P >= 20 && P <= 400) || !(T >= 0.5 && T <= 2.6)) {
+    return res.status(400).json({ error: 'Âge, poids ou taille hors des valeurs possibles.' });
+  }
+
+  const avatar = parseAvatar(photo);
+  if (!avatar) {
+    return res.status(400).json({ error: 'Une photo de votre visage est obligatoire (JPEG, PNG ou WebP, 500 Ko max).' });
+  }
+
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+  if (existingUser) {
+    return res.status(400).json({ error: 'Cet email est déjà utilisé.' });
+  }
+
+  const newUser = await prisma.user.create({
+    data: {
+      email: normalizedEmail,
+      passwordHash: await bcrypt.hash(password, 10),
+      firstName: String(firstName).trim(),
+      lastName: String(lastName).trim(),
+      age: A,
+      weight: P,
+      height: T,
+      sex,
+      goal,
+      baseMetabolism: baseMetabolismKcal({ weightKg: P, heightM: T, age: A, sex }),
+      status: 'PENDING',
+      weightEntries: { create: { weight: P } },
+      ...avatar,
+      avatarUpdatedAt: new Date(),
+    },
+  });
+
+  const notification = await prisma.notification.create({
+    data: {
+      message: `Nouveau patient inscrit : ${newUser.firstName} ${newUser.lastName}. Veuillez lui attribuer un NAP pour valider son compte.`,
+      type: 'NEW_PATIENT',
+      patientId: newUser.id,
+    },
+  });
+
+  const user = toPublicUser(newUser);
+  io.to(DIETITIANS_ROOM).emit('new_patient', { patient: user, notification });
+
+  // Le token permet au patient en attente d'écouter sa validation en temps réel
+  // (les routes métier restent fermées tant que le compte est PENDING).
+  return res.status(201).json({ message: 'Compte créé avec succès', user, token: signToken(user.id, user.role) });
 });
 
-// API Route : Connexion
 app.post('/api/auth/login', async (req, res) => {
-  try {
-    const { email, password } = req.body;
-    
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email et mot de passe requis.' });
-    }
-
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      return res.status(401).json({ error: 'Identifiants invalides.' });
-    }
-
-    const isMatch = await bcrypt.compare(password, user.passwordHash);
-    if (!isMatch) {
-      return res.status(401).json({ error: 'Identifiants invalides.' });
-    }
-
-    const { passwordHash: _, ...userWithoutPassword } = user;
-    return res.json({ message: 'Connexion réussie', user: userWithoutPassword });
-  } catch (error) {
-    console.error('Erreur de connexion :', error);
-    return res.status(500).json({ error: 'Erreur serveur.' });
+  const { email, password } = req.body ?? {};
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email et mot de passe requis.' });
   }
-});
 
-// API Route : Récupérer les patients en attente (Pour la diététicienne)
-app.get('/api/users/pending', async (req, res) => {
-  try {
-    const pendingUsers = await prisma.user.findMany({
-      where: { role: 'PATIENT', status: 'PENDING' },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        age: true,
-        weight: true,
-        height: true,
-        sex: true,
-        baseMetabolism: true,
-        goal: true,
-        createdAt: true
-      },
-      orderBy: { createdAt: 'desc' }
+  const user = await prisma.user.findUnique({ where: { email: String(email).trim().toLowerCase() } });
+  if (!user || !(await bcrypt.compare(String(password), user.passwordHash))) {
+    return res.status(401).json({ error: 'Identifiants invalides.' });
+  }
+  if (user.status === 'PENDING') {
+    return res.status(403).json({
+      error: 'Votre compte est en attente de validation par la diététicienne.',
+      code: 'PENDING',
     });
-    return res.json(pendingUsers);
-  } catch (error) {
-    return res.status(500).json({ error: 'Erreur serveur' });
   }
+
+  return res.json({ message: 'Connexion réussie', user: toPublicUser(user), token: signToken(user.id, user.role) });
 });
 
-// API Route : Créer une recette (par la diététicienne)
-app.post('/api/recipes', async (req, res) => {
-  try {
-    const { name, instructions, ingredients } = req.body;
-    let { creatorId } = req.body;
-
-    // TODO: Utiliser l'ID de la session authentifiée. Pour l'instant, on prend le 1er utilisateur (la diététicienne de seed)
-    if (creatorId === 'ID_DIETETICIENNE_MOCK' || !creatorId) {
-      const firstUser = await prisma.user.findFirst();
-      if (!firstUser) return res.status(400).json({ error: 'Aucun utilisateur en base.' });
-      creatorId = firstUser.id;
-    }
-
-    const newRecipe = await prisma.recipe.create({
-      data: {
-        name,
-        instructions,
-        creatorId,
-        ingredients: {
-          create: ingredients.map((i: any) => ({
-            foodId: i.foodId,
-            weightInGrams: i.grams || i.weightInGrams
-          }))
-        }
-      },
-      include: { ingredients: true }
-    });
-    
-    return res.status(201).json(newRecipe);
-  } catch (error) {
-    console.error('Erreur lors de la création de la recette :', error);
-    return res.status(500).json({ error: 'Erreur serveur' });
-  }
+app.get('/api/auth/me', requireAuth({ allowPending: true }), (req, res) => {
+  res.json({ user: currentUser(req) });
 });
 
-// API Route : Envoyer un message (avec ou sans recette)
-app.post('/api/messages', async (req, res) => {
-  try {
-    const { senderId, receiverId, content, recipeId } = req.body;
+// Le patient peut remplacer sa photo
+app.put('/api/auth/me/avatar', requireAuth(), async (req, res) => {
+  const avatar = parseAvatar(req.body?.photo);
+  if (!avatar) return res.status(400).json({ error: 'Photo invalide (JPEG, PNG ou WebP, 500 Ko max).' });
 
-    const newMessage = await prisma.message.create({
-      data: {
-        senderId,
-        receiverId,
-        content,
-        recipeId: recipeId || null
+  const user = await prisma.user.update({
+    where: { id: currentUser(req).id },
+    data: { ...avatar, avatarUpdatedAt: new Date() },
+  });
+  return res.json({ user: toPublicUser(user) });
+});
+
+// Photo d'un utilisateur : visible par lui-même et par la diététicienne
+app.get('/api/users/:id/avatar', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const id = param(req, 'id');
+  if (me.id !== id && me.role !== 'DIETITIAN') return res.status(403).json({ error: 'Accès refusé.' });
+
+  const user = await prisma.user.findUnique({ where: { id }, select: { avatar: true, avatarMime: true } });
+  if (!user?.avatar || !user.avatarMime) return res.status(404).json({ error: 'Pas de photo.' });
+
+  res.setHeader('Content-Type', user.avatarMime);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  return res.send(Buffer.from(user.avatar));
+});
+
+// ---------------------------------------------------------------------------
+// Aliments (CIQUAL + Open Food Facts)
+// ---------------------------------------------------------------------------
+app.get('/api/foods/search', requireAuth(), async (req, res) => {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const barcode = typeof req.query.barcode === 'string' ? req.query.barcode.trim() : '';
+
+  // 1. Recherche par code-barres
+  if (barcode) {
+    let food = await prisma.food.findUnique({ where: { barcode } });
+    if (!food) {
+      try {
+        const data = await fetchJson(`https://fr.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`);
+        const foodData = data.status === 1 ? offProductToFood(data.product, barcode) : null;
+        if (foodData) food = await prisma.food.create({ data: foodData });
+      } catch (apiError) {
+        console.error('Erreur API Open Food Facts (code-barres) :', apiError);
       }
-    });
-
-    return res.status(201).json(newMessage);
-  } catch (error) {
-    console.error('Erreur lors de l\'envoi du message :', error);
-    return res.status(500).json({ error: 'Erreur serveur' });
+    }
+    return res.json(food ? [food] : []);
   }
-});
 
-// API Route : Récupérer les messages d'un utilisateur (patient)
-app.get('/api/messages/:userId', async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const messages = await prisma.message.findMany({
-      where: {
-        OR: [
-          { senderId: userId },
-          { receiverId: userId }
-        ]
-      },
-      include: {
-        recipe: true,
-        sender: { select: { firstName: true, lastName: true, role: true } }
-      },
-      orderBy: { createdAt: 'asc' }
-    });
+  if (query.length < 2) return res.json([]);
 
-    return res.json(messages);
-  } catch (error) {
-    console.error('Erreur lors de la récupération des messages :', error);
-    return res.status(500).json({ error: 'Erreur serveur' });
-  }
-});
+  // 2. Recherche locale (CIQUAL + aliments déjà mis en cache).
+  // On cherche d'abord les noms dont un mot commence par la saisie ("riz" → "Riz blanc",
+  // "Galette de riz"), puis seulement les sous-chaînes ("pasteurized") pour compléter.
+  const wordStart = await prisma.food.findMany({
+    where: {
+      OR: [
+        { name: { startsWith: query, mode: 'insensitive' } },
+        ...[' ', '(', "'", '-'].map((sep) => ({ name: { contains: sep + query, mode: 'insensitive' as const } })),
+      ],
+    },
+    take: 200,
+  });
+  const substring =
+    wordStart.length >= 20
+      ? []
+      : await prisma.food.findMany({
+          where: { name: { contains: query, mode: 'insensitive' }, id: { notIn: wordStart.map((f) => f.id) } },
+          take: 20,
+        });
+  const foods = rankFoods([...wordStart, ...substring], query).slice(0, 20);
 
-// API Route : Créer un rendez-vous (par la diététicienne ou le patient)
-app.post('/api/appointments', async (req, res) => {
-  try {
-    const { patientId, dietitianId, date, notes } = req.body;
-
-    const newAppointment = await prisma.appointment.create({
-      data: {
-        patientId,
-        dietitianId,
-        date: new Date(date),
-        notes,
-      },
-    });
-
-    return res.status(201).json(newAppointment);
-  } catch (error) {
-    console.error('Erreur lors de la création du RDV :', error);
-    return res.status(500).json({ error: 'Erreur serveur' });
-  }
-});
-
-// API Route : Récupérer les prochains RDV d'un utilisateur
-app.get('/api/appointments/:userId', async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const now = new Date();
-
-    const appointments = await prisma.appointment.findMany({
-      where: {
-        OR: [
-          { patientId: userId },
-          { dietitianId: userId }
-        ],
-        date: {
-          gte: now // Seulement les RDV futurs
+  // 3. Peu de résultats : on complète avec Open Food Facts et on met en cache
+  if (foods.length < 5) {
+    try {
+      const data = await fetchJson(
+        `https://fr.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=10&lc=fr&cc=fr`
+      );
+      const knownIds = new Set(foods.map((f) => f.id));
+      for (const p of data.products ?? []) {
+        if (!p.code || !p.product_name) continue;
+        let food = await prisma.food.findUnique({ where: { barcode: String(p.code) } });
+        if (!food) {
+          const foodData = offProductToFood(p, String(p.code));
+          if (!foodData) continue;
+          food = await prisma.food.create({ data: foodData });
         }
-      },
-      include: {
-        patient: { select: { firstName: true, lastName: true } },
-        dietitian: { select: { firstName: true, lastName: true } }
-      },
-      orderBy: { date: 'asc' }
-    });
-
-    return res.json(appointments);
-  } catch (error) {
-    console.error('Erreur lors de la récupération des RDV :', error);
-    return res.status(500).json({ error: 'Erreur serveur' });
-  }
-});
-
-// API Route : Mettre à jour le rappel/conseil épinglé d'un patient
-app.put('/api/users/:id/reminder', async (req, res) => {
-  try {
-    const { reminder } = req.body;
-    const updatedUser = await prisma.user.update({
-      where: { id: req.params.id },
-      data: { pinnedReminder: reminder },
-      select: { id: true, pinnedReminder: true }
-    });
-    return res.json(updatedUser);
-  } catch (error) {
-    console.error('Erreur lors de la mise à jour du rappel :', error);
-    return res.status(500).json({ error: 'Erreur serveur' });
-  }
-});
-
-// API Route : Validation du compte par la diététicienne (Attribution du NAP)
-app.post('/api/users/:id/validate-nap', async (req, res) => {
-  try {
-    const { nap } = req.body;
-    
-    if (!nap) {
-      return res.status(400).json({ error: 'Le NAP (Niveau d\'Activité Physique) est requis.' });
+        if (!knownIds.has(food.id)) {
+          knownIds.add(food.id);
+          foods.push(food);
+        }
+      }
+    } catch (apiError) {
+      console.error('Erreur API Open Food Facts :', apiError);
     }
-
-    const user = await prisma.user.findUnique({ where: { id: req.params.id } });
-    
-    if (!user || !user.baseMetabolism) {
-      return res.status(404).json({ error: 'Utilisateur introuvable ou Métabolisme de Base non calculé.' });
-    }
-
-    // Calcul de l'AET (Apport Énergétique Total)
-    const AET = Math.round(user.baseMetabolism * parseFloat(nap));
-
-    const updatedUser = await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        status: 'ACTIVE',
-        targetCalories: AET,
-      },
-    });
-
-    // Emettre l'événement websocket pour le patient
-    io.emit('patient_validated', { patientId: user.id, AET, status: updatedUser.status });
-
-    return res.json({ 
-      message: 'Compte validé avec succès.', 
-      AET, 
-      status: updatedUser.status 
-    });
-  } catch (error) {
-    console.error('Erreur lors de la validation du NAP :', error);
-    return res.status(500).json({ error: 'Erreur serveur' });
+    // TODO: FatSecret, USDA, Edamam (nécessitent des clés API)
   }
+
+  return res.json(foods.slice(0, 20));
 });
 
-const PORT = 4000;
+// ---------------------------------------------------------------------------
+// Journal alimentaire (DailyLog / MealItem) de l'utilisateur connecté
+// ---------------------------------------------------------------------------
+app.get('/api/logs/:date', requireAuth(), async (req, res) => {
+  const day = parseDay(param(req, 'date'));
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+
+  const log = await prisma.dailyLog.findUnique({
+    where: { userId_date: { userId: currentUser(req).id, date: day } },
+    include: { items: { include: mealItemInclude, orderBy: { createdAt: 'desc' } } },
+  });
+
+  return res.json({ date: param(req, 'date'), items: log?.items ?? [] });
+});
+
+app.post('/api/logs/:date/items', requireAuth(), async (req, res) => {
+  const day = parseDay(param(req, 'date'));
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+
+  const { foodId, weightInGrams, mealType } = req.body ?? {};
+  const grams = toNumber(weightInGrams);
+  if (typeof foodId !== 'string' || !(grams > 0 && grams <= 5000)) {
+    return res.status(400).json({ error: 'Aliment ou quantité invalide.' });
+  }
+  if (mealType !== undefined && !isOneOf(MEAL_TYPES, mealType)) {
+    return res.status(400).json({ error: 'Type de repas invalide.' });
+  }
+
+  const food = await prisma.food.findUnique({ where: { id: foodId }, select: { id: true } });
+  if (!food) return res.status(404).json({ error: 'Aliment introuvable.' });
+
+  const userId = currentUser(req).id;
+  const log = await prisma.dailyLog.upsert({
+    where: { userId_date: { userId, date: day } },
+    create: { userId, date: day },
+    update: {},
+  });
+
+  const item = await prisma.mealItem.create({
+    data: { dailyLogId: log.id, foodId, weightInGrams: grams, ...(mealType ? { mealType } : {}) },
+    include: mealItemInclude,
+  });
+  return res.status(201).json(item);
+});
+
+app.delete('/api/logs/items/:itemId', requireAuth(), async (req, res) => {
+  const result = await prisma.mealItem.deleteMany({
+    where: { id: param(req, 'itemId'), dailyLog: { userId: currentUser(req).id } },
+  });
+  if (result.count === 0) return res.status(404).json({ error: 'Élément introuvable.' });
+  return res.status(204).end();
+});
+
+app.delete('/api/logs/:date', requireAuth(), async (req, res) => {
+  const day = parseDay(param(req, 'date'));
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+
+  const result = await prisma.mealItem.deleteMany({
+    where: { dailyLog: { userId: currentUser(req).id, date: day } },
+  });
+  return res.json({ deleted: result.count });
+});
+
+// ---------------------------------------------------------------------------
+// Patients (espace diététicienne)
+// ---------------------------------------------------------------------------
+const patientSelect = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  email: true,
+  age: true,
+  weight: true,
+  height: true,
+  sex: true,
+  baseMetabolism: true,
+  goal: true,
+  status: true,
+  pinnedReminder: true,
+  nap: true,
+  avatarUpdatedAt: true,
+  targetCalories: true,
+  targetProteins: true,
+  targetCarbs: true,
+  targetFats: true,
+  createdAt: true,
+} satisfies Prisma.UserSelect;
+
+app.get('/api/users/pending', requireAuth(), requireRole('DIETITIAN'), async (_req, res) => {
+  const pendingUsers = await prisma.user.findMany({
+    where: { role: 'PATIENT', status: 'PENDING' },
+    select: patientSelect,
+    orderBy: { createdAt: 'desc' },
+  });
+  return res.json(pendingUsers);
+});
+
+app.get('/api/users/patients', requireAuth(), requireRole('DIETITIAN'), async (_req, res) => {
+  const patients = await prisma.user.findMany({
+    where: { role: 'PATIENT', status: 'ACTIVE' },
+    select: patientSelect,
+    orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+  });
+  return res.json(patients);
+});
+
+app.put('/api/users/:id/reminder', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const raw = req.body?.reminder;
+  const reminder = typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, 500) : null;
+
+  const patient = await prisma.user.findFirst({ where: { id: param(req, 'id'), role: 'PATIENT' } });
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+
+  const updated = await prisma.user.update({
+    where: { id: patient.id },
+    data: { pinnedReminder: reminder },
+    select: { id: true, pinnedReminder: true },
+  });
+  io.to(userRoom(patient.id)).emit('reminder_updated', updated);
+  return res.json(updated);
+});
+
+// Validation du compte : attribution du NAP → AET + objectifs macros
+app.post('/api/users/:id/validate-nap', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const nap = toNumber(req.body?.nap);
+  if (!(nap >= 1 && nap <= 3)) {
+    return res.status(400).json({ error: 'Le NAP (Niveau d\'Activité Physique) doit être compris entre 1,0 et 3,0.' });
+  }
+
+  const user = await prisma.user.findFirst({ where: { id: param(req, 'id'), role: 'PATIENT' } });
+  if (!user || !user.baseMetabolism) {
+    return res.status(404).json({ error: 'Utilisateur introuvable ou métabolisme de base non calculé.' });
+  }
+
+  const targets = computeTargets(user.baseMetabolism * nap, user.weight, user.goal);
+  const updatedUser = await prisma.user.update({
+    where: { id: user.id },
+    data: { status: 'ACTIVE', nap, ...targets },
+  });
+
+  await prisma.notification.updateMany({
+    where: { patientId: user.id, type: 'NEW_PATIENT', read: false },
+    data: { read: true },
+  });
+
+  const payload = { patientId: user.id, AET: targets.targetCalories, targets, status: updatedUser.status };
+  io.to(userRoom(user.id)).emit('patient_validated', payload);
+  io.to(DIETITIANS_ROOM).emit('notifications_changed');
+
+  return res.json({ message: 'Compte validé avec succès.', ...payload });
+});
+
+// ---------------------------------------------------------------------------
+// Fiche patient (diététicienne) : profil, pesées, ajustement NAP/AET, notes privées
+// ---------------------------------------------------------------------------
+const findPatient = (id: string) => prisma.user.findFirst({ where: { id, role: 'PATIENT' } });
+
+// Prévient le patient que ses objectifs ont changé (son journal se met à jour en direct)
+async function emitTargetsUpdated(patientId: string) {
+  const fresh = await prisma.user.findUnique({ where: { id: patientId } });
+  if (fresh) io.to(userRoom(patientId)).emit('targets_updated', { user: toPublicUser(fresh) });
+}
+
+app.get('/api/users/:id', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await prisma.user.findFirst({
+    where: { id: param(req, 'id'), role: 'PATIENT' },
+    select: {
+      ...patientSelect,
+      weightEntries: { orderBy: { date: 'asc' }, select: { id: true, weight: true, date: true } },
+      notesAbout: { orderBy: { createdAt: 'desc' }, select: { id: true, content: true, createdAt: true, updatedAt: true } },
+    },
+  });
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+
+  const { weightEntries, notesAbout, ...profile } = patient;
+  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout });
+});
+
+// Ajustement à tout moment : soit le NAP (→ AET = MB × NAP), soit directement l'AET (→ NAP = AET / MB)
+app.put('/api/users/:id/nutrition', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+
+  const mb = baseMetabolismKcal({ weightKg: patient.weight, heightM: patient.height, age: patient.age, sex: patient.sex });
+  let nap: number;
+  if (req.body?.aet !== undefined) {
+    const aet = toNumber(req.body.aet);
+    if (!(aet >= 800 && aet <= 6000)) return res.status(400).json({ error: 'L\'AET doit être compris entre 800 et 6000 kcal.' });
+    nap = aet / mb; // non arrondi : l'AET saisie est conservée exactement
+  } else {
+    nap = toNumber(req.body?.nap);
+  }
+  if (!(nap >= 1 && nap <= 3)) {
+    return res.status(400).json({ error: 'Le NAP doit être compris entre 1,0 et 3,0.' });
+  }
+
+  const updated = await prisma.user.update({
+    where: { id: patient.id },
+    data: recomputeProfile({ weightKg: patient.weight, heightM: patient.height, age: patient.age, sex: patient.sex, goal: patient.goal, nap }),
+    select: patientSelect,
+  });
+  await emitTargetsUpdated(patient.id);
+  return res.json(updated);
+});
+
+// Le poids courant (et donc MB/AET/macros) suit la pesée la plus récente
+async function syncWeightFromHistory(patientId: string) {
+  const patient = await findPatient(patientId);
+  const latest = await prisma.weightEntry.findFirst({ where: { userId: patientId }, orderBy: { date: 'desc' } });
+  if (!patient || !latest) return;
+
+  await prisma.user.update({
+    where: { id: patient.id },
+    data: recomputeProfile({
+      weightKg: latest.weight,
+      heightM: patient.height,
+      age: patient.age,
+      sex: patient.sex,
+      goal: patient.goal,
+      nap: patient.nap,
+    }),
+  });
+  await emitTargetsUpdated(patient.id);
+}
+
+app.post('/api/users/:id/weights', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+
+  const weight = toNumber(req.body?.weight);
+  if (!(weight >= 20 && weight <= 400)) return res.status(400).json({ error: 'Poids invalide (20 à 400 kg).' });
+
+  let date = new Date();
+  if (req.body?.date !== undefined) {
+    const day = parseDay(req.body.date);
+    if (!day || day.getTime() > Date.now()) return res.status(400).json({ error: 'Date de pesée invalide.' });
+    // Pesée du jour : on garde l'heure actuelle pour qu'elle passe après les précédentes
+    if (day.toISOString().slice(0, 10) !== date.toISOString().slice(0, 10)) date = new Date(day.getTime() + 12 * 3600 * 1000);
+  }
+
+  const entry = await prisma.weightEntry.create({
+    data: { userId: patient.id, weight, date },
+    select: { id: true, weight: true, date: true },
+  });
+  await syncWeightFromHistory(patient.id);
+  return res.status(201).json(entry);
+});
+
+app.delete('/api/users/:id/weights/:entryId', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patientId = param(req, 'id');
+  const count = await prisma.weightEntry.count({ where: { userId: patientId } });
+  if (count <= 1) return res.status(400).json({ error: 'Impossible de supprimer la seule pesée du patient.' });
+
+  const result = await prisma.weightEntry.deleteMany({ where: { id: param(req, 'entryId'), userId: patientId } });
+  if (result.count === 0) return res.status(404).json({ error: 'Pesée introuvable.' });
+  await syncWeightFromHistory(patientId);
+  return res.status(204).end();
+});
+
+const noteSelect = { id: true, content: true, createdAt: true, updatedAt: true } satisfies Prisma.PatientNoteSelect;
+const parseNote = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 5000) : null);
+
+app.post('/api/users/:id/notes', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const content = parseNote(req.body?.content);
+  if (!content) return res.status(400).json({ error: 'La note est vide.' });
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+
+  const note = await prisma.patientNote.create({ data: { patientId: patient.id, content }, select: noteSelect });
+  return res.status(201).json(note);
+});
+
+app.put('/api/notes/:noteId', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const content = parseNote(req.body?.content);
+  if (!content) return res.status(400).json({ error: 'La note est vide.' });
+  const exists = await prisma.patientNote.findUnique({ where: { id: param(req, 'noteId') }, select: { id: true } });
+  if (!exists) return res.status(404).json({ error: 'Note introuvable.' });
+
+  const note = await prisma.patientNote.update({ where: { id: exists.id }, data: { content }, select: noteSelect });
+  return res.json(note);
+});
+
+app.delete('/api/notes/:noteId', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const result = await prisma.patientNote.deleteMany({ where: { id: param(req, 'noteId') } });
+  if (result.count === 0) return res.status(404).json({ error: 'Note introuvable.' });
+  return res.status(204).end();
+});
+
+// ---------------------------------------------------------------------------
+// Notifications (diététicienne)
+// ---------------------------------------------------------------------------
+const notificationsFor = (userId: string): Prisma.NotificationWhereInput => ({
+  OR: [{ userId }, { userId: null }],
+});
+
+app.get('/api/notifications', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const unreadOnly = req.query.unread === 'true';
+  const notifications = await prisma.notification.findMany({
+    where: { ...notificationsFor(currentUser(req).id), ...(unreadOnly ? { read: false } : {}) },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+  });
+  return res.json(notifications);
+});
+
+app.patch('/api/notifications/:id/read', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const result = await prisma.notification.updateMany({
+    where: { id: param(req, 'id'), ...notificationsFor(currentUser(req).id) },
+    data: { read: true },
+  });
+  if (result.count === 0) return res.status(404).json({ error: 'Notification introuvable.' });
+  return res.status(204).end();
+});
+
+app.post('/api/notifications/read-all', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const result = await prisma.notification.updateMany({
+    where: { ...notificationsFor(currentUser(req).id), read: false },
+    data: { read: true },
+  });
+  return res.json({ updated: result.count });
+});
+
+// ---------------------------------------------------------------------------
+// Recettes
+// ---------------------------------------------------------------------------
+app.post('/api/recipes', requireAuth(), async (req, res) => {
+  const { name, instructions, ingredients } = req.body ?? {};
+
+  if (typeof name !== 'string' || !name.trim()) {
+    return res.status(400).json({ error: 'Le nom de la recette est requis.' });
+  }
+  if (!Array.isArray(ingredients) || ingredients.length === 0) {
+    return res.status(400).json({ error: 'Ajoutez au moins un ingrédient.' });
+  }
+
+  const parsed = ingredients.map((i: any) => ({
+    foodId: String(i?.foodId ?? ''),
+    weightInGrams: toNumber(i?.weightInGrams ?? i?.grams),
+  }));
+  if (parsed.some((i) => !i.foodId || !(i.weightInGrams > 0))) {
+    return res.status(400).json({ error: 'Chaque ingrédient doit avoir un aliment et une quantité > 0 g.' });
+  }
+
+  const foundCount = await prisma.food.count({ where: { id: { in: parsed.map((i) => i.foodId) } } });
+  if (foundCount !== new Set(parsed.map((i) => i.foodId)).size) {
+    return res.status(400).json({ error: 'Un des ingrédients est introuvable.' });
+  }
+
+  const newRecipe = await prisma.recipe.create({
+    data: {
+      name: name.trim(),
+      instructions: typeof instructions === 'string' && instructions.trim() ? instructions.trim() : null,
+      creatorId: currentUser(req).id,
+      ingredients: { create: parsed },
+    },
+    include: { ingredients: true },
+  });
+
+  return res.status(201).json(newRecipe);
+});
+
+// ---------------------------------------------------------------------------
+// Messages
+// ---------------------------------------------------------------------------
+app.post('/api/messages', requireAuth(), async (req, res) => {
+  const { receiverId, content, recipeId } = req.body ?? {};
+  if (typeof receiverId !== 'string' || typeof content !== 'string' || !content.trim()) {
+    return res.status(400).json({ error: 'Destinataire et contenu requis.' });
+  }
+
+  const receiver = await prisma.user.findUnique({ where: { id: receiverId }, select: { id: true } });
+  if (!receiver) return res.status(404).json({ error: 'Destinataire introuvable.' });
+
+  const newMessage = await prisma.message.create({
+    data: {
+      senderId: currentUser(req).id,
+      receiverId,
+      content: content.trim(),
+      recipeId: typeof recipeId === 'string' && recipeId ? recipeId : null,
+    },
+    include: { recipe: true, sender: { select: { id: true, firstName: true, lastName: true, role: true } } },
+  });
+
+  io.to(userRoom(receiverId)).emit('new_message', newMessage);
+  return res.status(201).json(newMessage);
+});
+
+// Messages de l'utilisateur connecté (optionnellement filtrés sur un interlocuteur : ?with=<id>)
+app.get('/api/messages', requireAuth(), async (req, res) => {
+  const me = currentUser(req).id;
+  const other = typeof req.query.with === 'string' ? req.query.with : null;
+
+  const where: Prisma.MessageWhereInput = other
+    ? {
+        OR: [
+          { senderId: me, receiverId: other },
+          { senderId: other, receiverId: me },
+        ],
+      }
+    : { OR: [{ senderId: me }, { receiverId: me }] };
+
+  const messages = await prisma.message.findMany({
+    where,
+    include: {
+      recipe: true,
+      sender: { select: { id: true, firstName: true, lastName: true, role: true } },
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+  return res.json(messages);
+});
+
+// ---------------------------------------------------------------------------
+// Rendez-vous
+// ---------------------------------------------------------------------------
+app.post('/api/appointments', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const { patientId, dietitianId, date, notes } = req.body ?? {};
+
+  const when = new Date(date);
+  if (typeof date !== 'string' || Number.isNaN(when.getTime())) {
+    return res.status(400).json({ error: 'Date de rendez-vous invalide.' });
+  }
+
+  // L'utilisateur connecté est forcément l'une des deux parties.
+  const finalPatientId = me.role === 'PATIENT' ? me.id : patientId;
+  const finalDietitianId = me.role === 'DIETITIAN' ? me.id : dietitianId;
+  if (typeof finalPatientId !== 'string' || typeof finalDietitianId !== 'string') {
+    return res.status(400).json({ error: 'Patient et diététicienne requis.' });
+  }
+
+  const [patient, dietitian] = await Promise.all([
+    prisma.user.findFirst({ where: { id: finalPatientId, role: 'PATIENT' }, select: { id: true } }),
+    prisma.user.findFirst({ where: { id: finalDietitianId, role: 'DIETITIAN' }, select: { id: true } }),
+  ]);
+  if (!patient || !dietitian) {
+    return res.status(404).json({ error: 'Patient ou diététicienne introuvable.' });
+  }
+
+  const newAppointment = await prisma.appointment.create({
+    data: {
+      patientId: patient.id,
+      dietitianId: dietitian.id,
+      date: when,
+      notes: typeof notes === 'string' && notes.trim() ? notes.trim() : null,
+    },
+  });
+
+  const other = me.id === patient.id ? dietitian.id : patient.id;
+  io.to(userRoom(other)).emit('new_appointment', newAppointment);
+  return res.status(201).json(newAppointment);
+});
+
+// Prochains rendez-vous de l'utilisateur connecté
+app.get('/api/appointments', requireAuth(), async (req, res) => {
+  const me = currentUser(req).id;
+  const appointments = await prisma.appointment.findMany({
+    where: {
+      OR: [{ patientId: me }, { dietitianId: me }],
+      date: { gte: new Date() },
+    },
+    include: {
+      patient: { select: { firstName: true, lastName: true } },
+      dietitian: { select: { firstName: true, lastName: true } },
+    },
+    orderBy: { date: 'asc' },
+  });
+  return res.json(appointments);
+});
+
+// ---------------------------------------------------------------------------
+// Erreurs (Express 5 transmet automatiquement les rejets des handlers async)
+// ---------------------------------------------------------------------------
+app.use((_req, res) => {
+  res.status(404).json({ error: 'Route introuvable.' });
+});
+
+app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'JSON invalide.' });
+  }
+  console.error('Erreur serveur :', err);
+  return res.status(500).json({ error: 'Erreur serveur.' });
+});
+
+const PORT = Number(process.env.PORT) || 4000;
 httpServer.listen(PORT, () => {
   console.log(`Serveur Backend démarré sur http://localhost:${PORT}`);
 });

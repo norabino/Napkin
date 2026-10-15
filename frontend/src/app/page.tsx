@@ -1,55 +1,103 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
 import { Search, Utensils, Loader2, Plus, RotateCcw, Trash2, X, Calculator, PieChart, Lightbulb, ChefHat } from 'lucide-react';
+import { apiFetch } from '@/lib/api';
+import { getSession, updateSessionUser, useSession } from '@/lib/session';
+import { connectSocket } from '@/lib/socket';
+import {
+  defaultMealType,
+  MEAL_LABELS,
+  portionMacros,
+  todayKey,
+  type Food,
+  type MealItem,
+  type MealType,
+  type User,
+} from '@/lib/types';
 
-interface Food {
-  id: string;
-  name: string;
-  brand?: string;
-  calories: number;
-  proteins: number;
-  carbs: number;
-  fats: number;
-  source: string;
-}
-
-interface LoggedItem {
-  id: string;
-  foodId: string;
-  name: string;
-  grams: number;
-  calories: number;
-  proteins: number;
-  carbs: number;
-  fats: number;
-}
+const round1 = (n: number) => Math.round(n * 10) / 10;
 
 export default function Dashboard() {
+  const router = useRouter();
+  const { session, ready } = useSession();
+  const [user, setUser] = useState<User | null>(null);
+  const [day] = useState(() => todayKey());
+
   const [searchQuery, setSearchQuery] = useState('');
   const [results, setResults] = useState<Food[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [loggedItems, setLoggedItems] = useState<LoggedItem[]>([]);
-  
+
+  const [items, setItems] = useState<MealItem[]>([]);
+  const [logLoading, setLogLoading] = useState(true);
+  const [confirmReset, setConfirmReset] = useState(false);
+
   // États de la modal
   const [selectedFood, setSelectedFood] = useState<Food | null>(null);
   const [inputGrams, setInputGrams] = useState<string>('100');
   const [calculatedGrams, setCalculatedGrams] = useState<number | null>(100);
+  const [mealType, setMealType] = useState<MealType>('LUNCH');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
 
-  const targets = { calories: 2400, proteins: 160, carbs: 280, fats: 70 };
+  // Accès : connecté obligatoire, la diététicienne a son propre espace
+  useEffect(() => {
+    if (!ready) return;
+    if (!session) {
+      router.replace('/login');
+      return;
+    }
+    if (session.user.role === 'DIETITIAN') {
+      router.replace('/diet-dashboard');
+      return;
+    }
+    setUser(session.user);
+  }, [ready, session, router]);
 
-  const current = loggedItems.reduce(
-    (acc, item) => ({
-      calories: Math.round(acc.calories + item.calories),
-      proteins: Number((acc.proteins + item.proteins).toFixed(1)),
-      carbs: Number((acc.carbs + item.carbs).toFixed(1)),
-      fats: Number((acc.fats + item.fats).toFixed(1)),
-    }),
-    { calories: 0, proteins: 0, carbs: 0, fats: 0 }
-  );
+  const userId = user?.id;
+  const token = session?.token;
 
+  // Rafraîchit le profil (objectifs, rappel) et charge le journal du jour
+  useEffect(() => {
+    if (!userId) return;
+
+    apiFetch<{ user: User }>('/api/auth/me')
+      .then(({ user: fresh }) => {
+        setUser(fresh);
+        updateSessionUser(fresh);
+      })
+      .catch((err) => console.error('Profil :', err));
+
+    setLogLoading(true);
+    apiFetch<{ items: MealItem[] }>(`/api/logs/${day}`)
+      .then((data) => setItems(data.items))
+      .catch((err) => toast.error(`Journal indisponible : ${err.message}`))
+      .finally(() => setLogLoading(false));
+  }, [userId, day]);
+
+  // Post-it et objectifs mis à jour en direct par la diététicienne
+  useEffect(() => {
+    if (!token || !userId) return;
+    const socket = connectSocket(token);
+    socket.on('reminder_updated', (data: { id: string; pinnedReminder: string | null }) => {
+      // La session est la source de vérité : la mettre à jour re-déclenche setUser plus haut.
+      const stored = getSession();
+      if (stored) updateSessionUser({ ...stored.user, pinnedReminder: data.pinnedReminder });
+      if (data.pinnedReminder) toast('Nouveau conseil de votre diététicienne', { icon: '💡' });
+    });
+    socket.on('targets_updated', ({ user: fresh }: { user: User }) => {
+      updateSessionUser(fresh);
+      toast('Vos objectifs ont été mis à jour par votre diététicienne', { icon: '🎯' });
+    });
+    return () => {
+      socket.disconnect();
+    };
+  }, [token, userId]);
+
+  // Recherche avec debounce
   useEffect(() => {
     if (searchQuery.trim().length < 2) {
       setResults([]);
@@ -59,9 +107,7 @@ export default function Dashboard() {
     const timer = setTimeout(async () => {
       setIsLoading(true);
       try {
-        const res = await fetch(`/api/foods/search?q=${encodeURIComponent(searchQuery)}`);
-        if (!res.ok) throw new Error(`Erreur HTTP ${res.status}`);
-        const data = await res.json();
+        const data = await apiFetch<Food[]>(`/api/foods/search?q=${encodeURIComponent(searchQuery.trim())}`);
         setResults(data);
       } catch (err) {
         console.error('Erreur lors de la recherche:', err);
@@ -73,77 +119,111 @@ export default function Dashboard() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
+  const targets = {
+    calories: user?.targetCalories ?? 0,
+    proteins: user?.targetProteins ?? 0,
+    carbs: user?.targetCarbs ?? 0,
+    fats: user?.targetFats ?? 0,
+  };
+
+  const totals = items.reduce(
+    (acc, item) => {
+      const m = portionMacros(item.food, item.weightInGrams);
+      return {
+        calories: acc.calories + m.calories,
+        proteins: acc.proteins + m.proteins,
+        carbs: acc.carbs + m.carbs,
+        fats: acc.fats + m.fats,
+      };
+    },
+    { calories: 0, proteins: 0, carbs: 0, fats: 0 }
+  );
+  const current = {
+    calories: Math.round(totals.calories),
+    proteins: round1(totals.proteins),
+    carbs: round1(totals.carbs),
+    fats: round1(totals.fats),
+  };
+
   const handleOpenModal = (food: Food) => {
     setSelectedFood(food);
     setInputGrams('100');
     setCalculatedGrams(100);
+    setMealType(defaultMealType());
     setErrorMessage(null);
   };
 
-  const handleCalculate = () => {
-    const parsed = parseFloat(inputGrams);
+  const parseGrams = () => {
+    const parsed = parseFloat(inputGrams.replace(',', '.'));
     if (isNaN(parsed) || parsed <= 0) {
       setErrorMessage('Saisis une quantité valide supérieure à 0 g.');
       setCalculatedGrams(null);
-      return false;
+      return null;
     }
     setErrorMessage(null);
     setCalculatedGrams(parsed);
-    return true;
+    return parsed;
   };
 
-  const handleAddFood = () => {
-    const parsed = parseFloat(inputGrams);
-    if (isNaN(parsed) || parsed <= 0) {
-      setErrorMessage('Saisis une quantité valide supérieure à 0 g.');
-      setCalculatedGrams(null);
+  const handleAddFood = async () => {
+    const grams = parseGrams();
+    if (grams === null || !selectedFood) return;
+
+    setIsAdding(true);
+    try {
+      const item = await apiFetch<MealItem>(`/api/logs/${day}/items`, {
+        method: 'POST',
+        body: { foodId: selectedFood.id, weightInGrams: grams, mealType },
+      });
+      setItems((prev) => [item, ...prev]);
+      setSelectedFood(null);
+    } catch (err: any) {
+      setErrorMessage(err.message);
+    } finally {
+      setIsAdding(false);
+    }
+  };
+
+  const handleRemoveItem = async (id: string) => {
+    const previous = items;
+    setItems((prev) => prev.filter((item) => item.id !== id));
+    try {
+      await apiFetch(`/api/logs/items/${id}`, { method: 'DELETE' });
+    } catch (err: any) {
+      setItems(previous);
+      toast.error(`Suppression impossible : ${err.message}`);
+    }
+  };
+
+  const handleReset = useCallback(async () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      setTimeout(() => setConfirmReset(false), 3000);
       return;
     }
+    setConfirmReset(false);
+    try {
+      await apiFetch(`/api/logs/${day}`, { method: 'DELETE' });
+      setItems([]);
+    } catch (err: any) {
+      toast.error(`Réinitialisation impossible : ${err.message}`);
+    }
+  }, [confirmReset, day]);
 
-    if (!selectedFood) return;
-
-    const ratio = parsed / 100;
-    const newItem: LoggedItem = {
-      id: Date.now().toString(),
-      foodId: selectedFood.id,
-      name: selectedFood.name,
-      grams: parsed,
-      calories: Math.round(selectedFood.calories * ratio),
-      proteins: Number((selectedFood.proteins * ratio).toFixed(1)),
-      carbs: Number((selectedFood.carbs * ratio).toFixed(1)),
-      fats: Number((selectedFood.fats * ratio).toFixed(1)),
-    };
-
-    setLoggedItems((prev) => [newItem, ...prev]);
-    setSelectedFood(null);
-  };
-
-  const handleRemoveItem = (id: string) => {
-    setLoggedItems((prev) => prev.filter((item) => item.id !== id));
-  };
-
-  const handleReset = () => {
-    setLoggedItems([]);
-  };
+  if (!user) {
+    return (
+      <div className="flex justify-center p-12">
+        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 px-4 pb-10">
       {/* En-tête */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-xl font-bold text-slate-100">Synthèse du jour</h1>
         <div className="flex gap-2">
-          <Link
-            href="/login"
-            className="text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
-          >
-            Se Connecter (Diét)
-          </Link>
-          <Link
-            href="/register"
-            className="text-xs font-medium bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 border border-blue-500/20 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
-          >
-            Tester Inscription
-          </Link>
           <Link
             href="/recipes/create"
             className="text-xs font-medium bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
@@ -152,23 +232,23 @@ export default function Dashboard() {
           </Link>
           <button
             onClick={handleReset}
-            className="text-xs font-medium bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
+            disabled={items.length === 0}
+            className="text-xs font-medium bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-40"
           >
-            <RotateCcw className="w-3.5 h-3.5" /> Réinitialiser (Debug)
+            <RotateCcw className="w-3.5 h-3.5" /> {confirmReset ? 'Confirmer ?' : 'Vider la journée'}
           </button>
         </div>
       </div>
 
-      {/* Rappel de la diététicienne (Exemple Mocké) */}
-      <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 p-4 rounded-xl flex items-start gap-3">
-        <Lightbulb className="w-5 h-5 flex-shrink-0 mt-0.5" />
-        <div>
-          <h3 className="font-semibold text-sm">Conseil de votre diététicienne</h3>
-          <p className="text-sm text-slate-300 mt-1">
-            "N'oublie pas de bien mâcher tes aliments aujourd'hui et de boire au moins 1.5L d'eau ! Bon courage 💪"
+      {/* Post-it de la diététicienne */}
+      {user.pinnedReminder && (
+        <div className="postit max-w-sm p-5 -rotate-1">
+          <p className="text-xs font-bold uppercase tracking-wide opacity-70 flex items-center gap-1.5">
+            <Lightbulb className="w-3.5 h-3.5" /> Le conseil de Clara
           </p>
+          <p className="mt-2 whitespace-pre-line leading-relaxed">{user.pinnedReminder}</p>
         </div>
-      </div>
+      )}
 
       {/* Cards de Macros */}
       <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -212,6 +292,7 @@ export default function Dashboard() {
                 <div>
                   <div className="font-medium text-sm text-slate-100 group-hover:text-emerald-400 transition-colors">
                     {food.name}
+                    {food.brand && <span className="text-xs text-slate-500 font-normal"> · {food.brand}</span>}
                   </div>
                   <div className="text-xs text-slate-400">
                     {food.calories} kcal | P: {food.proteins}g • G: {food.carbs}g • L: {food.fats}g (pour 100g)
@@ -221,9 +302,9 @@ export default function Dashboard() {
                   <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
                     {food.source}
                   </span>
-                  <button className="p-1 rounded bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20">
+                  <span className="p-1 rounded bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500/20 border border-emerald-500/20">
                     <Plus className="w-4 h-4" />
-                  </button>
+                  </span>
                 </div>
               </div>
             ))}
@@ -250,7 +331,7 @@ export default function Dashboard() {
               <div className="flex gap-2">
                 <input
                   type="text"
-                  inputMode="numeric"
+                  inputMode="decimal"
                   placeholder="Ex: 200"
                   value={inputGrams}
                   onChange={(e) => {
@@ -261,7 +342,7 @@ export default function Dashboard() {
                 />
                 <button
                   type="button"
-                  onClick={handleCalculate}
+                  onClick={parseGrams}
                   className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-semibold rounded-lg border border-slate-700 flex items-center gap-1.5 whitespace-nowrap transition-colors"
                 >
                   <Calculator className="w-4 h-4" />
@@ -269,9 +350,20 @@ export default function Dashboard() {
                 </button>
               </div>
 
-              {errorMessage && (
-                <p className="text-xs text-rose-400 font-medium pt-1">{errorMessage}</p>
-              )}
+              <label className="text-xs text-slate-400 font-medium block pt-1">Repas</label>
+              <select
+                value={mealType}
+                onChange={(e) => setMealType(e.target.value as MealType)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-emerald-500 text-sm"
+              >
+                {(Object.keys(MEAL_LABELS) as MealType[]).map((t) => (
+                  <option key={t} value={t}>
+                    {MEAL_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+
+              {errorMessage && <p className="text-xs text-rose-400 font-medium pt-1">{errorMessage}</p>}
             </div>
 
             <div className="bg-slate-950 p-4 rounded-lg border border-slate-800/80 text-xs text-slate-300 grid grid-cols-4 gap-2 text-center">
@@ -310,9 +402,10 @@ export default function Dashboard() {
               </button>
               <button
                 onClick={handleAddFood}
-                disabled={calculatedGrams === null}
-                className="px-4 py-2 text-xs font-bold bg-emerald-500 text-slate-950 rounded-lg hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                disabled={calculatedGrams === null || isAdding}
+                className="px-4 py-2 text-xs font-bold bg-emerald-500 text-slate-950 rounded-lg hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-1.5"
               >
+                {isAdding && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Ajouter au journal
               </button>
             </div>
@@ -324,28 +417,37 @@ export default function Dashboard() {
       <section className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
         <h2 className="text-lg font-semibold text-slate-100">Aliments consommés aujourd'hui</h2>
 
-        {loggedItems.length === 0 ? (
+        {logLoading ? (
+          <div className="flex justify-center py-4">
+            <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+          </div>
+        ) : items.length === 0 ? (
           <p className="text-sm text-slate-500 py-4 text-center">Aucun aliment enregistré pour le moment.</p>
         ) : (
           <div className="divide-y divide-slate-800">
-            {loggedItems.map((item) => (
-              <div key={item.id} className="py-3 flex justify-between items-center">
-                <div>
-                  <div className="font-medium text-sm text-slate-200">
-                    {item.name} <span className="text-xs text-emerald-400">({item.grams}g)</span>
+            {items.map((item) => {
+              const m = portionMacros(item.food, item.weightInGrams);
+              return (
+                <div key={item.id} className="py-3 flex justify-between items-center">
+                  <div>
+                    <div className="font-medium text-sm text-slate-200">
+                      {item.food.name} <span className="text-xs text-emerald-400">({item.weightInGrams}g)</span>
+                      <span className="ml-2 text-[10px] uppercase tracking-wide text-slate-500">{MEAL_LABELS[item.mealType]}</span>
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      {Math.round(m.calories)} kcal | P: {m.proteins.toFixed(1)}g • G: {m.carbs.toFixed(1)}g • L: {m.fats.toFixed(1)}g
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-400">
-                    {item.calories} kcal | P: {item.proteins}g • G: {item.carbs}g • L: {item.fats}g
-                  </div>
+                  <button
+                    onClick={() => handleRemoveItem(item.id)}
+                    className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
+                    aria-label="Supprimer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
-                <button
-                  onClick={() => handleRemoveItem(item.id)}
-                  className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
@@ -368,7 +470,7 @@ function MacroPieSection({
   const cKcal = c * 4;
   const fKcal = f * 9;
   const consumedKcal = pKcal + cKcal + fKcal;
-  const target = targetCalories > 0 ? targetCalories : 2400;
+  const target = targetCalories > 0 ? targetCalories : 2000;
 
   let pRatio = pKcal / target;
   let cRatio = cKcal / target;
@@ -480,7 +582,7 @@ interface MacroCardProps {
 }
 
 function MacroCard({ label, current, target, unit, color }: MacroCardProps) {
-  const percentage = Math.min(Math.round((current / target) * 100), 100);
+  const percentage = target > 0 ? Math.min(Math.round((current / target) * 100), 100) : 0;
 
   return (
     <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl space-y-3">
@@ -489,7 +591,7 @@ function MacroCard({ label, current, target, unit, color }: MacroCardProps) {
         <span className="text-xs text-slate-500">{percentage}%</span>
       </div>
       <div className="text-xl font-bold text-slate-100">
-        {current} <span className="text-xs font-normal text-slate-400">/ {target} {unit}</span>
+        {current} <span className="text-xs font-normal text-slate-400">/ {Math.round(target)} {unit}</span>
       </div>
       <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden">
         <div className={`h-full ${color} transition-all duration-300`} style={{ width: `${percentage}%` }} />

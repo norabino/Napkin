@@ -1,0 +1,136 @@
+# NutriApp — plateforme de suivi diététique
+
+Application de suivi nutritionnel : un patient s'inscrit, une diététicienne valide son compte en lui attribuant un NAP (niveau d'activité physique), puis le patient tient son journal alimentaire quotidien (base CIQUAL + Open Food Facts).
+
+## Stack et lancement
+
+- **Docker Compose** : 3 conteneurs — `postgres` (5432), `backend` (4000), `frontend` (3000).
+- **Backend** : Node 20 / Express 5 / TypeScript exécuté avec `tsx` (pas de build), Prisma 5 + PostgreSQL 16, Socket.IO.
+- **Frontend** : Next.js 14 (App Router), Tailwind, `lucide-react`, `react-hot-toast`, `socket.io-client`.
+
+```bash
+make up            # build + démarrage (le backend lance `prisma migrate deploy` au démarrage)
+make db-import     # importe CIQUAL (docker compose exec backend npm run db:import-ciqual)
+make db-seed       # comptes de test : admin@diet.com (Clara) / patient@test.com — mot de passe password123
+make typecheck     # tsc --noEmit backend (strict) + frontend, dans les conteneurs
+make db-translate  # retraduit les noms CIQUAL après modification du dictionnaire
+make down / make fclean (supprime aussi le volume de la base) / make re
+```
+
+Le code est copié dans les images (pas de volume monté) : après une modification, `docker compose up --build -d backend` (ou `frontend`).
+
+Scripts backend (`backend/package.json`) : `start`, `db:migrate` (migrate dev), `db:deploy`, `db:import-ciqual`, `db:translate-ciqual`, `db:seed`, `typecheck`.
+
+`backend/tsconfig.json` est en `module: preserve` + `noEmit` : il ne sert qu'à vérifier les types, `tsx` exécute le code.
+
+## Arborescence utile
+
+```
+backend/
+  src/server.ts          routes Express + Socket.IO (tout le routage est ici)
+  src/auth.ts            middlewares requireAuth / requireRole, toPublicUser
+  src/token.ts           JWT HS256 fait main avec node:crypto (pas de lib jsonwebtoken)
+  src/nutrition.ts       métabolisme de base (formule de Black) + calcul des objectifs macros
+  src/prisma.ts          instance PrismaClient partagée (omit global de users.avatar, preview `omitApi`)
+  src/ciqual/parse.ts    détection des colonnes CIQUAL, parsing des valeurs ("4,41", "traces", "< 0,5", "-")
+  src/ciqual/translate.ts dictionnaire anglais→français (remplacement en une seule passe)
+  importCiqual.ts        import CSV → table foods (upsert idempotent)
+  translate-foods.ts     retraduction des noms CIQUAL depuis le CSV
+  seed.ts                comptes de test
+  prisma/schema.prisma   modèles User, Food, DailyLog, MealItem, Recipe, RecipeIngredient, Message, Appointment, Notification, WeightEntry, PatientNote
+frontend/src/
+  app/page.tsx                 journal du jour du patient (/)
+  app/login, app/register      authentification (register écoute la validation en temps réel)
+  app/diet-dashboard/page.tsx  espace diététicienne : notifications, patients en attente (NAP), liste des patients suivis → fiche
+  app/patients/[id]/page.tsx   fiche patient (Clara) : stats (poids, IMC, MB, NAP, AET), ajustement NAP/AET, pesées + courbe, post-it, notes privées
+  app/recipes/create/page.tsx  création de recette
+  lib/api.ts       apiUrl + apiFetch (TOUS les appels backend passent par là)
+  lib/session.ts   session {user, token} dans localStorage + hook useSession()
+  lib/socket.ts    connectSocket(token)
+  lib/image.ts     toSquareJpeg(file) : recadrage carré 256×256 JPEG avant envoi
+  lib/types.ts     types partagés, MEAL_LABELS, GOAL_LABELS, portionMacros, todayKey, bmi/bmiCategory
+  components/Header.tsx
+  components/WeightChart.tsx   courbe de poids SVG (réticule + infobulle au survol)
+  components/Avatar.tsx        photo de profil chargée en blob avec le token (cache par id + avatarUpdatedAt), initiales sinon
+```
+
+## Conventions à respecter
+
+- **Appels API côté front** : toujours `apiFetch(path, { method, body })` depuis `@/lib/api`. Il ajoute le header `Authorization: Bearer <token>`, sérialise le JSON, lève une `ApiError`, et en cas de 401 vide la session et redirige vers `/login`. Ne pas faire de `fetch('/api/...')` relatif : il n'y a plus de rewrite Next (dans le conteneur, `localhost:4000` pointait vers le frontend lui-même).
+- **Session** : `useSession()` / `getSession()` / `setSession()` / `clearSession()` dans `@/lib/session` (clé localStorage `nutriapp_session`). Les pages protégées redirigent elles-mêmes vers `/login` quand `ready && !session`.
+- **Auth backend** : chaque route métier est derrière `requireAuth()` (+ `requireRole('DIETITIAN')` si besoin). L'utilisateur courant s'obtient avec `currentUser(req)` — ne jamais faire confiance à un id d'utilisateur envoyé dans le body (auteur de recette, expéditeur de message, etc.).
+- **Comptes PENDING** : un patient non validé ne peut pas se connecter (403 `code: 'PENDING'`). À l'inscription il reçoit quand même un token, utilisable seulement pour `/api/auth/me` (`requireAuth({ allowPending: true })`) et le socket.
+- **Socket.IO** : le client s'authentifie via `io(url, { auth: { token } })`. Le serveur place chaque socket dans la room `user:<id>`, et les diététiciennes dans `dietitians`. Toujours émettre vers une room (`io.to(...)`), jamais `io.emit` à tout le monde. Événements : `new_patient`, `notifications_changed` (diététiciennes) ; `patient_validated`, `reminder_updated`, `targets_updated` (`{ user }`, après ajustement NAP/AET ou pesée), `new_message`, `new_appointment` (utilisateur ciblé).
+- **Express 5** : les erreurs des handlers async remontent toutes seules au middleware d'erreur en fin de `server.ts` (pas besoin de try/catch partout).
+- **Dates du journal** : clé `AAAA-MM-JJ` en date **locale** côté front (`todayKey()`), stockée en `@db.Date` (minuit UTC) côté back via `parseDay()`.
+
+## Routes API
+
+- Auth : `POST /api/auth/register` (champ `photo` obligatoire, data URL), `POST /api/auth/login` → `{ user, token }` ; `GET /api/auth/me` ; `PUT /api/auth/me/avatar` `{ photo }`.
+- Photos : `GET /api/users/:id/avatar` (binaire ; soi-même ou la diététicienne).
+- Aliments : `GET /api/foods/search?q=` (base locale, puis Open Food Facts si < 5 résultats, mis en cache) ou `?barcode=`. Tri par pertinence (`rankFoods`) : nom qui commence par la saisie, puis mot qui commence par la saisie, puis simple sous-chaîne ; CIQUAL d'abord, noms courts d'abord.
+- Journal : `GET /api/logs/:date`, `POST /api/logs/:date/items` `{ foodId, weightInGrams, mealType? }`, `DELETE /api/logs/items/:itemId`, `DELETE /api/logs/:date` (vide la journée).
+- Diététicienne : `GET /api/users/pending`, `GET /api/users/patients`, `POST /api/users/:id/validate-nap` `{ nap }` (1–3), `PUT /api/users/:id/reminder` `{ reminder }`, `GET /api/notifications?unread=true`, `PATCH /api/notifications/:id/read`, `POST /api/notifications/read-all`.
+- Fiche patient (diététicienne) : `GET /api/users/:id` → `{ patient, weights, notes }` ; `PUT /api/users/:id/nutrition` `{ nap }` ou `{ aet }` ; `POST /api/users/:id/weights` `{ weight, date? }`, `DELETE /api/users/:id/weights/:entryId` ; `POST /api/users/:id/notes` `{ content }`, `PUT|DELETE /api/notes/:noteId`.
+- Autres : `POST /api/recipes`, `POST|GET /api/messages` (`?with=<id>`), `POST|GET /api/appointments`, `GET /api/health`.
+
+## Règles métier
+
+- **Une seule diététicienne : Clara** (`admin@diet.com`, `firstName: 'Clara'`, `lastName` vide). Le seed supprime tout autre compte `DIETITIAN`. Aucun patient en base n'est réel : les données peuvent être réinitialisées librement.
+
+- **Métabolisme de base** (inscription, formule de Black et al.) : `MB_MJ = k × P^0.48 × T^0.5 × A^-0.13` avec k = 1,083 (homme) / 0,963 (femme), T en mètres (une taille > 3 est considérée en cm) ; MB_kcal = MB_MJ / 0,004184.
+- **Validation NAP** : AET = MB × NAP → `targetCalories` ; le NAP est stocké dans `users.nap`.
+- **Ajustement à tout moment** (fiche patient) : Clara modifie le NAP (→ AET = MB × NAP) ou saisit directement l'AET (→ NAP = AET / MB, stocké non arrondi pour conserver l'AET exacte). Macros recalculées, `targets_updated` émis au patient. Helper : `recomputeProfile` (`src/nutrition.ts`).
+- **Pesées** (`weight_entries`) : une pesée est créée à l'inscription. `users.weight` = la pesée la plus récente (`syncWeightFromHistory`) ; ajouter ou supprimer une pesée recalcule MB → AET (NAP inchangé) → macros. Une pesée datée d'un jour passé est enregistrée à midi UTC. On ne peut pas supprimer la dernière pesée restante.
+- **IMC** = poids / taille², classes OMS (`bmiCategory`), calculé côté front.
+- **Post-it** : `users.pinnedReminder`, unique par patient, édité dans la fiche, affiché en post-it (classe CSS `.postit`) sur l'accueil du patient.
+- **Photo du visage** : obligatoire à l'inscription (400 sinon). Recadrée en 256×256 JPEG dans le navigateur, envoyée en data URL (`express.json` limité à 1 Mo), vérifiée côté serveur (`parseAvatar` : JPEG/PNG/WebP, ≤ 500 Ko, signature binaire), stockée en `bytea` (`users.avatar` + `avatarMime`). `avatar`/`avatarMime` ne sortent jamais dans `toPublicUser` ; `avatarUpdatedAt` est public (présence + clé de cache). Le patient change sa photo en cliquant sur son avatar dans le header. Les comptes du seed n'ont pas de photo (initiales).
+- **Notes privées** (`patient_notes`) : visibles et modifiables par Clara seulement, jamais renvoyées au patient. Macros (`computeTargets` dans `src/nutrition.ts`, valeurs par défaut à faire confirmer) : protéines 1,6 g/kg (perte) ou 2,0 g/kg (prise de masse), plafonnées à 30 % de l'AET ; lipides 30 % de l'AET ; glucides = le reste.
+- **CIQUAL** : `backend/ciqual.csv` est l'export **anglais** (3 484 lignes, 84 colonnes, en-têtes multi-lignes). L'import ignore les aliments sans kcal (143), traduit les noms et stocke le code CIQUAL dans `foods.barcode` sous la forme `CIQUAL-<alim_code>`, ce qui rend l'import ré-exécutable sans doublons. La traduction est du mot à mot (qualité moyenne) : pour l'améliorer, enrichir `src/ciqual/translate.ts` puis `make db-translate`.
+
+## Base de données / migrations
+
+- Migrations : `20261008103148_init`, `20261015170000_sync_schema` (écrite à la main, vérifiée : `migrate dev` ne détecte aucune différence parasite), `20261015175019_patient_profile` (`nap`, `weight_entries`, `patient_notes` + backfill), `20261015175633_avatar`.
+- **Créer une migration** (Prisma n'est pas installé sur l'hôte) : modifier `schema.prisma`, puis `docker compose cp backend/prisma/schema.prisma backend:/app/prisma/schema.prisma`, `docker compose exec backend npx prisma migrate dev --create-only --name <nom>`, relire le SQL, le rapatrier avec `docker compose cp backend:/app/prisma/migrations/<dossier> backend/prisma/migrations/`, puis `docker compose up --build -d backend` (le démarrage applique `migrate deploy`).
+- Le Dockerfile backend installe `openssl` : sans lui, le moteur Prisma ne se charge pas sur Alpine (« Could not parse schema engine response ») et le conteneur redémarre en boucle.
+- `backend/.env` sert au développement hors Docker ; il est exclu de l'image (`.dockerignore`), c'est `docker-compose.yml` qui fournit `DATABASE_URL` et `JWT_SECRET` au conteneur.
+- `JWT_SECRET` a une valeur de développement par défaut (`docker-compose.yml`) ; à définir dans un `.env` à la racine avant toute mise en ligne. `NODE_ENV=production` sans `JWT_SECRET` fait planter le démarrage, volontairement.
+
+## Pas encore fait / pistes
+
+- Pas d'interface pour la messagerie ni les rendez-vous (les routes existent).
+- Recherche limitée à Open Food Facts en complément de CIQUAL (FatSecret / USDA / Edamam : TODO dans `server.ts`, nécessitent des clés API).
+- Le journal ne gère que la journée en cours (pas de navigation entre les jours).
+- Aucun test automatisé (mais `make typecheck` passe sans erreur).
+- Traduction CIQUAL très partielle : beaucoup de mots anglais restent (« Riz bran », « starch », « drumstick », « turnover »…).
+- Recherche insensible à la casse mais pas aux accents (« pates » ne trouve pas « pâtes »).
+- `backend/test-off.js` est un script de test manuel de l'API Open Food Facts.
+
+# Roadmap & Feature Checklist
+
+## 📅 Renseignements & Suivi Patient
+- [ ] **Onglet RDV** : Section dédiées aux prochains rendez-vous.
+- [x] **Accueil & Rappels** : Intégration des conseils / rappels de Clara (post-it unique par patient).
+- [x] **Espace Notes** : Prise de notes individuelle par fiche patient.
+- [ ] **Profil Patient Complet** :
+  - [x] Avatar / Photo de visage (obligatoire à l'inscription)
+  - Métriques : IMC, objectifs du prochain RDV, ajustement dynamique du NAP et de l'AET — *fait : IMC, historique de poids, ajustement NAP/AET ; reste : objectifs du prochain RDV*
+- [ ] **Journaux de Suivi Quotidien** :
+  - Hydratation, activité sportive, transit
+  - Relevé de glycémie (spécifique diabète)
+
+## 🥗 Nutrition & Planning
+- [ ] **Gestion des Recettes** : Onglet de création de recettes + génération automatique de la liste de courses associée.
+- [ ] **Planning Alimentaire** : Élaboration des menus de la semaine et centralisation de la liste de courses globale.
+
+## 🏷️ Tagging & Alertes Nutritives (Gestion Diététicien)
+- [ ] **Tags de Profiling Initial** : Prise/Perte de poids, Diabète, Femme enceinte, etc. (à configurer avant ou après validation).
+- [ ] **Tags Cliniques & Règles d'Association Nutriments** :
+  - **Mcv** $\rightarrow$ Sel, Acides Gras Saturés (AGS)
+  - **Insuffisance Rénale / DFG** $\rightarrow$ Sel, Potassium ($K^+$)
+  - **Diabète** $\rightarrow$ Glucides, Sucres
+  - **Cholestérol / Triglycérides** $\rightarrow$ AGS
+  - **Troubles du cycle / Végétarien / Végane** $\rightarrow$ Fer
+  - **Fumeurs** $\rightarrow$ Vitamine C (Acide ascorbique)
+  - **Pré-conception** $\rightarrow$ Vitamine B9
+  - **Enfants / Ostéoporose / Ménopause / Sportifs** $\rightarrow$ Vitamine D, Calcium
