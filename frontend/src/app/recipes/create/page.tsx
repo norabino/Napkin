@@ -3,17 +3,10 @@
 import { useState, useEffect } from 'react';
 import { Search, Loader2, Plus, Trash2, ChefHat, Save, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
-
-interface Food {
-  id: string;
-  name: string;
-  brand?: string;
-  calories: number;
-  proteins: number;
-  carbs: number;
-  fats: number;
-  source: string;
-}
+import { useRouter } from 'next/navigation';
+import { apiFetch } from '@/lib/api';
+import { useSession } from '@/lib/session';
+import type { Food } from '@/lib/types';
 
 interface RecipeIngredient {
   food: Food;
@@ -21,6 +14,8 @@ interface RecipeIngredient {
 }
 
 export default function CreateRecipe() {
+  const router = useRouter();
+  const { session, ready } = useSession();
   const [name, setName] = useState('');
   const [instructions, setInstructions] = useState('');
   
@@ -33,6 +28,13 @@ export default function CreateRecipe() {
   const [ingredients, setIngredients] = useState<RecipeIngredient[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  useEffect(() => {
+    if (ready && !session) router.replace('/login');
+  }, [ready, session, router]);
+
+  const backHref = session?.user.role === 'DIETITIAN' ? '/diet-dashboard' : '/';
 
   // Computed total macros
   const totalMacros = ingredients.reduce(
@@ -57,9 +59,7 @@ export default function CreateRecipe() {
     const timer = setTimeout(async () => {
       setIsLoading(true);
       try {
-        const res = await fetch(`http://localhost:4000/api/foods/search?q=${encodeURIComponent(searchQuery)}`);
-        if (!res.ok) throw new Error(`Erreur HTTP`);
-        const data = await res.json();
+        const data = await apiFetch<Food[]>(`/api/foods/search?q=${encodeURIComponent(searchQuery.trim())}`);
         setResults(data);
       } catch (err) {
         console.error('Erreur:', err);
@@ -92,32 +92,34 @@ export default function CreateRecipe() {
 
   const saveRecipe = async () => {
     if (!name || ingredients.length === 0) return;
-    
+    if (ingredients.some((i) => !(i.grams > 0))) {
+      setSaveError('Chaque ingrédient doit avoir une quantité supérieure à 0 g.');
+      return;
+    }
+
     setIsSaving(true);
+    setSaveError('');
     try {
-      const res = await fetch('http://localhost:4000/api/recipes', {
+      // L'auteur de la recette est l'utilisateur connecté (déterminé côté serveur via le token)
+      await apiFetch('/api/recipes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        body: {
           name,
           instructions,
-          creatorId: 'ID_DIETETICIENNE_MOCK', // TODO: Connecter avec la vraie session
-          ingredients: ingredients.map(i => ({
+          ingredients: ingredients.map((i) => ({
             foodId: i.food.id,
-            weightInGrams: i.grams
-          }))
-        })
+            weightInGrams: i.grams,
+          })),
+        },
       });
 
-      if (res.ok) {
-        setSuccess(true);
-        setTimeout(() => setSuccess(false), 3000);
-        setName('');
-        setInstructions('');
-        setIngredients([]);
-      }
-    } catch (err) {
-      console.error(err);
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 3000);
+      setName('');
+      setInstructions('');
+      setIngredients([]);
+    } catch (err: any) {
+      setSaveError(err.message);
     } finally {
       setIsSaving(false);
     }
@@ -126,7 +128,7 @@ export default function CreateRecipe() {
   return (
     <div className="max-w-4xl mx-auto space-y-6 p-6">
       <div className="flex items-center gap-4 mb-8">
-        <Link href="/" className="text-slate-400 hover:text-emerald-400 transition-colors p-2 bg-slate-900 rounded-lg">
+        <Link href={backHref} className="text-slate-400 hover:text-emerald-400 transition-colors p-2 bg-slate-900 rounded-lg">
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <h1 className="text-2xl font-bold text-slate-100 flex items-center gap-2">
@@ -197,6 +199,7 @@ export default function CreateRecipe() {
           {success && (
             <p className="text-emerald-400 text-sm text-center font-medium">Recette enregistrée avec succès !</p>
           )}
+          {saveError && <p className="text-rose-400 text-sm text-center font-medium">{saveError}</p>}
         </div>
 
         {/* Colonne de droite: Ingrédients */}
