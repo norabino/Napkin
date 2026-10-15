@@ -11,8 +11,6 @@ import { connectSocket } from '@/lib/socket';
 import Avatar from '@/components/Avatar';
 import { bmi, type Notification, type User } from '@/lib/types';
 
-const goalLabel = (g: User['goal']) => (g === 'WEIGHT_LOSS' ? 'Perte' : 'Prise');
-
 export default function DietDashboard() {
   const router = useRouter();
   const { session, ready } = useSession();
@@ -213,7 +211,6 @@ export default function DietDashboard() {
                     <span>{patient.height} m</span>
                     <span>{patient.sex === 'MALE' ? 'Homme' : 'Femme'}</span>
                     <span className="text-emerald-400 font-medium">MB: {Math.round(patient.baseMetabolism ?? 0)} kcal</span>
-                    <span className="text-blue-400 font-medium">Objectif: {goalLabel(patient.goal)}</span>
                   </div>
                 </div>
 
@@ -270,8 +267,7 @@ export default function DietDashboard() {
                       {p.pinnedReminder && <StickyNote className="w-3.5 h-3.5 text-amber-300" aria-label="Post-it actif" />}
                     </h3>
                     <p className="text-xs text-slate-400 mt-1">
-                      {p.weight} kg · IMC {bmi(p.weight, p.height).toFixed(1)} · NAP {p.nap ? p.nap.toFixed(2) : '—'} · {p.targetCalories} kcal ·{' '}
-                      {goalLabel(p.goal)}
+                      {p.weight} kg · IMC {bmi(p.weight, p.height).toFixed(1)} · NAP {p.nap ? p.nap.toFixed(2) : '—'} · {p.targetCalories} kcal
                     </p>
                   </div>
                   <ChevronRight className="w-5 h-5 text-slate-500" />

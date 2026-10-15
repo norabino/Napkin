@@ -1,5 +1,4 @@
 export type Role = 'PATIENT' | 'DIETITIAN' | 'ADMIN';
-export type Goal = 'WEIGHT_LOSS' | 'MUSCLE_GAIN';
 export type Sex = 'MALE' | 'FEMALE';
 export type MealType = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK';
 
@@ -13,7 +12,6 @@ export interface User {
   height: number;
   sex: Sex;
   role: Role;
-  goal: Goal;
   status: 'PENDING' | 'ACTIVE';
   baseMetabolism: number | null;
   pinnedReminder: string | null;
@@ -117,8 +115,3 @@ export function bmiCategory(value: number) {
   if (value < 40) return 'Obésité sévère';
   return 'Obésité morbide';
 }
-
-export const GOAL_LABELS: Record<Goal, string> = {
-  WEIGHT_LOSS: 'Perte de poids',
-  MUSCLE_GAIN: 'Prise de masse',
-};

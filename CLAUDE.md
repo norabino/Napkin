@@ -50,7 +50,7 @@ frontend/src/
   lib/session.ts   session {user, token} dans localStorage + hook useSession()
   lib/socket.ts    connectSocket(token)
   lib/image.ts     toSquareJpeg(file) : recadrage carré 256×256 JPEG avant envoi
-  lib/types.ts     types partagés, MEAL_LABELS, GOAL_LABELS, portionMacros, todayKey, bmi/bmiCategory
+  lib/types.ts     types partagés, MEAL_LABELS, portionMacros, todayKey, bmi/bmiCategory
   components/Header.tsx
   components/WeightChart.tsx   courbe de poids SVG (réticule + infobulle au survol)
   components/Avatar.tsx        photo de profil chargée en blob avec le token (cache par id + avatarUpdatedAt), initiales sinon
@@ -87,13 +87,13 @@ frontend/src/
 - **IMC** = poids / taille², classes OMS (`bmiCategory`), calculé côté front.
 - **Post-it** : `users.pinnedReminder`, unique par patient, édité dans la fiche, affiché en post-it (classe CSS `.postit`) sur l'accueil du patient.
 - **Photo du visage** : obligatoire à l'inscription (400 sinon). Recadrée en 256×256 JPEG dans le navigateur, envoyée en data URL (`express.json` limité à 1 Mo), vérifiée côté serveur (`parseAvatar` : JPEG/PNG/WebP, ≤ 500 Ko, signature binaire), stockée en `bytea` (`users.avatar` + `avatarMime`). `avatar`/`avatarMime` ne sortent jamais dans `toPublicUser` ; `avatarUpdatedAt` est public (présence + clé de cache). Le patient change sa photo en cliquant sur son avatar dans le header. Les comptes du seed n'ont pas de photo (initiales).
-- **Notes privées** (`patient_notes`) : visibles et modifiables par Clara seulement, jamais renvoyées au patient. Macros (`computeTargets` dans `src/nutrition.ts`, valeurs par défaut à faire confirmer) : protéines 1,6 g/kg (perte) ou 2,0 g/kg (prise de masse), plafonnées à 30 % de l'AET ; lipides 30 % de l'AET ; glucides = le reste.
+- **Notes privées** (`patient_notes`) : visibles et modifiables par Clara seulement, jamais renvoyées au patient. Macros (`computeTargets` dans `src/nutrition.ts`, valeurs par défaut à faire confirmer) : protéines 1,6 g/kg, plafonnées à 30 % de l'AET (il n'y a pas d'objectif « perte de poids / prise de masse » : la donnée a été supprimée, Clara n'en a pas besoin) ; lipides 30 % de l'AET ; glucides = le reste.
 - **CIQUAL** : `backend/ciqual.csv` est l'export **anglais** (3 484 lignes, 84 colonnes, en-têtes multi-lignes). L'import ignore les aliments sans kcal (143) et stocke le code CIQUAL dans `foods.barcode` sous la forme `CIQUAL-<alim_code>`, ce qui rend l'import ré-exécutable sans doublons. **Noms français officiels** : `backend/ciqual-noms-fr.csv` (extrait de `alim_2025_11_03.xml` de la table Ciqual 2025, recherche.data.gouv.fr, doi:10.57745/RDMHWY), couvre les 3 484 codes ; le dictionnaire mot à mot de `src/ciqual/translate.ts` ne sert qu'en secours. `make db-translate` réapplique les noms (et `searchName`) sur une base déjà importée.
 - **`searchName`** : rempli à l'import CIQUAL, à la mise en cache Open Food Facts et, au démarrage du serveur, pour toute ligne où il est vide (`backfillSearchNames`). Tout nouveau chemin qui crée un `Food` doit le renseigner avec `normalizeSearch`.
 
 ## Base de données / migrations
 
-- Migrations : `20261008103148_init`, `20261015170000_sync_schema` (écrite à la main, vérifiée : `migrate dev` ne détecte aucune différence parasite), `20261015175019_patient_profile` (`nap`, `weight_entries`, `patient_notes` + backfill), `20261015175633_avatar`, `20261015181347_food_search_name`.
+- Migrations : `20261008103148_init`, `20261015170000_sync_schema` (écrite à la main, vérifiée : `migrate dev` ne détecte aucune différence parasite), `20261015175019_patient_profile` (`nap`, `weight_entries`, `patient_notes` + backfill), `20261015175633_avatar`, `20261015181347_food_search_name`, `20261015183000_remove_goal` (écrite à la main : `migrate dev` refuse une perte de données sans confirmation interactive).
 - **Créer une migration** (Prisma n'est pas installé sur l'hôte) : modifier `schema.prisma`, puis `docker compose cp backend/prisma/schema.prisma backend:/app/prisma/schema.prisma`, `docker compose exec backend npx prisma migrate dev --create-only --name <nom>`, relire le SQL, le rapatrier avec `docker compose cp backend:/app/prisma/migrations/<dossier> backend/prisma/migrations/`, puis `docker compose up --build -d backend` (le démarrage applique `migrate deploy`).
 - Le Dockerfile backend installe `openssl` : sans lui, le moteur Prisma ne se charge pas sur Alpine (« Could not parse schema engine response ») et le conteneur redémarre en boucle.
 - `backend/.env` sert au développement hors Docker ; il est exclu de l'image (`.dockerignore`), c'est `docker-compose.yml` qui fournit `DATABASE_URL` et `JWT_SECRET` au conteneur.

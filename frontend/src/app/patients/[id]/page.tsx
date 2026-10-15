@@ -7,7 +7,7 @@ import toast from 'react-hot-toast';
 import { ArrowLeft, Gauge, Loader2, NotebookPen, Pencil, Save, Scale, StickyNote, Trash2, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { bmi, bmiCategory, GOAL_LABELS, todayKey, type PatientDetail, type PatientNote, type User, type WeightEntry } from '@/lib/types';
+import { bmi, bmiCategory, todayKey, type PatientDetail, type PatientNote, type User, type WeightEntry } from '@/lib/types';
 import WeightChart from '@/components/WeightChart';
 import Avatar from '@/components/Avatar';
 
@@ -76,7 +76,7 @@ export default function PatientPage() {
               {patient.firstName} {patient.lastName}
             </h1>
             <p className="text-sm text-slate-400 mt-1">
-              {patient.age} ans · {patient.sex === 'MALE' ? 'Homme' : 'Femme'} · {fmt(patient.height * 100, 0)} cm · {GOAL_LABELS[patient.goal]} ·{' '}
+              {patient.age} ans · {patient.sex === 'MALE' ? 'Homme' : 'Femme'} · {fmt(patient.height * 100, 0)} cm ·{' '}
               {patient.email} · suivi depuis le {new Date(patient.createdAt).toLocaleDateString('fr-FR')}
             </p>
           </div>

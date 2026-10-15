@@ -29,7 +29,6 @@ export default function RegisterPage() {
     weight: '',
     height: '',
     sex: 'MALE',
-    goal: 'WEIGHT_LOSS',
   });
   const [photo, setPhoto] = useState<string | null>(null); // data URL recadrée 256×256
   const [isLoading, setIsLoading] = useState(false);
@@ -224,14 +223,6 @@ export default function RegisterPage() {
               <label className="text-xs font-medium text-slate-400 block mb-1">Taille (m/cm)</label>
               <input type="number" step="0.01" name="height" required onChange={handleChange} placeholder="ex: 1.75" className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100" />
             </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-medium text-slate-400 block mb-1">Objectif</label>
-            <select name="goal" onChange={handleChange} className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100">
-              <option value="WEIGHT_LOSS">Perte de poids</option>
-              <option value="MUSCLE_GAIN">Prise de masse</option>
-            </select>
           </div>
 
           <button

@@ -30,10 +30,6 @@ enum Role {
   ADMIN
 }
 
-enum Goal {
-  WEIGHT_LOSS
-  MUSCLE_GAIN
-}
 
 enum Sex {
   MALE
@@ -60,7 +56,6 @@ model User {
   status         AccountStatus @default(PENDING)
   
   role           Role       @default(PATIENT)
-  goal           Goal       @default(WEIGHT_LOSS)
   pinnedReminder String?
   nap            Float?     // Niveau d'activité physique attribué par la diététicienne (AET = MB × NAP)
 

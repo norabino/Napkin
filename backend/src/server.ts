@@ -54,7 +54,6 @@ io.on('connection', (socket) => {
 // Helpers
 // ---------------------------------------------------------------------------
 const SEX_VALUES = ['MALE', 'FEMALE'] as const;
-const GOAL_VALUES = ['WEIGHT_LOSS', 'MUSCLE_GAIN'] as const;
 const MEAL_TYPES = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const;
 
 const isOneOf = <T extends string>(values: readonly T[], v: unknown): v is T =>
@@ -131,16 +130,16 @@ app.get('/api/health', (_req, res) => {
 // Authentification
 // ---------------------------------------------------------------------------
 app.post('/api/auth/register', async (req, res) => {
-  const { email, password, firstName, lastName, age, weight, height, goal, sex, photo } = req.body ?? {};
+  const { email, password, firstName, lastName, age, weight, height, sex, photo } = req.body ?? {};
 
-  if (!email || !password || !firstName || !lastName || !age || !weight || !height || !goal || !sex) {
+  if (!email || !password || !firstName || !lastName || !age || !weight || !height || !sex) {
     return res.status(400).json({ error: 'Tous les champs sont requis.' });
   }
   if (typeof password !== 'string' || password.length < 8) {
     return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' });
   }
-  if (!isOneOf(SEX_VALUES, sex) || !isOneOf(GOAL_VALUES, goal)) {
-    return res.status(400).json({ error: 'Sexe ou objectif invalide.' });
+  if (!isOneOf(SEX_VALUES, sex)) {
+    return res.status(400).json({ error: 'Sexe invalide.' });
   }
 
   const A = Number.parseInt(String(age), 10);
@@ -171,7 +170,6 @@ app.post('/api/auth/register', async (req, res) => {
       weight: P,
       height: T,
       sex,
-      goal,
       baseMetabolism: baseMetabolismKcal({ weightKg: P, heightM: T, age: A, sex }),
       status: 'PENDING',
       weightEntries: { create: { weight: P } },
@@ -395,7 +393,6 @@ const patientSelect = {
   height: true,
   sex: true,
   baseMetabolism: true,
-  goal: true,
   status: true,
   pinnedReminder: true,
   nap: true,
@@ -453,7 +450,7 @@ app.post('/api/users/:id/validate-nap', requireAuth(), requireRole('DIETITIAN'),
     return res.status(404).json({ error: 'Utilisateur introuvable ou métabolisme de base non calculé.' });
   }
 
-  const targets = computeTargets(user.baseMetabolism * nap, user.weight, user.goal);
+  const targets = computeTargets(user.baseMetabolism * nap, user.weight);
   const updatedUser = await prisma.user.update({
     where: { id: user.id },
     data: { status: 'ACTIVE', nap, ...targets },
@@ -517,7 +514,7 @@ app.put('/api/users/:id/nutrition', requireAuth(), requireRole('DIETITIAN'), asy
 
   const updated = await prisma.user.update({
     where: { id: patient.id },
-    data: recomputeProfile({ weightKg: patient.weight, heightM: patient.height, age: patient.age, sex: patient.sex, goal: patient.goal, nap }),
+    data: recomputeProfile({ weightKg: patient.weight, heightM: patient.height, age: patient.age, sex: patient.sex, nap }),
     select: patientSelect,
   });
   await emitTargetsUpdated(patient.id);
@@ -537,7 +534,6 @@ async function syncWeightFromHistory(patientId: string) {
       heightM: patient.height,
       age: patient.age,
       sex: patient.sex,
-      goal: patient.goal,
       nap: patient.nap,
     }),
   });

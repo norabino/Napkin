@@ -38,7 +38,6 @@ async function main() {
       sex: 'FEMALE',
       role: 'DIETITIAN',
       status: 'ACTIVE',
-      goal: 'WEIGHT_LOSS',
     },
   });
   
@@ -48,7 +47,7 @@ async function main() {
   const patientEmail = 'patient@test.com';
   let patient = await prisma.user.findUnique({ where: { email: patientEmail } });
   // MB, NAP 1,5 → AET et macros, comme si Clara l'avait validé
-  const profile = recomputeProfile({ weightKg: 85, heightM: 1.8, age: 40, sex: 'MALE', goal: 'WEIGHT_LOSS', nap: 1.5 });
+  const profile = recomputeProfile({ weightKg: 85, heightM: 1.8, age: 40, sex: 'MALE', nap: 1.5 });
   
   if (!patient) {
     const passwordHash = await bcrypt.hash('password123', 10);
@@ -63,7 +62,6 @@ async function main() {
         sex: 'MALE',
         role: 'PATIENT',
         status: 'ACTIVE',
-        goal: 'WEIGHT_LOSS',
         ...profile,
         weightEntries: { create: { weight: 85 } },
       }
