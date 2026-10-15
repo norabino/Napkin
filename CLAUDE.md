@@ -33,7 +33,9 @@ backend/
   src/nutrition.ts       métabolisme de base (formule de Black) + calcul des objectifs macros
   src/prisma.ts          instance PrismaClient partagée (omit global de users.avatar, preview `omitApi`)
   src/ciqual/parse.ts    détection des colonnes CIQUAL, parsing des valeurs ("4,41", "traces", "< 0,5", "-")
-  src/ciqual/translate.ts dictionnaire anglais→français (remplacement en une seule passe)
+  src/ciqual/translate.ts dictionnaire anglais→français (secours si un code n'a pas de nom officiel)
+  src/search.ts          normalizeSearch (minuscules, sans accents, œ→oe), searchTokens, rankFoods
+  ciqual-noms-fr.csv     noms français officiels CIQUAL 2025 (alim_code → alim_nom_fr, ANSES, licence Etalab 2.0)
   importCiqual.ts        import CSV → table foods (upsert idempotent)
   translate-foods.ts     retraduction des noms CIQUAL depuis le CSV
   seed.ts                comptes de test
@@ -68,7 +70,7 @@ frontend/src/
 
 - Auth : `POST /api/auth/register` (champ `photo` obligatoire, data URL), `POST /api/auth/login` → `{ user, token }` ; `GET /api/auth/me` ; `PUT /api/auth/me/avatar` `{ photo }`.
 - Photos : `GET /api/users/:id/avatar` (binaire ; soi-même ou la diététicienne).
-- Aliments : `GET /api/foods/search?q=` (base locale, puis Open Food Facts si < 5 résultats, mis en cache) ou `?barcode=`. Tri par pertinence (`rankFoods`) : nom qui commence par la saisie, puis mot qui commence par la saisie, puis simple sous-chaîne ; CIQUAL d'abord, noms courts d'abord.
+- Aliments : `GET /api/foods/search?q=` (base locale, puis Open Food Facts si < 5 résultats, mis en cache) ou `?barcode=`. Recherche sur `foods.searchName` (nom + marque normalisés : sans accents ni casse, « pates » trouve « Pâtes », « oeufs » trouve « Oeuf ») : chaque mot tapé doit commencer un mot du nom (« riz cuit » → « Riz blanc, cuit »), pluriel final s/x ignoré ; sous-chaînes en complément. Tri (`rankFoods`, `src/search.ts`) : nom qui commence par la saisie, puis tous les mots retrouvés, puis le plus de mots tapés retrouvés tels quels, CIQUAL d'abord, noms courts d'abord. Open Food Facts : API `search.openfoodfacts.org` (l'ancien `/cgi/search.pl` répond 503).
 - Journal : `GET /api/logs/:date`, `POST /api/logs/:date/items` `{ foodId, weightInGrams, mealType? }`, `DELETE /api/logs/items/:itemId`, `DELETE /api/logs/:date` (vide la journée).
 - Diététicienne : `GET /api/users/pending`, `GET /api/users/patients`, `POST /api/users/:id/validate-nap` `{ nap }` (1–3), `PUT /api/users/:id/reminder` `{ reminder }`, `GET /api/notifications?unread=true`, `PATCH /api/notifications/:id/read`, `POST /api/notifications/read-all`.
 - Fiche patient (diététicienne) : `GET /api/users/:id` → `{ patient, weights, notes }` ; `PUT /api/users/:id/nutrition` `{ nap }` ou `{ aet }` ; `POST /api/users/:id/weights` `{ weight, date? }`, `DELETE /api/users/:id/weights/:entryId` ; `POST /api/users/:id/notes` `{ content }`, `PUT|DELETE /api/notes/:noteId`.
@@ -86,11 +88,12 @@ frontend/src/
 - **Post-it** : `users.pinnedReminder`, unique par patient, édité dans la fiche, affiché en post-it (classe CSS `.postit`) sur l'accueil du patient.
 - **Photo du visage** : obligatoire à l'inscription (400 sinon). Recadrée en 256×256 JPEG dans le navigateur, envoyée en data URL (`express.json` limité à 1 Mo), vérifiée côté serveur (`parseAvatar` : JPEG/PNG/WebP, ≤ 500 Ko, signature binaire), stockée en `bytea` (`users.avatar` + `avatarMime`). `avatar`/`avatarMime` ne sortent jamais dans `toPublicUser` ; `avatarUpdatedAt` est public (présence + clé de cache). Le patient change sa photo en cliquant sur son avatar dans le header. Les comptes du seed n'ont pas de photo (initiales).
 - **Notes privées** (`patient_notes`) : visibles et modifiables par Clara seulement, jamais renvoyées au patient. Macros (`computeTargets` dans `src/nutrition.ts`, valeurs par défaut à faire confirmer) : protéines 1,6 g/kg (perte) ou 2,0 g/kg (prise de masse), plafonnées à 30 % de l'AET ; lipides 30 % de l'AET ; glucides = le reste.
-- **CIQUAL** : `backend/ciqual.csv` est l'export **anglais** (3 484 lignes, 84 colonnes, en-têtes multi-lignes). L'import ignore les aliments sans kcal (143), traduit les noms et stocke le code CIQUAL dans `foods.barcode` sous la forme `CIQUAL-<alim_code>`, ce qui rend l'import ré-exécutable sans doublons. La traduction est du mot à mot (qualité moyenne) : pour l'améliorer, enrichir `src/ciqual/translate.ts` puis `make db-translate`.
+- **CIQUAL** : `backend/ciqual.csv` est l'export **anglais** (3 484 lignes, 84 colonnes, en-têtes multi-lignes). L'import ignore les aliments sans kcal (143) et stocke le code CIQUAL dans `foods.barcode` sous la forme `CIQUAL-<alim_code>`, ce qui rend l'import ré-exécutable sans doublons. **Noms français officiels** : `backend/ciqual-noms-fr.csv` (extrait de `alim_2025_11_03.xml` de la table Ciqual 2025, recherche.data.gouv.fr, doi:10.57745/RDMHWY), couvre les 3 484 codes ; le dictionnaire mot à mot de `src/ciqual/translate.ts` ne sert qu'en secours. `make db-translate` réapplique les noms (et `searchName`) sur une base déjà importée.
+- **`searchName`** : rempli à l'import CIQUAL, à la mise en cache Open Food Facts et, au démarrage du serveur, pour toute ligne où il est vide (`backfillSearchNames`). Tout nouveau chemin qui crée un `Food` doit le renseigner avec `normalizeSearch`.
 
 ## Base de données / migrations
 
-- Migrations : `20261008103148_init`, `20261015170000_sync_schema` (écrite à la main, vérifiée : `migrate dev` ne détecte aucune différence parasite), `20261015175019_patient_profile` (`nap`, `weight_entries`, `patient_notes` + backfill), `20261015175633_avatar`.
+- Migrations : `20261008103148_init`, `20261015170000_sync_schema` (écrite à la main, vérifiée : `migrate dev` ne détecte aucune différence parasite), `20261015175019_patient_profile` (`nap`, `weight_entries`, `patient_notes` + backfill), `20261015175633_avatar`, `20261015181347_food_search_name`.
 - **Créer une migration** (Prisma n'est pas installé sur l'hôte) : modifier `schema.prisma`, puis `docker compose cp backend/prisma/schema.prisma backend:/app/prisma/schema.prisma`, `docker compose exec backend npx prisma migrate dev --create-only --name <nom>`, relire le SQL, le rapatrier avec `docker compose cp backend:/app/prisma/migrations/<dossier> backend/prisma/migrations/`, puis `docker compose up --build -d backend` (le démarrage applique `migrate deploy`).
 - Le Dockerfile backend installe `openssl` : sans lui, le moteur Prisma ne se charge pas sur Alpine (« Could not parse schema engine response ») et le conteneur redémarre en boucle.
 - `backend/.env` sert au développement hors Docker ; il est exclu de l'image (`.dockerignore`), c'est `docker-compose.yml` qui fournit `DATABASE_URL` et `JWT_SECRET` au conteneur.
@@ -102,8 +105,6 @@ frontend/src/
 - Recherche limitée à Open Food Facts en complément de CIQUAL (FatSecret / USDA / Edamam : TODO dans `server.ts`, nécessitent des clés API).
 - Le journal ne gère que la journée en cours (pas de navigation entre les jours).
 - Aucun test automatisé (mais `make typecheck` passe sans erreur).
-- Traduction CIQUAL très partielle : beaucoup de mots anglais restent (« Riz bran », « starch », « drumstick », « turnover »…).
-- Recherche insensible à la casse mais pas aux accents (« pates » ne trouve pas « pâtes »).
 
 # Roadmap & Feature Checklist
 

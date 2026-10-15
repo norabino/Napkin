@@ -9,6 +9,7 @@ import { prisma } from './prisma';
 import { signToken, verifyToken } from './token';
 import { currentUser, requireAuth, requireRole, toPublicUser } from './auth';
 import { baseMetabolismKcal, computeTargets, heightToMeters, recomputeProfile } from './nutrition';
+import { normalizeSearch, rankFoods, searchTokens } from './search';
 
 const app = express();
 const httpServer = createServer(app);
@@ -75,10 +76,14 @@ function offProductToFood(p: any, barcode: string): Prisma.FoodCreateInput | nul
   const n = p?.nutriments ?? {};
   const kcal = Number(n['energy-kcal_100g']);
   if (!Number.isFinite(kcal)) return null;
+  const name = String(p.product_name_fr || p.product_name || 'Produit inconnu');
+  // brands : chaîne "a, b" (API produit) ou tableau (API de recherche)
+  const brand = Array.isArray(p.brands) ? p.brands.join(', ') || null : p.brands ? String(p.brands) : null;
   return {
     barcode,
-    name: p.product_name_fr || p.product_name || 'Produit inconnu',
-    brand: p.brands || null,
+    name,
+    brand,
+    searchName: normalizeSearch(`${name} ${brand ?? ''}`),
     source: 'OPEN_FOOD_FACTS',
     calories: kcal,
     proteins: Number(n.proteins_100g) || 0,
@@ -86,23 +91,6 @@ function offProductToFood(p: any, barcode: string): Prisma.FoodCreateInput | nul
     fats: Number(n.fat_100g) || 0,
     fiber: Number(n.fiber_100g) || 0,
   };
-}
-
-// Pertinence d'un nom d'aliment pour une recherche :
-// nom qui commence par la saisie < mot qui commence par la saisie < simple sous-chaîne,
-// puis CIQUAL avant le reste, puis les noms les plus courts (les plus génériques).
-function rankFoods<T extends { name: string; source: string }>(foods: T[], query: string): T[] {
-  const q = query.toLowerCase();
-  const score = (name: string) => {
-    const n = name.toLowerCase();
-    if (n.startsWith(q)) return 0;
-    if (n.split(/[\s(',-]+/).some((w) => w.startsWith(q))) return 1;
-    return 2;
-  };
-  return foods
-    .map((f) => ({ f, s: score(f.name), ciqual: f.source === 'CIQUAL' ? 0 : 1 }))
-    .sort((a, b) => a.s - b.s || a.ciqual - b.ciqual || a.f.name.length - b.f.name.length || a.f.name.localeCompare(b.f.name, 'fr'))
-    .map((x) => x.f);
 }
 
 async function fetchJson(url: string) {
@@ -282,23 +270,21 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
 
   if (query.length < 2) return res.json([]);
 
-  // 2. Recherche locale (CIQUAL + aliments déjà mis en cache).
-  // On cherche d'abord les noms dont un mot commence par la saisie ("riz" → "Riz blanc",
-  // "Galette de riz"), puis seulement les sous-chaînes ("pasteurized") pour compléter.
+  // 2. Recherche locale (CIQUAL + aliments déjà mis en cache), sur le nom normalisé
+  // (sans accents ni casse : "pates" trouve "Pâtes", "oeuf" trouve "Œuf").
+  // D'abord les aliments dont chaque mot de la saisie commence un mot du nom ("riz cuit" →
+  // "Riz blanc, cuit"), puis seulement les sous-chaînes ("pasteurized") pour compléter.
+  const tokens = searchTokens(query);
+  if (tokens.length === 0) return res.json([]);
   const wordStart = await prisma.food.findMany({
-    where: {
-      OR: [
-        { name: { startsWith: query, mode: 'insensitive' } },
-        ...[' ', '(', "'", '-'].map((sep) => ({ name: { contains: sep + query, mode: 'insensitive' as const } })),
-      ],
-    },
+    where: { AND: tokens.map((t) => ({ searchName: { contains: ' ' + t } })) },
     take: 200,
   });
   const substring =
     wordStart.length >= 20
       ? []
       : await prisma.food.findMany({
-          where: { name: { contains: query, mode: 'insensitive' }, id: { notIn: wordStart.map((f) => f.id) } },
+          where: { AND: tokens.map((t) => ({ searchName: { contains: t } })), id: { notIn: wordStart.map((f) => f.id) } },
           take: 20,
         });
   const foods = rankFoods([...wordStart, ...substring], query).slice(0, 20);
@@ -306,11 +292,12 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
   // 3. Peu de résultats : on complète avec Open Food Facts et on met en cache
   if (foods.length < 5) {
     try {
+      // API de recherche Open Food Facts (search-a-licious) : l'ancien /cgi/search.pl répond 503
       const data = await fetchJson(
-        `https://fr.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=10&lc=fr&cc=fr`
+        `https://search.openfoodfacts.org/search?q=${encodeURIComponent(query)}&langs=fr&page_size=10&fields=code,product_name,product_name_fr,brands,nutriments`
       );
       const knownIds = new Set(foods.map((f) => f.id));
-      for (const p of data.products ?? []) {
+      for (const p of data.hits ?? []) {
         if (!p.code || !p.product_name) continue;
         let food = await prisma.food.findUnique({ where: { barcode: String(p.code) } });
         if (!food) {
@@ -816,6 +803,16 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   console.error('Erreur serveur :', err);
   return res.status(500).json({ error: 'Erreur serveur.' });
 });
+
+// Remplit searchName pour les aliments qui n'en ont pas encore (lignes antérieures à la colonne)
+async function backfillSearchNames() {
+  const foods = await prisma.food.findMany({ where: { searchName: '' }, select: { id: true, name: true, brand: true } });
+  for (const f of foods) {
+    await prisma.food.update({ where: { id: f.id }, data: { searchName: normalizeSearch(`${f.name} ${f.brand ?? ''}`) } });
+  }
+  if (foods.length) console.log(`searchName calculé pour ${foods.length} aliments.`);
+}
+backfillSearchNames().catch((e) => console.error('Backfill searchName :', e));
 
 const PORT = Number(process.env.PORT) || 4000;
 httpServer.listen(PORT, () => {

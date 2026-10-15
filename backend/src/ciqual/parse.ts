@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { parse } from 'csv-parse/sync';
 import { translateName } from './translate';
 
 // Une ligne du CSV après parsing, indexée par en-tête normalisé.
@@ -75,7 +77,21 @@ export function parseCiqualNumber(raw: string | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export function toCiqualFoods(rows: CiqualRow[], cols: ColumnMap) {
+// Noms français officiels (alim_code → alim_nom_fr), extraits de alim_2025_11_03.xml de la
+// table Ciqual 2025 de l'ANSES (licence Etalab 2.0). Prioritaires sur la traduction mot à mot.
+export const FRENCH_NAMES_PATH = './ciqual-noms-fr.csv';
+
+export function loadFrenchNames(path = FRENCH_NAMES_PATH): Map<string, string> {
+  if (!existsSync(path)) return new Map();
+  const rows: { alim_code: string; alim_nom_fr: string }[] = parse(readFileSync(path, 'utf-8'), {
+    bom: true,
+    columns: true,
+    skip_empty_lines: true,
+  });
+  return new Map(rows.map((r) => [r.alim_code.trim(), r.alim_nom_fr.trim()]));
+}
+
+export function toCiqualFoods(rows: CiqualRow[], cols: ColumnMap, frenchNames = new Map<string, string>()) {
   const foods: CiqualFood[] = [];
   let skippedNoKcal = 0;
 
@@ -93,7 +109,7 @@ export function toCiqualFoods(rows: CiqualRow[], cols: ColumnMap) {
 
     foods.push({
       code,
-      name: cols.nameIsEnglish ? translateName(rawName) : rawName,
+      name: frenchNames.get(code) || (cols.nameIsEnglish ? translateName(rawName) : rawName),
       calories,
       proteins: parseCiqualNumber(row[cols.proteins]) ?? 0,
       carbs: parseCiqualNumber(row[cols.carbs]) ?? 0,

@@ -4,14 +4,15 @@
 //
 // - normalise les en-têtes (retours à la ligne, espaces, casse)
 // - ignore les aliments sans valeur énergétique (filtrage kcal)
-// - traduit les libellés anglais en français
+// - noms français officiels (ciqual-noms-fr.csv), sinon traduction mot à mot des libellés anglais
 // - upsert par code CIQUAL (stocké dans barcode = "CIQUAL-<code>") : on peut relancer l'import sans doublons
 
 import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { parse } from 'csv-parse/sync';
 import { PrismaClient } from '@prisma/client';
-import { ciqualBarcode, detectColumns, normalizeHeader, toCiqualFoods, type CiqualRow } from './src/ciqual/parse';
+import { ciqualBarcode, detectColumns, loadFrenchNames, normalizeHeader, toCiqualFoods, type CiqualRow } from './src/ciqual/parse';
+import { normalizeSearch } from './src/search';
 
 const prisma = new PrismaClient();
 const BATCH_SIZE = 200;
@@ -31,7 +32,7 @@ async function main() {
   if (!firstRow) throw new Error('Le fichier CSV est vide.');
 
   const cols = detectColumns(Object.keys(firstRow));
-  const { foods, skippedNoKcal } = toCiqualFoods(rows, cols);
+  const { foods, skippedNoKcal } = toCiqualFoods(rows, cols, loadFrenchNames());
   console.log(`${rows.length} lignes lues, ${foods.length} aliments retenus, ${skippedNoKcal} ignorés (kcal manquantes).`);
 
   // Les anciens imports CIQUAL n'avaient pas d'identifiant : on supprime ceux qui ne sont
@@ -53,6 +54,7 @@ async function main() {
       batch.map((f) => {
         const data = {
           name: f.name,
+          searchName: normalizeSearch(f.name),
           calories: f.calories,
           proteins: f.proteins,
           carbs: f.carbs,

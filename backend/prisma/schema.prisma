@@ -95,6 +95,8 @@ model Food {
   id          String     @id @default(uuid())
   barcode     String?    @unique
   name        String
+  // Nom (+ marque) normalisé pour la recherche : minuscules, sans accents (src/search.ts)
+  searchName  String     @default("")
   brand       String?
   source      FoodSource @default(CIQUAL)
 

@@ -1,13 +1,15 @@
-// Retraduit les noms des aliments CIQUAL déjà importés à partir des libellés anglais
-// du CSV (utile après avoir enrichi le dictionnaire de src/ciqual/translate.ts).
-// Idempotent : on repart toujours du libellé anglais d'origine, jamais du nom déjà traduit.
+// Remet les noms français officiels (ciqual-noms-fr.csv) sur les aliments CIQUAL déjà importés,
+// avec la traduction mot à mot des libellés anglais en secours
+// (utile si ciqual-noms-fr.csv ou le dictionnaire de src/ciqual/translate.ts changent).
+// Idempotent : on repart toujours du CSV d'origine, jamais du nom déjà en base.
 // Usage : npm run db:translate-ciqual  (ou tsx translate-foods.ts chemin/vers.csv)
 
 import 'dotenv/config';
 import { readFileSync } from 'node:fs';
 import { parse } from 'csv-parse/sync';
 import { PrismaClient } from '@prisma/client';
-import { ciqualBarcode, detectColumns, normalizeHeader, toCiqualFoods, type CiqualRow } from './src/ciqual/parse';
+import { ciqualBarcode, detectColumns, loadFrenchNames, normalizeHeader, toCiqualFoods, type CiqualRow } from './src/ciqual/parse';
+import { normalizeSearch } from './src/search';
 
 const prisma = new PrismaClient();
 
@@ -22,14 +24,14 @@ async function main() {
   const firstRow = rows[0];
   if (!firstRow) throw new Error('Le fichier CSV est vide.');
 
-  const { foods } = toCiqualFoods(rows, detectColumns(Object.keys(firstRow)));
+  const { foods } = toCiqualFoods(rows, detectColumns(Object.keys(firstRow)), loadFrenchNames());
   console.log(`Traduction de ${foods.length} aliments CIQUAL...`);
 
   let translated = 0;
   for (const f of foods) {
     const res = await prisma.food.updateMany({
-      where: { barcode: ciqualBarcode(f.code), NOT: { name: f.name } },
-      data: { name: f.name },
+      where: { barcode: ciqualBarcode(f.code), NOT: { name: f.name, searchName: normalizeSearch(f.name) } },
+      data: { name: f.name, searchName: normalizeSearch(f.name) },
     });
     translated += res.count;
   }
