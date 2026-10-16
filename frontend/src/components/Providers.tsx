@@ -8,7 +8,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     <>
       <Header />
       {children}
-      <Toaster position="top-right" />
+      <Toaster position="top-right" toastOptions={{ className: 'ui-toast' }} />
     </>
   );
 }
