@@ -1,33 +1,34 @@
-/* Thème « Bauhaus shapes » : papier crème, encre noire, primaires rouge / bleu / jaune,
+/* Thème « Bauhaus shapes » (sombre) : fond anthracite, traits crème, primaires rouge / bleu / jaune,
    angles droits, cercles, typographie géométrique (Jost, proche de Futura).
    Les rampes gardent leur rôle d'origine : slate-950 = fond de page, slate-900 = cartes,
    slate-100 = texte principal, emerald = accent (bleu), rose = alerte (rouge), amber = jaune. */
 :root {
-  --ink: 17 17 17;
-  --paper: 242 235 221;
+  --ink: 17 17 17; /* texte sur aplat jaune (en-tête, post-it) */
+  --line: 236 228 211; /* traits et cadres */
+  --paper: 18 17 15; /* fond de page */
   --bh-red: 215 38 30;
   --bh-blue: 28 76 160;
   --bh-yellow: 244 191 38;
 
-  --slate-50: 17 17 17;
-  --slate-100: 17 17 17;
-  --slate-200: 30 30 30;
-  --slate-300: 45 45 45;
-  --slate-400: 70 66 60;
-  --slate-500: 105 99 90;
-  --slate-600: 140 133 121;
-  --slate-700: 17 17 17;
-  --slate-800: 226 216 197;
-  --slate-900: 251 248 241;
-  --slate-950: 242 235 221;
+  --slate-50: 248 243 232;
+  --slate-100: 242 235 221;
+  --slate-200: 228 220 204;
+  --slate-300: 206 198 183;
+  --slate-400: 168 160 146;
+  --slate-500: 132 126 115;
+  --slate-600: 98 93 85;
+  --slate-700: 82 78 71;
+  --slate-800: 48 45 41;
+  --slate-900: 30 28 25;
+  --slate-950: 18 17 15;
 
   --emerald-50: 232 238 249;
   --emerald-100: 225 233 248;
   --emerald-200: 170 192 230;
-  --emerald-300: 20 56 120;
-  --emerald-400: 28 76 160;
-  --emerald-500: 28 76 160;
-  --emerald-600: 22 60 128;
+  --emerald-300: 170 196 245;
+  --emerald-400: 122 162 240;
+  --emerald-500: 44 96 200;
+  --emerald-600: 36 80 170;
   --emerald-700: 18 48 104;
   --emerald-800: 14 38 82;
   --emerald-900: 10 28 60;
@@ -36,9 +37,9 @@
   --rose-50: 252 233 231;
   --rose-100: 248 212 209;
   --rose-200: 240 165 160;
-  --rose-300: 160 24 18;
-  --rose-400: 196 32 25;
-  --rose-500: 215 38 30;
+  --rose-300: 252 160 150;
+  --rose-400: 240 92 80;
+  --rose-500: 220 46 36;
   --rose-600: 180 30 24;
   --rose-700: 150 24 19;
   --rose-800: 120 19 15;
@@ -48,8 +49,8 @@
   --amber-50: 253 246 222;
   --amber-100: 251 236 189;
   --amber-200: 244 191 38;
-  --amber-300: 128 90 0;
-  --amber-400: 140 98 0;
+  --amber-300: 246 200 70;
+  --amber-400: 246 200 70;
   --amber-500: 244 191 38;
   --amber-600: 214 164 20;
   --amber-700: 170 128 10;
@@ -57,14 +58,14 @@
   --amber-900: 17 17 17;
   --amber-950: 17 17 17;
 
-  /* Protéines : noir (le quatrième « primaire » du Bauhaus) */
+  /* Protéines : crème (le « blanc » de la composition, sur fond sombre) */
   --blue-50: 240 240 240;
   --blue-100: 220 220 220;
   --blue-200: 180 180 180;
-  --blue-300: 120 120 120;
-  --blue-400: 50 50 50;
-  --blue-500: 17 17 17;
-  --blue-600: 10 10 10;
+  --blue-300: 200 192 178;
+  --blue-400: 225 217 202;
+  --blue-500: 236 228 211;
+  --blue-600: 220 212 196;
   --blue-700: 0 0 0;
   --blue-800: 0 0 0;
   --blue-900: 0 0 0;
@@ -74,7 +75,7 @@
   --sky-50: 253 246 222;
   --sky-100: 251 236 189;
   --sky-200: 248 220 140;
-  --sky-300: 17 17 17;
+  --sky-300: 246 200 70;
   --sky-400: 214 164 20;
   --sky-500: 244 191 38;
   --sky-600: 214 164 20;
@@ -84,7 +85,7 @@
   --sky-950: 40 30 2;
 
   --white: 255 255 255;
-  --black: 17 17 17;
+  --black: 0 0 0;
 
   --radius-sm: 0;
   --radius: 0;
@@ -95,5 +96,5 @@
 
   --font-body: 'Jost', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Jost', ui-sans-serif, system-ui, sans-serif;
-  --shadow-lg: 6px 6px 0 rgb(var(--ink));
+  --shadow-lg: 6px 6px 0 rgb(0 0 0);
 }
