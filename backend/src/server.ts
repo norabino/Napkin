@@ -121,6 +121,11 @@ async function fetchJson(url: string) {
 }
 
 // loggedRecipe : la ligne vient d'une recette consommée (regroupée dans un encart côté front)
+// Le journal d'un patient a changé : la fiche ouverte chez Clara se recharge
+const emitLogUpdated = (user: PublicUser) => {
+  if (user.role === 'PATIENT') io.to(DIETITIANS_ROOM).emit('log_updated', { patientId: user.id });
+};
+
 const mealItemInclude = {
   food: true,
   loggedRecipe: { select: { id: true, name: true, portions: true, recipeId: true } },
@@ -389,6 +394,7 @@ app.post('/api/logs/:date/items', requireAuth(), async (req, res) => {
     data: { dailyLogId: log.id, foodId, weightInGrams: grams, ...(mealType ? { mealType } : {}) },
     include: mealItemInclude,
   });
+  emitLogUpdated(currentUser(req));
   return res.status(201).json(item);
 });
 
@@ -399,6 +405,7 @@ app.delete('/api/logs/items/:itemId', requireAuth(), async (req, res) => {
   if (result.count === 0) return res.status(404).json({ error: 'Élément introuvable.' });
   // Une recette dont on a retiré tous les ingrédients disparaît du journal
   await prisma.loggedRecipe.deleteMany({ where: { dailyLog: { userId: currentUser(req).id }, items: { none: {} } } });
+  emitLogUpdated(currentUser(req));
   return res.status(204).end();
 });
 
@@ -408,6 +415,7 @@ app.delete('/api/logs/recipes/:loggedRecipeId', requireAuth(), async (req, res) 
     where: { id: param(req, 'loggedRecipeId'), dailyLog: { userId: currentUser(req).id } },
   });
   if (result.count === 0) return res.status(404).json({ error: 'Recette introuvable dans le journal.' });
+  emitLogUpdated(currentUser(req));
   return res.status(204).end();
 });
 
@@ -419,6 +427,7 @@ app.delete('/api/logs/:date', requireAuth(), async (req, res) => {
   const result = await prisma.mealItem.deleteMany({
     where: { dailyLog: { userId: currentUser(req).id, date: day } },
   });
+  emitLogUpdated(currentUser(req));
   return res.json({ deleted: result.count });
 });
 
@@ -835,6 +844,7 @@ app.post('/api/recipes/:id/log', requireAuth(), async (req, res) => {
     },
     include: { items: { include: mealItemInclude } },
   });
+  emitLogUpdated(me);
   return res.status(201).json(logged.items);
 });
 

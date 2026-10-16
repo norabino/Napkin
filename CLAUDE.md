@@ -45,7 +45,7 @@ frontend/src/
   app/page.tsx                 journal du jour du patient (/)
   app/login, app/register      authentification (register écoute la validation en temps réel)
   app/diet-dashboard/page.tsx  espace diététicienne : notifications, patients en attente (NAP), liste des patients suivis → fiche
-  app/patients/[id]/page.tsx   fiche patient (Clara) : stats (poids, IMC, MB, NAP, AET), ajustement NAP/AET, pesées + courbe, post-it, notes privées
+  app/patients/[id]/page.tsx   fiche patient (Clara) : stats (poids, IMC, MB, NAP, AET), journal du jour en direct (`log_updated`), ajustement NAP/AET, pesées + courbe, post-it, notes privées
   app/messages/page.tsx        onglet Discussions : fil privé patient ↔ Clara (Clara : liste des patients, ?with=<id>) + panneau des rendez-vous
   app/recipes/page.tsx         onglet Recettes — Clara : ses recettes ; patient : « Envoyées par Clara » + « Mes recettes », consommables ; app/recipes/create : création (tous)
   lib/api.ts       apiUrl + apiFetch (TOUS les appels backend passent par là)
@@ -59,7 +59,7 @@ frontend/src/
   components/AppointmentsPanel.tsx  RDV à double accord (proposer, accepter, refuser, autre date, annuler ; objectifs édités par Clara)
   components/NextAppointmentCard.tsx  accueil patient : prochain RDV confirmé + objectifs, propositions à traiter
   components/RecipeCard.tsx    carte recette (ingrédients, kcal/macros par portion) ; « Ajouter à mon journal » côté patient
-  components/DayJournal.tsx    journal du jour regroupé par repas ; recette consommée = encart (total, barre P/G/L, ingrédients dépliables)
+  components/DayJournal.tsx    journal du jour regroupé par repas ; recette consommée = encart (total, barre P/G/L, ingrédients dépliables) ; `compact` : version allégée de la fiche patient (lignes simples, recette = ligne à la toque dépliable)
   components/Avatar.tsx        photo de profil chargée en blob avec le token (cache par id + avatarUpdatedAt), initiales sinon
 ```
 
@@ -69,7 +69,7 @@ frontend/src/
 - **Session** : `useSession()` / `getSession()` / `setSession()` / `clearSession()` dans `@/lib/session` (clé localStorage `nutriapp_session`). Les pages protégées redirigent elles-mêmes vers `/login` quand `ready && !session`.
 - **Auth backend** : chaque route métier est derrière `requireAuth()` (+ `requireRole('DIETITIAN')` si besoin). L'utilisateur courant s'obtient avec `currentUser(req)` — ne jamais faire confiance à un id d'utilisateur envoyé dans le body (auteur de recette, expéditeur de message, etc.).
 - **Comptes PENDING** : un patient non validé ne peut pas se connecter (403 `code: 'PENDING'`). À l'inscription il reçoit quand même un token, utilisable seulement pour `/api/auth/me` (`requireAuth({ allowPending: true })`) et le socket.
-- **Socket.IO** : le client s'authentifie via `io(url, { auth: { token } })`. Le serveur place chaque socket dans la room `user:<id>`, et les diététiciennes dans `dietitians`. Toujours émettre vers une room (`io.to(...)`), jamais `io.emit` à tout le monde. Événements : `new_patient`, `notifications_changed` (diététiciennes) ; `patient_validated`, `reminder_updated`, `targets_updated` (`{ user, nutrientTargets }`, après ajustement NAP/AET, pesée ou changement d'étiquettes), `new_message` (vers le destinataire **et** l'expéditeur), `messages_read` (`{ readerId, senderId, readAt }`), `appointment_updated` (vers les deux parties du RDV), `appointment_notice` (`{ appointmentId, status, message }`, vers l'autre partie seulement : toast global affiché par le `Header`). Côté front, préférer `useSocketEvent` à une nouvelle connexion.
+- **Socket.IO** : le client s'authentifie via `io(url, { auth: { token } })`. Le serveur place chaque socket dans la room `user:<id>`, et les diététiciennes dans `dietitians`. Toujours émettre vers une room (`io.to(...)`), jamais `io.emit` à tout le monde. Événements : `new_patient`, `notifications_changed`, `log_updated` (`{ patientId }`, à chaque modification du journal d'un patient : la fiche ouverte recharge le journal du jour) (diététiciennes) ; `patient_validated`, `reminder_updated`, `targets_updated` (`{ user, nutrientTargets }`, après ajustement NAP/AET, pesée ou changement d'étiquettes), `new_message` (vers le destinataire **et** l'expéditeur), `messages_read` (`{ readerId, senderId, readAt }`), `appointment_updated` (vers les deux parties du RDV), `appointment_notice` (`{ appointmentId, status, message }`, vers l'autre partie seulement : toast global affiché par le `Header`). Côté front, préférer `useSocketEvent` à une nouvelle connexion.
 - **Express 5** : les erreurs des handlers async remontent toutes seules au middleware d'erreur en fin de `server.ts` (pas besoin de try/catch partout).
 - **Dates du journal** : clé `AAAA-MM-JJ` en date **locale** côté front (`todayKey()`), stockée en `@db.Date` (minuit UTC) côté back via `parseDay()`.
 

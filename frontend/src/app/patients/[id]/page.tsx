@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { ArrowLeft, Check, Gauge, MessagesSquare, Loader2, NotebookPen, Pencil, Save, Scale, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { useSocketEvent } from '@/lib/socket';
 import {
   bmi,
   bmiCategory,
@@ -24,6 +25,7 @@ import WeightChart from '@/components/WeightChart';
 import Avatar from '@/components/Avatar';
 import NutrientTracking from '@/components/NutrientTracking';
 import AppointmentsPanel from '@/components/AppointmentsPanel';
+import DayJournal from '@/components/DayJournal';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -251,11 +253,17 @@ function TagsSection({
 function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTargets: NutrientTarget[] }) {
   const [items, setItems] = useState<MealItem[] | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     apiFetch<{ items: MealItem[] }>(`/api/users/${patient.id}/logs/${todayKey()}`)
       .then((d) => setItems(d.items))
       .catch((err) => toast.error(err.message));
   }, [patient.id]);
+  useEffect(load, [load]);
+
+  // Le patient saisit un aliment ou une recette : mise à jour en direct
+  useSocketEvent<{ patientId: string }>('log_updated', ({ patientId }) => {
+    if (patientId === patient.id) load();
+  });
 
   if (!items) return null;
 
@@ -282,14 +290,9 @@ function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTar
               {fmt(totals.proteins)} / {patient.targetProteins} g · G {fmt(totals.carbs)} / {patient.targetCarbs} g · L {fmt(totals.fats)} /{' '}
               {patient.targetFats} g
             </p>
-            <ul className="divide-y divide-slate-800 text-sm max-h-48 overflow-y-auto">
-              {items.map((item) => (
-                <li key={item.id} className="flex justify-between py-1.5 gap-3">
-                  <span className="text-slate-300">{item.food.name}</span>
-                  <span className="text-slate-500 whitespace-nowrap">{item.weightInGrams} g</span>
-                </li>
-              ))}
-            </ul>
+            <div className="max-h-80 overflow-y-auto pr-1">
+              <DayJournal items={items} compact />
+            </div>
           </>
         )}
       </section>

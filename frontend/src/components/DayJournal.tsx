@@ -47,31 +47,40 @@ function groupByMeal(items: MealItem[]) {
 }
 
 // Journal d'une journée, regroupé par repas. Sans `onRemoveItem` / `onRemoveRecipe` : lecture seule.
+// `compact` : affichage allégé (fiche patient de Clara), lignes simples et recettes discrètes.
 export default function DayJournal({
   items,
   onRemoveItem,
   onRemoveRecipe,
+  compact = false,
 }: {
   items: MealItem[];
   onRemoveItem?: (id: string) => void;
   onRemoveRecipe?: (loggedRecipeId: string) => void;
+  compact?: boolean;
 }) {
   return (
-    <div className="space-y-5">
+    <div className={compact ? 'space-y-3' : 'space-y-5'}>
       {groupByMeal(items).map(({ meal, entries }) => {
         const Icon = MEAL_ICONS[meal];
         const kcal = sumMacros(entries.flatMap((e) => (e.kind === 'food' ? [e.item] : e.items))).calories;
         return (
           <div key={meal}>
-            <div className="flex items-center justify-between mb-2">
+            <div className={`flex items-center justify-between ${compact ? 'mb-1' : 'mb-2'}`}>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 flex items-center gap-1.5">
                 <Icon className="w-3.5 h-3.5 text-emerald-400" /> {MEAL_LABELS[meal]}
               </h3>
               <span className="text-xs text-slate-500">{Math.round(kcal)} kcal</span>
             </div>
-            <div className="space-y-2">
+            <div className={compact ? 'divide-y divide-slate-800/70' : 'space-y-2'}>
               {entries.map((e) =>
-                e.kind === 'food' ? (
+                compact ? (
+                  e.kind === 'food' ? (
+                    <CompactFoodRow key={e.item.id} item={e.item} />
+                  ) : (
+                    <CompactRecipeRow key={e.id} entry={e} />
+                  )
+                ) : e.kind === 'food' ? (
                   <FoodRow key={e.item.id} item={e.item} onRemove={onRemoveItem} />
                 ) : (
                   <RecipeBlock key={e.id} entry={e} onRemove={onRemoveRecipe} onRemoveItem={onRemoveItem} />
@@ -81,6 +90,46 @@ export default function DayJournal({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function CompactFoodRow({ item }: { item: MealItem }) {
+  return (
+    <div className="flex items-center gap-3 py-1.5 text-sm">
+      <span className="flex-1 min-w-0 truncate text-slate-300">{item.food.name}</span>
+      <span className="text-xs text-slate-500 shrink-0">{fmtG(item.weightInGrams)} g</span>
+      <span className="text-xs text-slate-400 w-16 text-right shrink-0">{Math.round(portionMacros(item.food, item.weightInGrams).calories)} kcal</span>
+    </div>
+  );
+}
+
+// Recette en version discrète : une ligne repérée par la toque, ingrédients dépliables
+function CompactRecipeRow({ entry }: { entry: Extract<Entry, { kind: 'recipe' }> }) {
+  const [open, setOpen] = useState(false);
+  const kcal = sumMacros(entry.items).calories;
+  return (
+    <div className="py-1.5 text-sm">
+      <button onClick={() => setOpen((v) => !v)} className="w-full flex items-center gap-3 text-left" aria-expanded={open}>
+        <span className="flex-1 min-w-0 truncate text-slate-200 flex items-center gap-1.5">
+          <ChefHat className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <span className="truncate">{entry.name}</span>
+          <ChevronDown className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </span>
+        <span className="text-xs text-slate-500 shrink-0">{portionsLabel(entry.portions)}</span>
+        <span className="text-xs text-slate-400 w-16 text-right shrink-0">{Math.round(kcal)} kcal</span>
+      </button>
+      {open && (
+        <ul className="mt-1 ml-1.5 pl-3.5 border-l border-emerald-500/30 space-y-0.5">
+          {entry.items.map((item) => (
+            <li key={item.id} className="flex items-center gap-3 text-xs">
+              <span className="flex-1 min-w-0 truncate text-slate-400">{item.food.name}</span>
+              <span className="text-slate-500 shrink-0">{fmtG(item.weightInGrams)} g</span>
+              <span className="text-slate-500 w-16 text-right shrink-0">{Math.round(portionMacros(item.food, item.weightInGrams).calories)} kcal</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -138,7 +187,7 @@ function RecipeBlock({
   };
 
   return (
-    <div className="rounded-xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-slate-950/40 to-slate-950/40 overflow-hidden">
+    <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 overflow-hidden">
       <div className="flex items-center gap-3 px-3 pt-3 pb-2">
         <div className="w-10 h-10 rounded-lg bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center shrink-0">
           <ChefHat className="w-5 h-5 text-emerald-400" />
