@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, LogOut, MessagesSquare, NotebookText } from 'lucide-react';
+import { ChefHat, LayoutDashboard, LogOut, MessagesSquare, NotebookText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiFetch } from '@/lib/api';
 import { toSquareJpeg } from '@/lib/image';
@@ -33,6 +33,13 @@ export default function Header() {
   useSocketEvent('new_message', refreshUnread);
   useSocketEvent('messages_read', refreshUnread);
 
+  // Avis quand l'autre partie agit sur un rendez-vous (proposition, réponse, annulation)
+  useSocketEvent<{ appointmentId: string; status: string; message: string }>('appointment_notice', ({ appointmentId, status, message }) => {
+    const options = { id: `appointment-${appointmentId}`, duration: 8000, icon: '📅' };
+    if (status === 'CANCELLED' || status === 'DECLINED') toast.error(message, options);
+    else toast(message, options);
+  });
+
   if (!user) return null;
 
   const home = user.role === 'DIETITIAN' ? '/diet-dashboard' : '/';
@@ -41,6 +48,7 @@ export default function Header() {
       ? { href: home, label: 'Tableau de bord', Icon: LayoutDashboard }
       : { href: home, label: 'Journal', Icon: NotebookText },
     { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread },
+    ...(user.role === 'DIETITIAN' ? [{ href: '/recipes', label: 'Recettes', Icon: ChefHat, badge: 0 }] : []),
   ];
 
   // Le patient change sa photo en cliquant sur son avatar
@@ -71,7 +79,7 @@ export default function Header() {
         {loggedIn && (
           <nav className="flex gap-1" aria-label="Navigation principale">
             {links.map(({ href, label, Icon, badge }) => {
-              const active = href === '/messages' ? pathname.startsWith('/messages') : pathname === href;
+              const active = href === home ? pathname === href : pathname.startsWith(href);
               return (
                 <Link
                   key={href}

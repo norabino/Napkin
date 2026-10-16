@@ -138,10 +138,10 @@ export default function DietDashboard() {
           Espace Diététicienne
         </h1>
         <Link
-          href="/recipes/create"
+          href="/recipes"
           className="text-sm font-medium bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 px-4 py-2 rounded-lg border border-emerald-500/20"
         >
-          + Créer une recette
+          Mes recettes
         </Link>
       </div>
 

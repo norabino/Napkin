@@ -18,6 +18,7 @@ export default function CreateRecipe() {
   const { session, ready } = useSession();
   const [name, setName] = useState('');
   const [instructions, setInstructions] = useState('');
+  const [servings, setServings] = useState('1');
   
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -30,11 +31,13 @@ export default function CreateRecipe() {
   const [success, setSuccess] = useState(false);
   const [saveError, setSaveError] = useState('');
 
+  // Les recettes sont créées par Clara (puis partagées aux patients dans les discussions)
   useEffect(() => {
     if (ready && !session) router.replace('/login');
+    else if (ready && session?.user.role !== 'DIETITIAN') router.replace('/');
   }, [ready, session, router]);
 
-  const backHref = session?.user.role === 'DIETITIAN' ? '/diet-dashboard' : '/';
+  const backHref = '/recipes';
 
   // Computed total macros
   const totalMacros = ingredients.reduce(
@@ -92,6 +95,11 @@ export default function CreateRecipe() {
 
   const saveRecipe = async () => {
     if (!name || ingredients.length === 0) return;
+    const portions = Number(servings);
+    if (!(Number.isInteger(portions) && portions >= 1 && portions <= 50)) {
+      setSaveError('Le nombre de portions doit être un entier entre 1 et 50.');
+      return;
+    }
     if (ingredients.some((i) => !(i.grams > 0))) {
       setSaveError('Chaque ingrédient doit avoir une quantité supérieure à 0 g.');
       return;
@@ -106,6 +114,7 @@ export default function CreateRecipe() {
         body: {
           name,
           instructions,
+          servings: portions,
           ingredients: ingredients.map((i) => ({
             foodId: i.food.id,
             weightInGrams: i.grams,
@@ -114,10 +123,7 @@ export default function CreateRecipe() {
       });
 
       setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
-      setName('');
-      setInstructions('');
-      setIngredients([]);
+      router.push('/recipes');
     } catch (err: any) {
       setSaveError(err.message);
     } finally {
@@ -153,6 +159,19 @@ export default function CreateRecipe() {
             </div>
 
             <div>
+              <label className="text-sm font-medium text-slate-400 block mb-1.5">Nombre de portions *</label>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                step={1}
+                value={servings}
+                onChange={e => setServings(e.target.value)}
+                className="w-24 bg-slate-950 border border-slate-800 rounded-lg px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
               <label className="text-sm font-medium text-slate-400 block mb-1.5">Instructions de préparation</label>
               <textarea 
                 value={instructions}
@@ -166,7 +185,9 @@ export default function CreateRecipe() {
 
           {/* Résumé des Macros (Total Recette) */}
           <section className="bg-emerald-500/10 border border-emerald-500/20 p-5 rounded-xl">
-            <h3 className="text-emerald-400 font-semibold mb-3 text-sm">Valeurs nutritionnelles (Totales)</h3>
+            <h3 className="text-emerald-400 font-semibold mb-3 text-sm">
+              Valeurs nutritionnelles (totales{Number(servings) > 1 ? ` · ${Math.round(totalMacros.calories / Number(servings))} kcal par portion` : ''})
+            </h3>
             <div className="grid grid-cols-4 gap-2 text-center text-sm">
               <div className="bg-slate-900/50 p-2 rounded border border-emerald-500/10">
                 <span className="block text-slate-400 text-xs mb-1">Calories</span>

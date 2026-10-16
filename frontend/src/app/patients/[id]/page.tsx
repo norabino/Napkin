@@ -308,6 +308,10 @@ function NutritionForm({ patient, onSaved }: { patient: User; onSaved: () => voi
   const [nap, setNap] = useState(patient.nap ? patient.nap.toFixed(2) : '');
   const [aet, setAet] = useState(String(patient.targetCalories));
   const [saving, setSaving] = useState<'nap' | 'aet' | null>(null);
+  const [errors, setErrors] = useState<{ nap?: string; aet?: string }>({});
+  // Plage d'AET autorisée = MB × [1,0 ; 3,0] (même calcul que le backend)
+  const mb = patient.baseMetabolism ?? 0;
+  const aetRange = mb > 0 ? `${Math.ceil(mb).toLocaleString('fr-FR')} – ${Math.floor(mb * 3).toLocaleString('fr-FR')} kcal` : null;
 
   useEffect(() => {
     setNap(patient.nap ? patient.nap.toFixed(2) : '');
@@ -316,14 +320,16 @@ function NutritionForm({ patient, onSaved }: { patient: User; onSaved: () => voi
 
   const save = async (field: 'nap' | 'aet') => {
     const value = parseNum(field === 'nap' ? nap : aet);
-    if (isNaN(value)) return toast.error('Valeur invalide.');
+    setErrors((e) => ({ ...e, [field]: undefined }));
+    if (isNaN(value)) return setErrors((e) => ({ ...e, [field]: 'Valeur invalide.' }));
     setSaving(field);
     try {
       const updated = await apiFetch<User>(`/api/users/${patient.id}/nutrition`, { method: 'PUT', body: { [field]: value } });
       onSaved(); // recharge aussi les objectifs des nutriments suivis (certains dépendent de l'AET)
       toast.success(`Objectifs recalculés : ${updated.targetCalories} kcal`);
     } catch (err: any) {
-      toast.error(err.message);
+      if (err.status === 400) setErrors((e) => ({ ...e, [field]: err.message }));
+      else toast.error(err.message);
     } finally {
       setSaving(null);
     }
@@ -344,30 +350,40 @@ function NutritionForm({ patient, onSaved }: { patient: User; onSaved: () => voi
             e.preventDefault();
             save('nap');
           }}
-          className="flex items-end gap-2"
+          className="space-y-1.5"
         >
-          <label className="text-xs text-slate-400">
-            NAP (1,0 – 3,0)
-            <input type="text" inputMode="decimal" value={nap} onChange={(e) => setNap(e.target.value)} className={`${input} block mt-1`} />
-          </label>
-          <button disabled={saving !== null} className={button}>
-            {saving === 'nap' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Appliquer
-          </button>
+          <div className="flex items-end gap-2">
+            <label className="text-xs text-slate-400">
+              NAP (1,0 – 3,0)
+              <input type="text" inputMode="decimal" value={nap} onChange={(e) => setNap(e.target.value)} className={`${input} block mt-1`} />
+            </label>
+            <button disabled={saving !== null} className={button}>
+              {saving === 'nap' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Appliquer
+            </button>
+          </div>
+          {errors.nap && <p className="text-xs text-rose-400 max-w-xs">{errors.nap}</p>}
         </form>
         <form
           onSubmit={(e) => {
             e.preventDefault();
             save('aet');
           }}
-          className="flex items-end gap-2"
+          className="space-y-1.5"
         >
-          <label className="text-xs text-slate-400">
-            AET (kcal/jour)
-            <input type="text" inputMode="numeric" value={aet} onChange={(e) => setAet(e.target.value)} className={`${input} block mt-1`} />
-          </label>
-          <button disabled={saving !== null} className={button}>
-            {saving === 'aet' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Appliquer
-          </button>
+          <div className="flex items-end gap-2">
+            <label className="text-xs text-slate-400">
+              AET (kcal/jour)
+              <input type="text" inputMode="numeric" value={aet} onChange={(e) => setAet(e.target.value)} className={`${input} block mt-1`} />
+            </label>
+            <button disabled={saving !== null} className={button}>
+              {saving === 'aet' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Appliquer
+            </button>
+          </div>
+          {errors.aet ? (
+            <p className="text-xs text-rose-400 max-w-xs">{errors.aet}</p>
+          ) : (
+            aetRange && <p className="text-xs text-slate-500">Plage autorisée : {aetRange}</p>
+          )}
         </form>
       </div>
       <p className="text-xs text-slate-500">

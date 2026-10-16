@@ -1,10 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Search, Utensils, Loader2, Plus, RotateCcw, Trash2, X, Calculator, PieChart, Lightbulb, ChefHat } from 'lucide-react';
+import { Search, Utensils, Loader2, Plus, RotateCcw, Trash2, X, Calculator, PieChart, Lightbulb } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSession, updateSessionUser, useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
@@ -230,12 +229,6 @@ export default function Dashboard() {
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-xl font-bold text-slate-100">Synthèse du jour</h1>
         <div className="flex gap-2">
-          <Link
-            href="/recipes/create"
-            className="text-xs font-medium bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5"
-          >
-            <ChefHat className="w-3.5 h-3.5" /> Créer Recette
-          </Link>
           <button
             onClick={handleReset}
             disabled={items.length === 0}

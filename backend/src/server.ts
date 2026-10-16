@@ -561,14 +561,23 @@ app.put('/api/users/:id/nutrition', requireAuth(), requireRole('DIETITIAN'), asy
   const mb = baseMetabolismKcal({ weightKg: patient.weight, heightM: patient.height, age: patient.age, sex: patient.sex });
   let nap: number;
   if (req.body?.aet !== undefined) {
+    // L'AET est bornée par celle du NAP 1,0 – 3,0 : message exprimé en kcal, avec la plage de ce patient
     const aet = toNumber(req.body.aet);
-    if (!(aet >= 800 && aet <= 6000)) return res.status(400).json({ error: 'L\'AET doit être compris entre 800 et 6000 kcal.' });
+    const [minAet, maxAet] = [Math.ceil(mb), Math.floor(mb * 3)];
+    if (!(aet >= minAet && aet <= maxAet)) {
+      const kcal = (n: number) => n.toLocaleString('fr-FR').replace(/\s/g, '\u00a0');
+      return res.status(400).json({
+        error: `Pour ce patient, l'AET doit être entre ${kcal(minAet)} et ${kcal(maxAet)} kcal (NAP 1,0 – 3,0).`,
+        field: 'aet',
+        range: { min: minAet, max: maxAet },
+      });
+    }
     nap = aet / mb; // non arrondi : l'AET saisie est conservée exactement
   } else {
     nap = toNumber(req.body?.nap);
-  }
-  if (!(nap >= 1 && nap <= 3)) {
-    return res.status(400).json({ error: 'Le NAP doit être compris entre 1,0 et 3,0.' });
+    if (!(nap >= 1 && nap <= 3)) {
+      return res.status(400).json({ error: 'Le NAP doit être compris entre 1,0 et 3,0.', field: 'nap' });
+    }
   }
 
   const updated = await prisma.user.update({
@@ -697,13 +706,30 @@ app.post('/api/notifications/read-all', requireAuth(), requireRole('DIETITIAN'),
 });
 
 // ---------------------------------------------------------------------------
-// Recettes
+// Recettes : créées par Clara, partagées aux patients dans les discussions
 // ---------------------------------------------------------------------------
-app.post('/api/recipes', requireAuth(), async (req, res) => {
+const recipeInclude = {
+  ingredients: { include: { food: true }, orderBy: { weightInGrams: 'desc' } },
+} satisfies Prisma.RecipeInclude;
+
+app.get('/api/recipes', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const recipes = await prisma.recipe.findMany({
+    where: { creatorId: currentUser(req).id },
+    include: recipeInclude,
+    orderBy: { name: 'asc' },
+  });
+  return res.json(recipes);
+});
+
+app.post('/api/recipes', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const { name, instructions, ingredients } = req.body ?? {};
 
   if (typeof name !== 'string' || !name.trim()) {
     return res.status(400).json({ error: 'Le nom de la recette est requis.' });
+  }
+  const servings = req.body?.servings === undefined ? 1 : toNumber(req.body.servings);
+  if (!(Number.isInteger(servings) && servings >= 1 && servings <= 50)) {
+    return res.status(400).json({ error: 'Le nombre de portions doit être un entier entre 1 et 50.' });
   }
   if (!Array.isArray(ingredients) || ingredients.length === 0) {
     return res.status(400).json({ error: 'Ajoutez au moins un ingrédient.' });
@@ -726,20 +752,70 @@ app.post('/api/recipes', requireAuth(), async (req, res) => {
     data: {
       name: name.trim(),
       instructions: typeof instructions === 'string' && instructions.trim() ? instructions.trim() : null,
+      servings,
       creatorId: currentUser(req).id,
       ingredients: { create: parsed },
     },
-    include: { ingredients: true },
+    include: recipeInclude,
   });
 
   return res.status(201).json(newRecipe);
+});
+
+// Suppression : les messages qui la partageaient restent, sans carte recette (recipeId → NULL)
+app.delete('/api/recipes/:id', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const result = await prisma.recipe.deleteMany({ where: { id: param(req, 'id'), creatorId: currentUser(req).id } });
+  if (result.count === 0) return res.status(404).json({ error: 'Recette introuvable.' });
+  return res.status(204).end();
+});
+
+// Le patient ajoute une recette partagée à son journal : chaque ingrédient devient une ligne,
+// au prorata des portions mangées. { date, mealType?, portions? }
+app.post('/api/recipes/:id/log', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const day = parseDay(req.body?.date);
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+  const mealType = req.body?.mealType;
+  if (mealType !== undefined && !isOneOf(MEAL_TYPES, mealType)) {
+    return res.status(400).json({ error: 'Type de repas invalide.' });
+  }
+  const portions = req.body?.portions === undefined ? 1 : toNumber(req.body.portions);
+  if (!(portions > 0 && portions <= 20)) return res.status(400).json({ error: 'Nombre de portions invalide.' });
+
+  // Accessible si la recette a été partagée à ce patient (ou s'il en est l'auteur)
+  const recipe = await prisma.recipe.findFirst({
+    where: { id: param(req, 'id'), OR: [{ creatorId: me.id }, { messages: { some: { receiverId: me.id } } }] },
+    include: { ingredients: true },
+  });
+  if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
+
+  const log = await prisma.dailyLog.upsert({
+    where: { userId_date: { userId: me.id, date: day } },
+    create: { userId: me.id, date: day },
+    update: {},
+  });
+  const factor = portions / recipe.servings;
+  const items = await prisma.$transaction(
+    recipe.ingredients.map((ing) =>
+      prisma.mealItem.create({
+        data: {
+          dailyLogId: log.id,
+          foodId: ing.foodId,
+          weightInGrams: Math.round(ing.weightInGrams * factor * 10) / 10,
+          ...(mealType ? { mealType } : {}),
+        },
+        include: mealItemInclude,
+      })
+    )
+  );
+  return res.status(201).json(items);
 });
 
 // ---------------------------------------------------------------------------
 // Discussions privées patient ↔ Clara
 // ---------------------------------------------------------------------------
 const personSelect = { id: true, firstName: true, lastName: true, role: true, avatarUpdatedAt: true } satisfies Prisma.UserSelect;
-const messageInclude = { sender: { select: personSelect } } satisfies Prisma.MessageInclude;
+const messageInclude = { sender: { select: personSelect }, recipe: { include: recipeInclude } } satisfies Prisma.MessageInclude;
 
 // Clara est l'unique diététicienne : c'est l'interlocutrice implicite de tous les patients
 const getDietitian = () => prisma.user.findFirst({ where: { role: 'DIETITIAN' }, select: personSelect });
@@ -777,7 +853,11 @@ app.get('/api/messages/conversations', requireAuth(), async (req, res) => {
   const conversations = await Promise.all(
     others.map(async (user) => ({
       user,
-      lastMessage: await prisma.message.findFirst({ where: between(me.id, user.id), orderBy: { createdAt: 'desc' } }),
+      lastMessage: await prisma.message.findFirst({
+        where: between(me.id, user.id),
+        orderBy: { createdAt: 'desc' },
+        include: { recipe: { select: { name: true } } },
+      }),
       unread: unreadBy.get(user.id) ?? 0,
     }))
   );
@@ -813,17 +893,26 @@ app.get('/api/messages', requireAuth(), async (req, res) => {
   return res.json({ with: other, messages: messages.reverse() });
 });
 
+// { content, to?, recipeId? } — recipeId : partage d'une recette de Clara (le texte devient facultatif)
 app.post('/api/messages', requireAuth(), async (req, res) => {
   const me = currentUser(req);
   const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
-  if (!content || content.length > 2000) {
+
+  let recipeId: string | null = null;
+  if (req.body?.recipeId !== undefined && req.body.recipeId !== null) {
+    if (me.role !== 'DIETITIAN') return res.status(403).json({ error: 'Seule la diététicienne partage des recettes.' });
+    const recipe = await prisma.recipe.findFirst({ where: { id: String(req.body.recipeId), creatorId: me.id }, select: { id: true } });
+    if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
+    recipeId = recipe.id;
+  }
+  if ((!content && !recipeId) || content.length > 2000) {
     return res.status(400).json({ error: 'Message vide ou trop long (2 000 caractères max).' });
   }
   const other = await resolveCorrespondent(me, req.body?.to);
   if (!other) return res.status(404).json({ error: 'Destinataire introuvable.' });
 
   const message = await prisma.message.create({
-    data: { senderId: me.id, receiverId: other.id, content },
+    data: { senderId: me.id, receiverId: other.id, content, recipeId },
     include: messageInclude,
   });
   // Aussi vers l'expéditeur : ses autres onglets restent à jour
@@ -873,13 +962,21 @@ async function findAppointmentFor(me: PublicUser, id: string) {
   return appt && (appt.patientId === me.id || appt.dietitianId === me.id) ? appt : null;
 }
 
-// Prévient les deux parties ; quand c'est le patient qui agit, Clara reçoit aussi une notification.
+// Prévient les deux parties ; l'autre partie reçoit aussi un avis (`appointment_notice`, affiché en toast),
+// et quand c'est le patient qui agit, Clara reçoit en plus une notification persistante.
 async function broadcastAppointment(appt: AppointmentWithPeople, actor: PublicUser, action: string) {
   io.to(userRoom(appt.patientId)).to(userRoom(appt.dietitianId)).emit('appointment_updated', appt);
+  if (!action) return;
+
+  const actorName = `${actor.firstName} ${actor.lastName}`.trim();
+  const message = `${actorName} ${action} : ${formatWhen(appt.date)}.`;
+  const recipientId = actor.id === appt.patientId ? appt.dietitianId : appt.patientId;
+  io.to(userRoom(recipientId)).emit('appointment_notice', { appointmentId: appt.id, status: appt.status, message });
+
   if (actor.role === 'PATIENT') {
     await prisma.notification.create({
       data: {
-        message: `${appt.patient.firstName} ${appt.patient.lastName} ${action} : ${formatWhen(appt.date)}.`,
+        message,
         type: 'APPOINTMENT',
         userId: appt.dietitianId,
         patientId: appt.patientId,

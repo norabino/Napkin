@@ -200,6 +200,7 @@ model Recipe {
   id           String             @id @default(uuid())
   name         String
   instructions String?
+  servings     Int                @default(1) // nombre de portions (macros « par portion » = total / servings)
   creatorId    String
   creator      User               @relation("RecipesCreated", fields: [creatorId], references: [id], onDelete: Cascade)
 

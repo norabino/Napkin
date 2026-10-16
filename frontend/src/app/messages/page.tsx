@@ -4,13 +4,14 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, CheckCheck, Loader2, MessagesSquare, Send, UserRound } from 'lucide-react';
+import { ArrowLeft, CheckCheck, ChefHat, Loader2, MessagesSquare, Send, UserRound, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
-import type { Conversation, Message, Person, User } from '@/lib/types';
+import type { Conversation, Message, Person, Recipe, User } from '@/lib/types';
 import Avatar from '@/components/Avatar';
 import AppointmentsPanel from '@/components/AppointmentsPanel';
+import RecipeCard from '@/components/RecipeCard';
 
 // Discussions privées patient ↔ Clara, avec les rendez-vous à côté du fil.
 // Clara : liste de ses patients à gauche (?with=<id> pour en ouvrir un) ; patient : directement sa discussion avec Clara.
@@ -121,7 +122,7 @@ function ConversationList({ conversations, selectedId, className }: { conversati
               <Avatar user={c.user} size="md" />
               <span className="flex-1 min-w-0">
                 <span className={`block text-sm truncate ${c.unread ? 'font-bold text-slate-100' : 'text-slate-200'}`}>{fullName(c.user)}</span>
-                <span className="block text-xs text-slate-500 truncate">{c.lastMessage?.content ?? 'Pas encore de message'}</span>
+                <span className="block text-xs text-slate-500 truncate">{c.lastMessage ? c.lastMessage.content || (c.lastMessage.recipe ? `Recette : ${c.lastMessage.recipe.name}` : 'Recette') : 'Pas encore de message'}</span>
               </span>
               {c.unread > 0 && (
                 <span className="text-xs bg-emerald-500 text-slate-950 font-bold rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center" aria-label={`${c.unread} non lus`}>
@@ -140,6 +141,7 @@ function ChatThread({ me, other }: { me: User; other: Person }) {
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [pickingRecipe, setPickingRecipe] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const isDietitian = me.role === 'DIETITIAN';
   const withParam = isDietitian ? `?with=${other.id}` : '';
@@ -183,15 +185,20 @@ function ChatThread({ me, other }: { me: User; other: Person }) {
     setMessages((list) => list?.map((m) => (m.senderId === me.id && !m.readAt ? { ...m, readAt } : m)) ?? list);
   });
 
-  const send = async (e?: React.FormEvent) => {
+  // recipeId : Clara partage une recette (le texte saisi l'accompagne, facultatif)
+  const send = async (e?: React.FormEvent, recipeId?: string) => {
     e?.preventDefault();
     const content = draft.trim();
-    if (!content) return;
+    if (!content && !recipeId) return;
     setSending(true);
     try {
-      const message = await apiFetch<Message>('/api/messages', { method: 'POST', body: { content, to: isDietitian ? other.id : undefined } });
+      const message = await apiFetch<Message>('/api/messages', {
+        method: 'POST',
+        body: { content, to: isDietitian ? other.id : undefined, recipeId },
+      });
       setMessages((list) => (list && !list.some((x) => x.id === message.id) ? [...list, message] : list));
       setDraft('');
+      setPickingRecipe(false);
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -231,10 +238,15 @@ function ChatThread({ me, other }: { me: User; other: Person }) {
                 {day !== prevDay && <p className="text-center text-[11px] text-slate-500 my-3 first-letter:uppercase">{day}</p>}
                 <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                   <div
-                    className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm whitespace-pre-line break-words ${
+                    className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm whitespace-pre-line break-words ${m.recipeId ? 'w-80 space-y-2' : ''} ${
                       mine ? 'bg-emerald-600 text-white rounded-br-sm' : 'bg-slate-800 text-slate-100 rounded-bl-sm'
                     }`}
                   >
+                    {m.recipe ? (
+                      <RecipeCard recipe={m.recipe} canLog={!isDietitian} />
+                    ) : (
+                      m.recipeId && <p className="text-xs italic opacity-80">Recette supprimée par Clara.</p>
+                    )}
                     {m.content}
                     <span className={`block text-[10px] mt-1 text-right ${mine ? 'text-emerald-100/80' : 'text-slate-400'}`}>
                       {new Date(m.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
@@ -253,7 +265,20 @@ function ChatThread({ me, other }: { me: User; other: Person }) {
         <div ref={bottom} />
       </div>
 
+      {pickingRecipe && <RecipePicker disabled={sending} onPick={(id) => send(undefined, id)} onClose={() => setPickingRecipe(false)} />}
+
       <form onSubmit={send} className="border-t border-slate-800 p-3 flex gap-2 items-end">
+        {isDietitian && (
+          <button
+            type="button"
+            onClick={() => setPickingRecipe((v) => !v)}
+            className={`rounded-lg p-2.5 border ${pickingRecipe ? 'border-emerald-500 text-emerald-400' : 'border-slate-700 text-slate-400 hover:text-emerald-400'}`}
+            title="Partager une recette"
+            aria-label="Partager une recette"
+          >
+            <ChefHat className="w-4 h-4" />
+          </button>
+        )}
         <textarea
           rows={1}
           maxLength={2000}
@@ -279,5 +304,54 @@ function ChatThread({ me, other }: { me: User; other: Person }) {
         </button>
       </form>
     </section>
+  );
+}
+
+// Choix d'une recette de Clara à partager ; le texte en cours de saisie part avec elle
+function RecipePicker({ disabled, onPick, onClose }: { disabled: boolean; onPick: (recipeId: string) => void; onClose: () => void }) {
+  const [recipes, setRecipes] = useState<Recipe[] | null>(null);
+
+  useEffect(() => {
+    apiFetch<Recipe[]>('/api/recipes')
+      .then(setRecipes)
+      .catch((err) => toast.error(err.message));
+  }, []);
+
+  return (
+    <div className="border-t border-slate-800 px-3 pt-3 max-h-56 overflow-y-auto">
+      <div className="flex justify-between items-center mb-2">
+        <p className="text-xs text-slate-400">Partager une recette (le message saisi l&apos;accompagne)</p>
+        <button onClick={onClose} className="text-slate-500 hover:text-slate-200" aria-label="Fermer">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+      {!recipes ? (
+        <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+      ) : recipes.length === 0 ? (
+        <p className="text-xs text-slate-500 pb-2">
+          Aucune recette.{' '}
+          <Link href="/recipes/create" className="text-emerald-400 hover:underline">
+            En créer une
+          </Link>
+        </p>
+      ) : (
+        <ul className="space-y-1 pb-2">
+          {recipes.map((r) => (
+            <li key={r.id}>
+              <button
+                disabled={disabled}
+                onClick={() => onPick(r.id)}
+                className="w-full text-left text-sm text-slate-200 hover:bg-slate-800 rounded-lg px-2.5 py-1.5 flex justify-between gap-2 disabled:opacity-50"
+              >
+                <span className="truncate">{r.name}</span>
+                <span className="text-xs text-slate-500 shrink-0">
+                  {r.servings} portion{r.servings > 1 ? 's' : ''}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

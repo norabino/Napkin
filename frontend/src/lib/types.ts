@@ -189,13 +189,41 @@ export interface Message {
   createdAt: string;
   readAt: string | null;
   sender: Person;
+  recipeId: string | null;
+  recipe: Recipe | null; // recette partagée par Clara (null si supprimée depuis)
 }
 
 // GET /api/messages/conversations
 export interface Conversation {
   user: Person;
-  lastMessage: Omit<Message, 'sender'> | null;
+  lastMessage: (Omit<Message, 'sender' | 'recipe'> & { recipe: { name: string } | null }) | null;
   unread: number;
+}
+
+export interface RecipeIngredient {
+  id: string;
+  foodId: string;
+  weightInGrams: number;
+  food: Food;
+}
+
+export interface Recipe {
+  id: string;
+  name: string;
+  instructions: string | null;
+  servings: number;
+  ingredients: RecipeIngredient[];
+}
+
+// Macros totales d'une recette (somme des ingrédients)
+export function recipeTotals(recipe: Pick<Recipe, 'ingredients'>) {
+  return recipe.ingredients.reduce(
+    (acc, i) => {
+      const m = portionMacros(i.food, i.weightInGrams);
+      return { calories: acc.calories + m.calories, proteins: acc.proteins + m.proteins, carbs: acc.carbs + m.carbs, fats: acc.fats + m.fats };
+    },
+    { calories: 0, proteins: 0, carbs: 0, fats: 0 }
+  );
 }
 
 // Double accord : PROPOSED attend la réponse de l'autre partie que proposedById

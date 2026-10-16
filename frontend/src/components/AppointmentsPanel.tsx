@@ -36,18 +36,21 @@ export default function AppointmentsPanel({ me, patientId, otherName }: { me: Us
     load();
   }, [load]);
 
-  // Mise à jour en direct quand l'autre partie répond
-  useSocketEvent<Appointment>('appointment_updated', (appt) => {
-    if (isDietitian && patientId && appt.patientId !== patientId) return;
+  // Point d'entrée unique (réponse HTTP comme événement socket) : remplace le RDV de même id,
+  // sinon l'ajoute — l'événement `appointment_updated` arrive souvent avant la réponse du POST.
+  const upsert = useCallback((appt: Appointment) => {
     setAppointments((list) => {
       if (!list) return list;
       const others = list.filter((a) => a.id !== appt.id);
       return [...others, appt].sort((a, b) => a.date.localeCompare(b.date));
     });
-  });
+  }, []);
 
-  const replace = (appt: Appointment) =>
-    setAppointments((list) => (list ? list.map((a) => (a.id === appt.id ? appt : a)) : list));
+  // Mise à jour en direct quand l'autre partie répond
+  useSocketEvent<Appointment>('appointment_updated', (appt) => {
+    if (isDietitian && patientId && appt.patientId !== patientId) return;
+    upsert(appt);
+  });
 
   if (!appointments) {
     return (
@@ -71,7 +74,7 @@ export default function AppointmentsPanel({ me, patientId, otherName }: { me: Us
         <div className="space-y-3">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Confirmés</h3>
           {confirmed.map((a) => (
-            <ConfirmedCard key={a.id} appt={a} isDietitian={isDietitian} onChange={replace} />
+            <ConfirmedCard key={a.id} appt={a} isDietitian={isDietitian} onChange={upsert} />
           ))}
         </div>
       )}
@@ -80,14 +83,14 @@ export default function AppointmentsPanel({ me, patientId, otherName }: { me: Us
         <div className="space-y-3">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">En attente d&apos;accord</h3>
           {pending.map((a) => (
-            <PendingCard key={a.id} appt={a} meId={me.id} otherName={otherName} onChange={replace} />
+            <PendingCard key={a.id} appt={a} meId={me.id} otherName={otherName} onChange={upsert} />
           ))}
         </div>
       )}
 
       {confirmed.length === 0 && pending.length === 0 && <p className="text-sm text-slate-500">Aucun rendez-vous prévu.</p>}
 
-      <ProposeForm patientId={isDietitian ? patientId : undefined} onCreated={(a) => setAppointments((list) => [...(list ?? []), a])} />
+      <ProposeForm patientId={isDietitian ? patientId : undefined} onCreated={upsert} />
 
       {history.length > 0 && (
         <details className="text-sm">
