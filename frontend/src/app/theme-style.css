@@ -1,1 +1,236 @@
-/* Couche décorative du thème (chargée après les utilitaires Tailwind). Vide pour le thème par défaut. */
+/* Clay 3D — couche décorative.
+   Tout est « modelé » : volumes gonflés (ombre portée douce + ombre interne + reflet),
+   éléments en creux pour les champs et les jauges, boutons en pastille. */
+
+body {
+  background-color: rgb(var(--slate-950));
+  background-image:
+    radial-gradient(60vw 50vh at 10% 0%, rgb(var(--sky-500) / 0.16), transparent 70%),
+    radial-gradient(50vw 50vh at 100% 30%, rgb(var(--emerald-500) / 0.1), transparent 70%),
+    radial-gradient(60vw 60vh at 50% 110%, rgb(var(--rose-500) / 0.12), transparent 70%);
+  background-attachment: fixed;
+  font-weight: 600;
+}
+
+/* Sphères d'argile flottantes dans les coins */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 9999px;
+}
+body::before {
+  width: 220px;
+  height: 220px;
+  right: -60px;
+  top: 140px;
+  background: radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.65), rgb(var(--sky-500)) 28%, rgb(var(--sky-700)) 78%);
+  box-shadow: 20px 30px 60px rgb(var(--clay-dark) / 0.5);
+}
+body::after {
+  width: 150px;
+  height: 150px;
+  left: -40px;
+  bottom: 60px;
+  background: radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.65), rgb(var(--emerald-500)) 30%, rgb(var(--emerald-700)) 80%);
+  box-shadow: 16px 24px 48px rgb(var(--clay-dark) / 0.5);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+h1 {
+  font-size: 1.6rem;
+}
+
+/* En-tête : barre d'argile flottante */
+body > header {
+  margin: 14px 16px 28px;
+  border: 0 !important;
+  border-radius: 28px;
+  box-shadow: var(--clay-raised);
+}
+body > header a[href].font-bold {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+body > header a[href].font-bold::before {
+  content: '';
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.8), rgb(var(--emerald-500)) 35%, rgb(var(--emerald-700)) 85%);
+  box-shadow: 3px 4px 8px rgb(var(--clay-dark) / 0.5);
+}
+body > header nav a {
+  border-radius: 9999px !important;
+  padding-left: 0.9rem !important;
+  padding-right: 0.9rem !important;
+}
+body > header nav a[aria-current='page'] {
+  background: rgb(var(--slate-800)) !important;
+  box-shadow: var(--clay-sunken);
+}
+
+/* Cartes : volume gonflé, sans trait */
+.rounded-xl.border,
+.rounded-2xl.border,
+section.border {
+  border-color: transparent !important;
+  box-shadow: var(--clay-raised);
+  background-image: radial-gradient(120% 80% at 15% 0%, rgb(var(--clay-light) / 0.06), transparent 60%);
+}
+/* Cartes imbriquées : petites galettes en léger relief */
+section .rounded-xl.border,
+section .rounded-lg.border,
+.rounded-xl.border .rounded-lg.border {
+  border-color: transparent !important;
+  box-shadow:
+    5px 7px 14px rgb(var(--clay-dark) / 0.35),
+    inset -3px -4px 8px rgb(var(--clay-dark) / 0.25),
+    inset 3px 4px 8px rgb(var(--clay-light) / 0.06);
+}
+.rounded-lg.border:not(input):not(select):not(textarea):not(button):not(a) {
+  border-color: transparent !important;
+}
+
+/* Champs : creusés dans l'argile */
+input:not([type='checkbox']):not([type='file']),
+select,
+textarea:not(.postit) {
+  border-color: transparent !important;
+  background-color: rgb(var(--slate-950) / 0.7) !important;
+  box-shadow: var(--clay-sunken);
+  border-radius: 18px !important;
+}
+input:focus,
+select:focus,
+textarea:not(.postit):focus {
+  outline: none;
+  box-shadow: var(--clay-sunken), 0 0 0 3px rgb(var(--emerald-500) / 0.45);
+}
+
+/* Boutons : pastilles gonflées, s'écrasent au clic */
+button.bg-emerald-500,
+a.bg-emerald-500,
+button[class*='bg-emerald-500 '],
+button.bg-slate-800,
+a.bg-slate-800 {
+  border-color: transparent !important;
+  border-radius: 9999px !important;
+  box-shadow: var(--clay-puffy);
+  font-weight: 800;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+button.bg-slate-800,
+a.bg-slate-800 {
+  box-shadow:
+    5px 7px 14px rgb(var(--clay-dark) / 0.45),
+    inset -3px -5px 9px rgb(var(--clay-dark) / 0.3),
+    inset 3px 5px 9px rgb(var(--clay-light) / 0.12);
+}
+button.bg-emerald-500:hover:not(:disabled),
+button.bg-slate-800:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+button.bg-emerald-500:active:not(:disabled),
+button.bg-slate-800:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+  box-shadow: var(--clay-sunken);
+}
+/* Boutons-liens teintés (Ajouter une recette, Mes recettes…) */
+a[class*='bg-emerald-500/10'],
+a[class*='bg-rose-500/10'],
+button[class*='bg-rose-500/10'] {
+  border-color: transparent !important;
+  border-radius: 9999px !important;
+  box-shadow:
+    4px 6px 12px rgb(var(--clay-dark) / 0.4),
+    inset 2px 3px 6px rgb(var(--clay-light) / 0.08);
+}
+
+/* Jauges : rail creusé, remplissage en boudin d'argile */
+.h-2.rounded-full:not(.w-2),
+.h-1\.5.rounded-full {
+  height: 0.8rem !important;
+  box-shadow: var(--clay-sunken);
+  background-color: rgb(var(--slate-950) / 0.8) !important;
+}
+.h-2.rounded-full > div {
+  border-radius: 9999px;
+  box-shadow: inset -2px -3px 5px rgb(var(--clay-dark) / 0.3), inset 2px 3px 5px rgb(var(--clay-light) / 0.55);
+}
+.h-1\.5.rounded-full > div {
+  box-shadow: inset -2px -3px 5px rgb(var(--clay-dark) / 0.3), inset 2px 3px 5px rgb(var(--clay-light) / 0.55);
+}
+
+/* Camembert : galette posée */
+svg.rounded-full {
+  filter: drop-shadow(10px 14px 18px rgb(var(--clay-dark) / 0.55));
+}
+
+/* Avatars et pastilles rondes en relief */
+/* (pas les pastilles de légende w-2 / w-3, trop petites pour un relief) */
+.rounded-full:not(.h-2):not(.h-1\.5):not(.w-2):not(.w-3):not(svg):not(input) {
+  box-shadow: 3px 4px 8px rgb(var(--clay-dark) / 0.35), inset 2px 3px 5px rgb(var(--clay-light) / 0.18);
+}
+
+/* Post-it : tuile d'argile beurre */
+.postit {
+  border-radius: 28px !important;
+  background-image: none !important;
+  box-shadow:
+    12px 16px 30px rgb(var(--clay-dark) / 0.55),
+    inset -6px -8px 14px rgb(120 80 0 / 0.25),
+    inset 6px 8px 14px rgb(255 255 255 / 0.6) !important;
+}
+
+/* Bulles de discussion gonflées */
+.rounded-2xl {
+  box-shadow:
+    5px 8px 16px rgb(var(--clay-dark) / 0.4),
+    inset -3px -4px 8px rgb(var(--clay-dark) / 0.2),
+    inset 3px 4px 8px rgb(var(--clay-light) / 0.25);
+}
+
+.ui-toast {
+  background: rgb(var(--slate-900)) !important;
+  color: rgb(var(--slate-100)) !important;
+  border-radius: 22px !important;
+  box-shadow: var(--clay-raised) !important;
+  font-family: var(--font-body) !important;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  body > header {
+    margin: 10px 8px 20px;
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+  body > header > div {
+    gap: 0.5rem !important;
+  }
+  body::before {
+    width: 120px;
+    height: 120px;
+    right: -50px;
+  }
+  body::after {
+    width: 90px;
+    height: 90px;
+  }
+  main {
+    overflow-x: clip;
+  }
+}
