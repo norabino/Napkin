@@ -1,1 +1,357 @@
-/* Couche décorative du thème (chargée après les utilitaires Tailwind). Vide pour le thème par défaut. */
+/* Pixel Art — couche décorative.
+   Cadres « crantés » (contour par ombres décalées de 4 px, coins vides), ombres en escalier,
+   boutons biseautés, jauges en segments, ronds rendus en cercles pixelisés. */
+
+:root {
+  /* contour cranté de 4 px autour d'un bloc */
+  --px-frame: 0 calc(-1 * var(--px)) 0 0 rgb(var(--px-line)), 0 var(--px) 0 0 rgb(var(--px-line)),
+    calc(-1 * var(--px)) 0 0 0 rgb(var(--px-line)), var(--px) 0 0 0 rgb(var(--px-line));
+  /* ombre en escalier sous le cadre */
+  --px-drop: var(--px) calc(2 * var(--px)) 0 0 rgb(var(--px-shade)), calc(2 * var(--px)) var(--px) 0 0 rgb(var(--px-shade)),
+    calc(2 * var(--px)) calc(2 * var(--px)) 0 0 rgb(var(--px-shade));
+  --px-circle: polygon(68.75% 0%, 68.75% 6.25%, 81.25% 6.25%, 81.25% 12.50%, 87.50% 12.50%, 87.50% 18.75%, 93.75% 18.75%, 93.75% 25%, 93.75% 25%, 93.75% 31.25%, 100% 31.25%, 100% 37.50%, 100% 37.50%, 100% 43.75%, 100% 43.75%, 100% 50%, 100% 50%, 100% 56.25%, 100% 56.25%, 100% 62.50%, 100% 62.50%, 100% 68.75%, 93.75% 68.75%, 93.75% 75%, 93.75% 75%, 93.75% 81.25%, 87.50% 81.25%, 87.50% 87.50%, 81.25% 87.50%, 81.25% 93.75%, 68.75% 93.75%, 68.75% 100%, 31.25% 100%, 31.25% 93.75%, 18.75% 93.75%, 18.75% 87.50%, 12.50% 87.50%, 12.50% 81.25%, 6.25% 81.25%, 6.25% 75%, 6.25% 75%, 6.25% 68.75%, 0% 68.75%, 0% 62.50%, 0% 62.50%, 0% 56.25%, 0% 56.25%, 0% 50%, 0% 50%, 0% 43.75%, 0% 43.75%, 0% 37.50%, 0% 37.50%, 0% 31.25%, 6.25% 31.25%, 6.25% 25%, 6.25% 25%, 6.25% 18.75%, 12.50% 18.75%, 12.50% 12.50%, 18.75% 12.50%, 18.75% 6.25%, 31.25% 6.25%, 31.25% 0%);
+}
+
+/* Les polices pixel sont étroites : base agrandie (tout le texte en rem suit) */
+html {
+  font-size: 17px;
+}
+body {
+  background-color: rgb(var(--px-night));
+  /* trame de dithering très légère */
+  background-image: conic-gradient(rgb(255 255 255 / 0.025) 25%, transparent 0 50%, rgb(255 255 255 / 0.025) 0 75%, transparent 0);
+  background-size: 4px 4px;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+}
+/* Ciel étoilé en pixels */
+body::before {
+  content: '';
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 3px;
+  height: 3px;
+  z-index: -1;
+  pointer-events: none;
+  box-shadow:
+    663px 308px 0 rgb(148 176 194 / 0.35),
+    98px 148px 0 rgb(244 244 244 / 0.6),
+    1193px 118px 0 rgb(115 239 247 / 0.9),
+    176px 888px 0 rgb(148 176 194 / 0.9),
+    492px 185px 0 rgb(148 176 194 / 0.9),
+    1693px 253px 0 rgb(115 239 247 / 0.35),
+    1284px 126px 0 rgb(148 176 194 / 0.9),
+    452px 95px 0 rgb(115 239 247 / 0.6),
+    858px 295px 0 rgb(244 244 244 / 0.35),
+    631px 370px 0 rgb(244 244 244 / 0.35),
+    1169px 384px 0 rgb(255 205 117 / 0.9),
+    1121px 128px 0 rgb(244 244 244 / 0.35),
+    421px 1016px 0 rgb(148 176 194 / 0.6),
+    953px 928px 0 rgb(255 205 117 / 0.6),
+    508px 368px 0 rgb(115 239 247 / 0.9),
+    1176px 614px 0 rgb(148 176 194 / 0.6),
+    1493px 919px 0 rgb(255 205 117 / 0.35),
+    149px 241px 0 rgb(148 176 194 / 0.9),
+    1550px 700px 0 rgb(115 239 247 / 0.6),
+    863px 80px 0 rgb(244 244 244 / 0.35),
+    1173px 642px 0 rgb(255 205 117 / 0.35),
+    717px 1017px 0 rgb(148 176 194 / 0.9),
+    1720px 191px 0 rgb(255 205 117 / 0.6),
+    1427px 133px 0 rgb(244 244 244 / 0.35),
+    1436px 634px 0 rgb(148 176 194 / 0.6),
+    1467px 790px 0 rgb(255 205 117 / 0.9),
+    945px 727px 0 rgb(115 239 247 / 0.35),
+    239px 1011px 0 rgb(244 244 244 / 0.9),
+    1573px 588px 0 rgb(115 239 247 / 0.35),
+    507px 814px 0 rgb(148 176 194 / 0.6),
+    165px 340px 0 rgb(148 176 194 / 0.6),
+    1125px 569px 0 rgb(115 239 247 / 0.6),
+    1769px 570px 0 rgb(148 176 194 / 0.6),
+    1398px 779px 0 rgb(115 239 247 / 0.9),
+    169px 360px 0 rgb(115 239 247 / 0.9),
+    1348px 477px 0 rgb(244 244 244 / 0.6),
+    1702px 373px 0 rgb(255 205 117 / 0.6),
+    8px 298px 0 rgb(148 176 194 / 0.35),
+    756px 652px 0 rgb(115 239 247 / 0.35),
+    1759px 1055px 0 rgb(244 244 244 / 0.6),
+    1842px 803px 0 rgb(148 176 194 / 0.6),
+    807px 212px 0 rgb(148 176 194 / 0.35),
+    820px 127px 0 rgb(115 239 247 / 0.9),
+    427px 902px 0 rgb(115 239 247 / 0.9),
+    696px 107px 0 rgb(244 244 244 / 0.9),
+    1160px 309px 0 rgb(244 244 244 / 0.6),
+    1256px 52px 0 rgb(244 244 244 / 0.9),
+    1257px 770px 0 rgb(115 239 247 / 0.35),
+    516px 711px 0 rgb(255 205 117 / 0.6),
+    251px 236px 0 rgb(148 176 194 / 0.6),
+    983px 990px 0 rgb(255 205 117 / 0.9),
+    295px 209px 0 rgb(255 205 117 / 0.35),
+    542px 980px 0 rgb(115 239 247 / 0.35),
+    47px 420px 0 rgb(255 205 117 / 0.9),
+    1413px 55px 0 rgb(255 205 117 / 0.35),
+    1768px 186px 0 rgb(255 205 117 / 0.35),
+    751px 342px 0 rgb(255 205 117 / 0.9),
+    1090px 1029px 0 rgb(255 205 117 / 0.35),
+    456px 399px 0 rgb(115 239 247 / 0.6),
+    1515px 464px 0 rgb(115 239 247 / 0.35),
+    1009px 728px 0 rgb(244 244 244 / 0.9),
+    1618px 572px 0 rgb(148 176 194 / 0.6),
+    396px 705px 0 rgb(148 176 194 / 0.35),
+    715px 746px 0 rgb(244 244 244 / 0.9),
+    209px 464px 0 rgb(148 176 194 / 0.9),
+    691px 418px 0 rgb(148 176 194 / 0.35),
+    1843px 3px 0 rgb(148 176 194 / 0.35),
+    704px 173px 0 rgb(244 244 244 / 0.6),
+    1602px 408px 0 rgb(148 176 194 / 0.9),
+    888px 680px 0 rgb(244 244 244 / 0.35);
+  animation: px-twinkle 3s steps(2) infinite;
+}
+@keyframes px-twinkle {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 400 !important;
+  line-height: 1.6;
+}
+h1 {
+  font-size: 1.05rem !important;
+  text-shadow: 3px 3px 0 rgb(var(--px-shade));
+}
+h2 {
+  font-size: 0.78rem !important;
+}
+h3 {
+  font-size: 0.62rem !important;
+}
+h1::before {
+  content: '▶';
+  color: rgb(var(--emerald-500));
+  margin-right: 0.6rem;
+  animation: px-blink 1s steps(1) infinite;
+}
+@keyframes px-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* En-tête : barre de jeu, contour clair en bas */
+body > header {
+  border-bottom: 0 !important;
+  box-shadow: 0 var(--px) 0 0 rgb(var(--px-line)), 0 calc(3 * var(--px)) 0 0 rgb(var(--px-shade));
+  margin-bottom: 2rem !important;
+}
+body > header a[href].font-bold {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: rgb(var(--amber-500));
+  text-shadow: 3px 3px 0 rgb(var(--rose-500));
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+/* Pomme 8×8 dessinée pixel par pixel */
+body > header a[href].font-bold::before {
+  content: '';
+  width: 3px;
+  height: 3px;
+  margin-right: 24px;
+  margin-top: -22px;
+  box-shadow:
+    12px 0px 0 rgb(var(--emerald-500)),
+    9px 3px 0 rgb(var(--emerald-500)),
+    12px 3px 0 rgb(var(--emerald-500)),
+    3px 6px 0 rgb(var(--rose-500)),
+    6px 6px 0 rgb(var(--rose-500)),
+    12px 6px 0 rgb(var(--rose-500)),
+    15px 6px 0 rgb(var(--rose-500)),
+    0px 9px 0 rgb(var(--rose-500)),
+    3px 9px 0 rgb(var(--rose-500)),
+    6px 9px 0 rgb(var(--rose-500)),
+    9px 9px 0 rgb(var(--rose-500)),
+    12px 9px 0 rgb(var(--rose-500)),
+    15px 9px 0 rgb(var(--rose-500)),
+    18px 9px 0 rgb(var(--rose-500)),
+    0px 12px 0 rgb(var(--rose-500)),
+    3px 12px 0 rgb(var(--rose-500)),
+    6px 12px 0 rgb(var(--px-line)),
+    9px 12px 0 rgb(var(--rose-500)),
+    12px 12px 0 rgb(var(--rose-500)),
+    15px 12px 0 rgb(var(--rose-500)),
+    18px 12px 0 rgb(var(--rose-500)),
+    0px 15px 0 rgb(var(--rose-500)),
+    3px 15px 0 rgb(var(--rose-500)),
+    6px 15px 0 rgb(var(--rose-500)),
+    9px 15px 0 rgb(var(--rose-500)),
+    12px 15px 0 rgb(var(--rose-500)),
+    15px 15px 0 rgb(var(--rose-500)),
+    18px 15px 0 rgb(var(--rose-500)),
+    0px 18px 0 rgb(var(--rose-500)),
+    3px 18px 0 rgb(var(--rose-500)),
+    6px 18px 0 rgb(var(--rose-500)),
+    9px 18px 0 rgb(var(--rose-500)),
+    12px 18px 0 rgb(var(--rose-500)),
+    15px 18px 0 rgb(var(--rose-500)),
+    18px 18px 0 rgb(var(--rose-500)),
+    3px 21px 0 rgb(var(--rose-500)),
+    6px 21px 0 rgb(var(--rose-500)),
+    12px 21px 0 rgb(var(--rose-500)),
+    15px 21px 0 rgb(var(--rose-500));
+}
+body > header nav a {
+  font-family: var(--font-display);
+  font-size: 0.55rem !important;
+}
+body > header nav a[aria-current='page'] {
+  background: rgb(var(--emerald-500)) !important;
+  color: rgb(var(--px-night)) !important;
+  box-shadow: var(--px-frame);
+}
+
+/* Cartes : cadre cranté clair + ombre en escalier */
+.rounded-xl.border,
+.rounded-2xl.border,
+section.border {
+  border-color: transparent !important;
+  box-shadow: var(--px-frame), var(--px-drop);
+  margin: var(--px);
+}
+/* Cadres imbriqués : contour plus sombre, pas d'ombre */
+section .rounded-xl.border,
+section .rounded-lg.border,
+.rounded-xl.border .rounded-lg.border {
+  border-color: transparent !important;
+  box-shadow: 0 -3px 0 0 rgb(var(--slate-700)), 0 3px 0 0 rgb(var(--slate-700)), -3px 0 0 0 rgb(var(--slate-700)), 3px 0 0 0 rgb(var(--slate-700));
+  margin: 3px;
+}
+
+/* Champs : fond nuit, contour cranté gris, vert au focus */
+input:not([type='checkbox']):not([type='file']),
+select,
+textarea:not(.postit) {
+  border-color: transparent !important;
+  background-color: rgb(var(--px-night)) !important;
+  box-shadow: 0 -3px 0 0 rgb(var(--slate-600)), 0 3px 0 0 rgb(var(--slate-600)), -3px 0 0 0 rgb(var(--slate-600)), 3px 0 0 0 rgb(var(--slate-600));
+}
+input:focus,
+select:focus,
+textarea:not(.postit):focus {
+  outline: none;
+  box-shadow: 0 -3px 0 0 rgb(var(--emerald-400)), 0 3px 0 0 rgb(var(--emerald-400)), -3px 0 0 0 rgb(var(--emerald-400)), 3px 0 0 0 rgb(var(--emerald-400));
+}
+input::placeholder,
+textarea::placeholder {
+  color: rgb(var(--slate-600)) !important;
+}
+
+/* Boutons : biseau clair en haut à gauche, sombre en bas à droite ; s'enfoncent au clic */
+button.bg-emerald-500,
+a.bg-emerald-500,
+button[class*='bg-emerald-500 '],
+button.bg-slate-800,
+a.bg-slate-800 {
+  border-color: transparent !important;
+  font-family: var(--font-display);
+  font-size: 0.6rem !important;
+  font-weight: 400 !important;
+  text-transform: uppercase;
+  box-shadow:
+    inset -4px -4px 0 0 rgb(0 0 0 / 0.35),
+    inset 4px 4px 0 0 rgb(255 255 255 / 0.35),
+    0 -3px 0 0 rgb(var(--px-shade)), 0 3px 0 0 rgb(var(--px-shade)), -3px 0 0 0 rgb(var(--px-shade)), 3px 0 0 0 rgb(var(--px-shade));
+  margin: 3px;
+}
+button.bg-emerald-500:active:not(:disabled),
+button.bg-slate-800:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 4px 4px 0 0 rgb(0 0 0 / 0.35),
+    0 -3px 0 0 rgb(var(--px-shade)), 0 3px 0 0 rgb(var(--px-shade)), -3px 0 0 0 rgb(var(--px-shade)), 3px 0 0 0 rgb(var(--px-shade));
+}
+/* Liens-boutons teintés */
+a[class*='bg-emerald-500/10'],
+a[class*='bg-rose-500/10'],
+button[class*='bg-rose-500/10'] {
+  border-color: transparent !important;
+  box-shadow: 0 -3px 0 0 currentColor, 0 3px 0 0 currentColor, -3px 0 0 0 currentColor, 3px 0 0 0 currentColor;
+  margin: 3px;
+}
+
+/* Jauges : barres segmentées façon points de vie */
+.h-2.rounded-full:not(.w-2),
+.h-1\.5.rounded-full {
+  height: 12px !important;
+  background-color: rgb(var(--px-shade)) !important;
+  box-shadow: 0 -3px 0 0 rgb(var(--slate-600)), 0 3px 0 0 rgb(var(--slate-600)), -3px 0 0 0 rgb(var(--slate-600)), 3px 0 0 0 rgb(var(--slate-600));
+  margin: 3px 0;
+}
+.h-2.rounded-full:not(.w-2) > div,
+.h-1\.5.rounded-full > div {
+  background-image: repeating-linear-gradient(90deg, transparent 0 8px, rgb(var(--px-shade)) 8px 10px),
+    linear-gradient(rgb(255 255 255 / 0.35) 0 3px, transparent 3px);
+}
+
+/* Ronds : cercles pixelisés */
+svg.rounded-full,
+.rounded-full.w-8,
+.rounded-full.w-9,
+.rounded-full.w-10,
+.rounded-full.w-12,
+.rounded-full.w-16,
+.rounded-full.w-20,
+.rounded-full.w-24 {
+  clip-path: var(--px-circle);
+}
+svg.rounded-full {
+  shape-rendering: crispEdges;
+}
+img {
+  image-rendering: pixelated;
+}
+
+/* Post-it : bloc jaune cranté, sans inclinaison */
+.postit {
+  transform: none !important;
+  background-image: none !important;
+  box-shadow: 0 -4px 0 0 rgb(var(--amber-600)), 0 4px 0 0 rgb(var(--amber-600)), -4px 0 0 0 rgb(var(--amber-600)), 4px 0 0 0 rgb(var(--amber-600)),
+    var(--px-drop) !important;
+  margin: 4px;
+}
+
+/* Bulles de discussion : boîtes de dialogue */
+.rounded-2xl {
+  box-shadow: 0 -3px 0 0 rgb(var(--px-line)), 0 3px 0 0 rgb(var(--px-line)), -3px 0 0 0 rgb(var(--px-line)), 3px 0 0 0 rgb(var(--px-line));
+  margin: 3px;
+}
+
+.ui-toast {
+  background: rgb(var(--px-night)) !important;
+  color: rgb(var(--slate-100)) !important;
+  border-radius: 0 !important;
+  font-family: var(--font-body) !important;
+  box-shadow: var(--px-frame), var(--px-drop) !important;
+}
+
+@media (max-width: 640px) {
+  body > header {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+  body > header > div {
+    gap: 0.5rem !important;
+  }
+  body > header a[href].font-bold {
+    font-size: 0.65rem;
+  }
+  main {
+    overflow-x: clip;
+  }
+}
