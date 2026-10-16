@@ -1,1 +1,222 @@
-/* Couche décorative du thème (chargée après les utilitaires Tailwind). Vide pour le thème par défaut. */
+/* Bauhaus shapes — couche décorative.
+   Formes géométriques en fond, cartes cernées de noir avec ombre portée franche,
+   titres en capitales, barre de navigation jaune. */
+
+/* Composition géométrique fixe derrière le contenu */
+body {
+  background-color: rgb(var(--paper));
+  background-image:
+    radial-gradient(circle at 100% 0, rgb(var(--bh-red)) 0 150px, transparent 151px),
+    radial-gradient(circle at 0 100%, rgb(var(--bh-blue)) 0 190px, transparent 191px),
+    linear-gradient(135deg, transparent 0 calc(100% - 120px), rgb(var(--bh-yellow)) calc(100% - 120px));
+  background-attachment: fixed;
+  font-weight: 450;
+}
+body::before {
+  /* fine grille de construction */
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgb(var(--ink) / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--ink) / 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+h1 {
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+/* Petit triptyque cercle / carré / triangle devant le titre de page */
+h1::before {
+  content: '';
+  display: inline-block;
+  flex-shrink: 0;
+  width: 54px;
+  height: 18px;
+  margin-right: 0.6rem;
+  vertical-align: middle;
+  background:
+    radial-gradient(circle at 9px 9px, rgb(var(--bh-red)) 0 8.5px, transparent 9px),
+    linear-gradient(rgb(var(--bh-blue)), rgb(var(--bh-blue))) 22px 1px / 16px 16px no-repeat,
+    conic-gradient(from 150deg at 47px 0, rgb(var(--bh-yellow)) 0 60deg, transparent 60deg) 0 0 / 100% 100% no-repeat;
+}
+
+/* En-tête : bandeau jaune, filet noir épais */
+body > header {
+  background: rgb(var(--bh-yellow)) !important;
+  border-bottom: 4px solid rgb(var(--ink)) !important;
+}
+body > header a[href].font-bold {
+  color: rgb(var(--ink));
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+body > header a[href].font-bold::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: rgb(var(--bh-red));
+  box-shadow: 10px 0 0 -2px rgb(var(--bh-blue));
+  margin-right: 8px;
+}
+body > header nav a {
+  color: rgb(var(--ink)) !important;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.78rem;
+  border: 2px solid transparent;
+}
+body > header nav a[aria-current='page'] {
+  background: rgb(var(--ink)) !important;
+  color: rgb(var(--bh-yellow)) !important;
+}
+body > header nav a:hover {
+  border-color: rgb(var(--ink));
+  background: transparent !important;
+}
+
+/* Cartes : cerne noir 3 px et ombre décalée pleine */
+.rounded-xl.border,
+.rounded-2xl.border,
+section.border {
+  border: 3px solid rgb(var(--ink)) !important;
+  box-shadow: 6px 6px 0 rgb(var(--ink));
+}
+/* Les cartes imbriquées restent plates */
+section .rounded-xl.border,
+section .rounded-lg.border {
+  border-width: 2px !important;
+  box-shadow: none;
+}
+/* Liseré de couleur (rouge, bleu, jaune en alternance) à l'intérieur du cadre des cartes de premier niveau */
+main section.border {
+  background-image: linear-gradient(var(--band), var(--band));
+  background-size: 100% 10px;
+  background-repeat: no-repeat;
+  padding-top: calc(1.5rem + 4px);
+}
+main section.border:nth-of-type(3n + 1) {
+  --band: rgb(var(--bh-red));
+}
+main section.border:nth-of-type(3n + 2) {
+  --band: rgb(var(--bh-blue));
+}
+main section.border:nth-of-type(3n) {
+  --band: rgb(var(--bh-yellow));
+}
+
+/* Champs : cadre noir net */
+input:not([type='checkbox']):not([type='file']),
+select,
+textarea {
+  border: 2px solid rgb(var(--ink)) !important;
+  background-color: rgb(var(--white)) !important;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 3px solid rgb(var(--bh-yellow));
+  outline-offset: 0;
+}
+
+/* Boutons pleins : capitales, cerne noir, enfoncement au clic */
+button.bg-emerald-500,
+a.bg-emerald-500,
+button[class*='bg-emerald-500 '] {
+  border: 2px solid rgb(var(--ink)) !important;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  box-shadow: 3px 3px 0 rgb(var(--ink));
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+button.bg-emerald-500:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+
+/* Barres de progression : sans arrondi, sur fond hachuré */
+.h-2.rounded-full,
+.h-1\.5.rounded-full {
+  border-radius: 0 !important;
+  background-image: repeating-linear-gradient(45deg, rgb(var(--ink) / 0.12) 0 2px, transparent 2px 6px);
+}
+.h-2.rounded-full > div,
+.h-1\.5.rounded-full > div {
+  border-radius: 0 !important;
+}
+
+/* Camembert : cerclé de noir */
+svg.rounded-full {
+  border: 4px solid rgb(var(--ink));
+}
+
+/* Avatars : cercle cerné */
+header button img,
+header img {
+  outline: 3px solid rgb(var(--ink));
+}
+
+/* Post-it : carré jaune, cerne noir, ombre franche */
+.postit {
+  background: rgb(var(--bh-yellow)) !important;
+  border: 3px solid rgb(var(--ink));
+  box-shadow: 6px 6px 0 rgb(var(--ink)) !important;
+  background-image: none !important;
+}
+
+/* Bulles de discussion : rectangles nets */
+.rounded-2xl {
+  border: 2px solid rgb(var(--ink));
+}
+
+.ui-toast {
+  border: 3px solid rgb(var(--ink)) !important;
+  border-radius: 0 !important;
+  box-shadow: 4px 4px 0 rgb(var(--ink)) !important;
+  font-family: var(--font-body) !important;
+}
+
+/* Petits écrans : en-tête resserré, ombres réduites (pas de défilement horizontal) */
+@media (max-width: 640px) {
+  body > header {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+  body > header > div {
+    gap: 0.5rem !important;
+  }
+  body > header a[href].font-bold {
+    letter-spacing: 0.04em;
+    font-size: 1rem;
+  }
+  .rounded-xl.border,
+  .rounded-2xl.border,
+  section.border {
+    box-shadow: 4px 4px 0 rgb(var(--ink));
+  }
+  main {
+    overflow-x: clip;
+  }
+  body {
+    background-image:
+      radial-gradient(circle at 100% 0, rgb(var(--bh-red)) 0 60px, transparent 61px),
+      radial-gradient(circle at 0 100%, rgb(var(--bh-blue)) 0 80px, transparent 81px),
+      linear-gradient(135deg, transparent 0 calc(100% - 50px), rgb(var(--bh-yellow)) calc(100% - 50px));
+  }
+}

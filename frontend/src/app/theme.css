@@ -1,83 +1,99 @@
-/* Thème visuel : variables lues par tailwind.config.ts + couche décorative propre au thème.
-   Thème par défaut (main) : sombre, ardoise et émeraude. */
+/* Thème « Bauhaus shapes » : papier crème, encre noire, primaires rouge / bleu / jaune,
+   angles droits, cercles, typographie géométrique (Jost, proche de Futura).
+   Les rampes gardent leur rôle d'origine : slate-950 = fond de page, slate-900 = cartes,
+   slate-100 = texte principal, emerald = accent (bleu), rose = alerte (rouge), amber = jaune. */
 :root {
-  --slate-50: 248 250 252;
-  --slate-100: 241 245 249;
-  --slate-200: 226 232 240;
-  --slate-300: 203 213 225;
-  --slate-400: 148 163 184;
-  --slate-500: 100 116 139;
-  --slate-600: 71 85 105;
-  --slate-700: 51 65 85;
-  --slate-800: 30 41 59;
-  --slate-900: 15 23 42;
-  --slate-950: 2 6 23;
-  --emerald-50: 236 253 245;
-  --emerald-100: 209 250 229;
-  --emerald-200: 167 243 208;
-  --emerald-300: 110 231 183;
-  --emerald-400: 52 211 153;
-  --emerald-500: 16 185 129;
-  --emerald-600: 5 150 105;
-  --emerald-700: 4 120 87;
-  --emerald-800: 6 95 70;
-  --emerald-900: 6 78 59;
-  --emerald-950: 2 44 34;
-  --rose-50: 255 241 242;
-  --rose-100: 255 228 230;
-  --rose-200: 254 205 211;
-  --rose-300: 253 164 175;
-  --rose-400: 251 113 133;
-  --rose-500: 244 63 94;
-  --rose-600: 225 29 72;
-  --rose-700: 190 18 60;
-  --rose-800: 159 18 57;
-  --rose-900: 136 19 55;
-  --rose-950: 76 5 25;
-  --amber-50: 255 251 235;
-  --amber-100: 254 243 199;
-  --amber-200: 253 230 138;
-  --amber-300: 252 211 77;
-  --amber-400: 251 191 36;
-  --amber-500: 245 158 11;
-  --amber-600: 217 119 6;
-  --amber-700: 180 83 9;
-  --amber-800: 146 64 14;
-  --amber-900: 120 53 15;
-  --amber-950: 69 26 3;
-  --sky-50: 240 249 255;
-  --sky-100: 224 242 254;
-  --sky-200: 186 230 253;
-  --sky-300: 125 211 252;
-  --sky-400: 56 189 248;
-  --sky-500: 14 165 233;
-  --sky-600: 2 132 199;
-  --sky-700: 3 105 161;
-  --sky-800: 7 89 133;
-  --sky-900: 12 74 110;
-  --sky-950: 8 47 73;
-  --blue-50: 239 246 255;
-  --blue-100: 219 234 254;
-  --blue-200: 191 219 254;
-  --blue-300: 147 197 253;
-  --blue-400: 96 165 250;
-  --blue-500: 59 130 246;
-  --blue-600: 37 99 235;
-  --blue-700: 29 78 216;
-  --blue-800: 30 64 175;
-  --blue-900: 30 58 138;
-  --blue-950: 23 37 84;
-  --white: 255 255 255;
-  --black: 0 0 0;
+  --ink: 17 17 17;
+  --paper: 242 235 221;
+  --bh-red: 215 38 30;
+  --bh-blue: 28 76 160;
+  --bh-yellow: 244 191 38;
 
-  --radius-sm: 0.125rem;
-  --radius: 0.25rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
+  --slate-50: 17 17 17;
+  --slate-100: 17 17 17;
+  --slate-200: 30 30 30;
+  --slate-300: 45 45 45;
+  --slate-400: 70 66 60;
+  --slate-500: 105 99 90;
+  --slate-600: 140 133 121;
+  --slate-700: 17 17 17;
+  --slate-800: 226 216 197;
+  --slate-900: 251 248 241;
+  --slate-950: 242 235 221;
+
+  --emerald-50: 232 238 249;
+  --emerald-100: 225 233 248;
+  --emerald-200: 170 192 230;
+  --emerald-300: 20 56 120;
+  --emerald-400: 28 76 160;
+  --emerald-500: 28 76 160;
+  --emerald-600: 22 60 128;
+  --emerald-700: 18 48 104;
+  --emerald-800: 14 38 82;
+  --emerald-900: 10 28 60;
+  --emerald-950: 6 18 40;
+
+  --rose-50: 252 233 231;
+  --rose-100: 248 212 209;
+  --rose-200: 240 165 160;
+  --rose-300: 160 24 18;
+  --rose-400: 196 32 25;
+  --rose-500: 215 38 30;
+  --rose-600: 180 30 24;
+  --rose-700: 150 24 19;
+  --rose-800: 120 19 15;
+  --rose-900: 90 14 11;
+  --rose-950: 60 9 7;
+
+  --amber-50: 253 246 222;
+  --amber-100: 251 236 189;
+  --amber-200: 244 191 38;
+  --amber-300: 128 90 0;
+  --amber-400: 140 98 0;
+  --amber-500: 244 191 38;
+  --amber-600: 214 164 20;
+  --amber-700: 170 128 10;
+  --amber-800: 120 90 5;
+  --amber-900: 17 17 17;
+  --amber-950: 17 17 17;
+
+  /* Protéines : noir (le quatrième « primaire » du Bauhaus) */
+  --blue-50: 240 240 240;
+  --blue-100: 220 220 220;
+  --blue-200: 180 180 180;
+  --blue-300: 120 120 120;
+  --blue-400: 50 50 50;
+  --blue-500: 17 17 17;
+  --blue-600: 10 10 10;
+  --blue-700: 0 0 0;
+  --blue-800: 0 0 0;
+  --blue-900: 0 0 0;
+  --blue-950: 0 0 0;
+
+  /* Étiquettes cliniques : jaune */
+  --sky-50: 253 246 222;
+  --sky-100: 251 236 189;
+  --sky-200: 248 220 140;
+  --sky-300: 17 17 17;
+  --sky-400: 214 164 20;
+  --sky-500: 244 191 38;
+  --sky-600: 214 164 20;
+  --sky-700: 170 128 10;
+  --sky-800: 120 90 5;
+  --sky-900: 80 60 3;
+  --sky-950: 40 30 2;
+
+  --white: 255 255 255;
+  --black: 17 17 17;
+
+  --radius-sm: 0;
+  --radius: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
   --radius-full: 9999px;
 
-  --font-body: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
-  --font-display: var(--font-body);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --font-body: 'Jost', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Jost', ui-sans-serif, system-ui, sans-serif;
+  --shadow-lg: 6px 6px 0 rgb(var(--ink));
 }
