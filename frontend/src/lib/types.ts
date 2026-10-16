@@ -102,6 +102,8 @@ export interface MealItem {
   mealType: MealType;
   weightInGrams: number;
   food: Food;
+  // Ingrédient d'une recette consommée (null = aliment ajouté seul)
+  loggedRecipe: { id: string; name: string; portions: number; recipeId: string | null } | null;
 }
 
 export interface Notification {
@@ -212,6 +214,7 @@ export interface Recipe {
   name: string;
   instructions: string | null;
   servings: number;
+  creatorId: string;
   ingredients: RecipeIngredient[];
 }
 

@@ -4,13 +4,15 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ChefHat, Loader2, Plus, Trash2 } from 'lucide-react';
+import { ChefHat, Loader2, Plus, Send, Trash2, UserRound, type LucideIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import type { Recipe } from '@/lib/types';
 import RecipeCard from '@/components/RecipeCard';
 
-// Recettes de Clara, à partager aux patients depuis l'onglet Discussions
+// Onglet Recettes.
+// - Clara : ses recettes, à partager aux patients depuis l'onglet Discussions ;
+// - patient : ses recettes et celles envoyées par Clara, consommables directement (journal du jour).
 export default function RecipesPage() {
   const router = useRouter();
   const { session, ready } = useSession();
@@ -19,8 +21,7 @@ export default function RecipesPage() {
 
   useEffect(() => {
     if (ready && !session) router.replace('/login');
-    else if (ready && !isDietitian) router.replace('/');
-  }, [ready, session, isDietitian, router]);
+  }, [ready, session, router]);
 
   const load = useCallback(async () => {
     try {
@@ -31,10 +32,13 @@ export default function RecipesPage() {
   }, []);
 
   useEffect(() => {
-    if (isDietitian) load();
-  }, [isDietitian, load]);
+    if (session) load();
+  }, [session?.user.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!recipes) {
+  const meId = session?.user.id;
+  const onDeleted = (id: string) => setRecipes((l) => l?.filter((x) => x.id !== id) ?? l);
+
+  if (!recipes || !session) {
     return (
       <div className="flex justify-center p-12">
         <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
@@ -46,7 +50,7 @@ export default function RecipesPage() {
     <div className="max-w-5xl mx-auto px-4 pb-10 space-y-5">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-          <ChefHat className="w-6 h-6 text-emerald-400" /> Mes recettes
+          <ChefHat className="w-6 h-6 text-emerald-400" /> {isDietitian ? 'Mes recettes' : 'Recettes'}
         </h1>
         <Link
           href="/recipes/create"
@@ -55,19 +59,63 @@ export default function RecipesPage() {
           <Plus className="w-4 h-4" /> Créer une recette
         </Link>
       </div>
-      <p className="text-sm text-slate-400">
-        Partagez une recette depuis l&apos;onglet Discussions (bouton « Recette » sous le fil) : le patient la voit avec ses valeurs nutritionnelles et peut l&apos;ajouter à son journal.
-      </p>
-
-      {recipes.length === 0 ? (
-        <p className="text-sm text-slate-500">Aucune recette pour le moment.</p>
+      {isDietitian ? (
+        <>
+          <p className="text-sm text-slate-400">
+            Partagez une recette depuis l&apos;onglet Discussions (bouton toque sous le fil) : le patient la voit avec ses valeurs nutritionnelles et peut
+            l&apos;ajouter à son journal.
+          </p>
+          <RecipeGrid recipes={recipes} empty="Aucune recette pour le moment." deletable onDeleted={onDeleted} />
+        </>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {recipes.map((r) => (
-            <RecipeCard key={r.id} recipe={r} actions={<DeleteButton recipe={r} onDeleted={() => setRecipes((l) => l?.filter((x) => x.id !== r.id) ?? l)} />} />
-          ))}
-        </div>
+        <>
+          <RecipeSection title="Envoyées par Clara" Icon={Send}>
+            <RecipeGrid recipes={recipes.filter((r) => r.creatorId !== meId)} empty="Clara ne vous a pas encore envoyé de recette." canLog />
+          </RecipeSection>
+          <RecipeSection title="Mes recettes" Icon={UserRound}>
+            <RecipeGrid recipes={recipes.filter((r) => r.creatorId === meId)} empty="Vous n'avez pas encore créé de recette." canLog deletable onDeleted={onDeleted} />
+          </RecipeSection>
+        </>
       )}
+    </div>
+  );
+}
+
+function RecipeSection({ title, Icon, children }: { title: string; Icon: LucideIcon; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400 flex items-center gap-2">
+        <Icon className="w-4 h-4 text-emerald-400" /> {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function RecipeGrid({
+  recipes,
+  empty,
+  canLog = false,
+  deletable = false,
+  onDeleted,
+}: {
+  recipes: Recipe[];
+  empty: string;
+  canLog?: boolean;
+  deletable?: boolean;
+  onDeleted?: (id: string) => void;
+}) {
+  if (recipes.length === 0) return <p className="text-sm text-slate-500">{empty}</p>;
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 items-start">
+      {recipes.map((r) => (
+        <RecipeCard
+          key={r.id}
+          recipe={r}
+          canLog={canLog}
+          actions={deletable && onDeleted ? <DeleteButton recipe={r} onDeleted={() => onDeleted(r.id)} /> : undefined}
+        />
+      ))}
     </div>
   );
 }

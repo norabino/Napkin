@@ -120,7 +120,11 @@ async function fetchJson(url: string) {
   return res.json();
 }
 
-const mealItemInclude = { food: true } satisfies Prisma.MealItemInclude;
+// loggedRecipe : la ligne vient d'une recette consommée (regroupée dans un encart côté front)
+const mealItemInclude = {
+  food: true,
+  loggedRecipe: { select: { id: true, name: true, portions: true, recipeId: true } },
+} satisfies Prisma.MealItemInclude;
 
 // Photo envoyée en data URL ("data:image/jpeg;base64,...") : type autorisé, taille
 // raisonnable et signature binaire cohérente avec le type annoncé.
@@ -393,6 +397,17 @@ app.delete('/api/logs/items/:itemId', requireAuth(), async (req, res) => {
     where: { id: param(req, 'itemId'), dailyLog: { userId: currentUser(req).id } },
   });
   if (result.count === 0) return res.status(404).json({ error: 'Élément introuvable.' });
+  // Une recette dont on a retiré tous les ingrédients disparaît du journal
+  await prisma.loggedRecipe.deleteMany({ where: { dailyLog: { userId: currentUser(req).id }, items: { none: {} } } });
+  return res.status(204).end();
+});
+
+// Retire du journal une recette consommée (tous ses ingrédients)
+app.delete('/api/logs/recipes/:loggedRecipeId', requireAuth(), async (req, res) => {
+  const result = await prisma.loggedRecipe.deleteMany({
+    where: { id: param(req, 'loggedRecipeId'), dailyLog: { userId: currentUser(req).id } },
+  });
+  if (result.count === 0) return res.status(404).json({ error: 'Recette introuvable dans le journal.' });
   return res.status(204).end();
 });
 
@@ -400,6 +415,7 @@ app.delete('/api/logs/:date', requireAuth(), async (req, res) => {
   const day = parseDay(param(req, 'date'));
   if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
 
+  await prisma.loggedRecipe.deleteMany({ where: { dailyLog: { userId: currentUser(req).id, date: day } } });
   const result = await prisma.mealItem.deleteMany({
     where: { dailyLog: { userId: currentUser(req).id, date: day } },
   });
@@ -706,22 +722,27 @@ app.post('/api/notifications/read-all', requireAuth(), requireRole('DIETITIAN'),
 });
 
 // ---------------------------------------------------------------------------
-// Recettes : créées par Clara, partagées aux patients dans les discussions
+// Recettes : créées par Clara (partagées dans les discussions) ou par le patient (pour lui seul)
 // ---------------------------------------------------------------------------
 const recipeInclude = {
   ingredients: { include: { food: true }, orderBy: { weightInGrams: 'desc' } },
 } satisfies Prisma.RecipeInclude;
 
-app.get('/api/recipes', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+// Clara : ses recettes ; patient : les siennes + celles que Clara lui a envoyées
+app.get('/api/recipes', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
   const recipes = await prisma.recipe.findMany({
-    where: { creatorId: currentUser(req).id },
+    where:
+      me.role === 'DIETITIAN'
+        ? { creatorId: me.id }
+        : { OR: [{ creatorId: me.id }, { messages: { some: { receiverId: me.id } } }] },
     include: recipeInclude,
     orderBy: { name: 'asc' },
   });
   return res.json(recipes);
 });
 
-app.post('/api/recipes', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+app.post('/api/recipes', requireAuth(), async (req, res) => {
   const { name, instructions, ingredients } = req.body ?? {};
 
   if (typeof name !== 'string' || !name.trim()) {
@@ -762,8 +783,9 @@ app.post('/api/recipes', requireAuth(), requireRole('DIETITIAN'), async (req, re
   return res.status(201).json(newRecipe);
 });
 
-// Suppression : les messages qui la partageaient restent, sans carte recette (recipeId → NULL)
-app.delete('/api/recipes/:id', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+// Suppression (par son auteur) : les messages qui la partageaient restent, sans carte recette,
+// et les recettes déjà consommées gardent leur nom dans le journal (recipeId → NULL)
+app.delete('/api/recipes/:id', requireAuth(), async (req, res) => {
   const result = await prisma.recipe.deleteMany({ where: { id: param(req, 'id'), creatorId: currentUser(req).id } });
   if (result.count === 0) return res.status(404).json({ error: 'Recette introuvable.' });
   return res.status(204).end();
@@ -795,20 +817,25 @@ app.post('/api/recipes/:id/log', requireAuth(), async (req, res) => {
     update: {},
   });
   const factor = portions / recipe.servings;
-  const items = await prisma.$transaction(
-    recipe.ingredients.map((ing) =>
-      prisma.mealItem.create({
-        data: {
+  const logged = await prisma.loggedRecipe.create({
+    data: {
+      dailyLogId: log.id,
+      recipeId: recipe.id,
+      name: recipe.name,
+      portions,
+      mealType: mealType ?? 'LUNCH',
+      items: {
+        create: recipe.ingredients.map((ing) => ({
           dailyLogId: log.id,
           foodId: ing.foodId,
           weightInGrams: Math.round(ing.weightInGrams * factor * 10) / 10,
-          ...(mealType ? { mealType } : {}),
-        },
-        include: mealItemInclude,
-      })
-    )
-  );
-  return res.status(201).json(items);
+          mealType: mealType ?? 'LUNCH',
+        })),
+      },
+    },
+    include: { items: { include: mealItemInclude } },
+  });
+  return res.status(201).json(logged.items);
 });
 
 // ---------------------------------------------------------------------------

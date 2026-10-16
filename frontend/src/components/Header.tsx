@@ -48,7 +48,7 @@ export default function Header() {
       ? { href: home, label: 'Tableau de bord', Icon: LayoutDashboard }
       : { href: home, label: 'Journal', Icon: NotebookText },
     { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread },
-    ...(user.role === 'DIETITIAN' ? [{ href: '/recipes', label: 'Recettes', Icon: ChefHat, badge: 0 }] : []),
+    { href: '/recipes', label: 'Recettes', Icon: ChefHat, badge: 0 },
   ];
 
   // Le patient change sa photo en cliquant sur son avatar

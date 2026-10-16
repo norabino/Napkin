@@ -1,14 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Search, Utensils, Loader2, Plus, RotateCcw, Trash2, X, Calculator, PieChart, Lightbulb } from 'lucide-react';
+import { Search, Utensils, Loader2, Plus, RotateCcw, X, Calculator, PieChart, Lightbulb, ChefHat } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSession, updateSessionUser, useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import NutrientTracking from '@/components/NutrientTracking';
 import NextAppointmentCard from '@/components/NextAppointmentCard';
+import DayJournal from '@/components/DayJournal';
 import {
   defaultMealType,
   MEAL_LABELS,
@@ -194,6 +196,17 @@ export default function Dashboard() {
     setItems((prev) => prev.filter((item) => item.id !== id));
     try {
       await apiFetch(`/api/logs/items/${id}`, { method: 'DELETE' });
+    } catch (err: any) {
+      setItems(previous);
+      toast.error(`Suppression impossible : ${err.message}`);
+    }
+  };
+
+  const handleRemoveRecipe = async (loggedRecipeId: string) => {
+    const previous = items;
+    setItems((prev) => prev.filter((item) => item.loggedRecipe?.id !== loggedRecipeId));
+    try {
+      await apiFetch(`/api/logs/recipes/${loggedRecipeId}`, { method: 'DELETE' });
     } catch (err: any) {
       setItems(previous);
       toast.error(`Suppression impossible : ${err.message}`);
@@ -419,7 +432,15 @@ export default function Dashboard() {
 
       {/* Journal */}
       <section className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
-        <h2 className="text-lg font-semibold text-slate-100">Aliments consommés aujourd'hui</h2>
+        <div className="flex flex-wrap justify-between items-center gap-2">
+          <h2 className="text-lg font-semibold text-slate-100">Consommé aujourd&apos;hui</h2>
+          <Link
+            href="/recipes"
+            className="text-xs font-medium bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 px-3 py-1.5 rounded-lg flex items-center gap-1.5"
+          >
+            <ChefHat className="w-3.5 h-3.5" /> Ajouter une recette
+          </Link>
+        </div>
 
         {logLoading ? (
           <div className="flex justify-center py-4">
@@ -428,31 +449,7 @@ export default function Dashboard() {
         ) : items.length === 0 ? (
           <p className="text-sm text-slate-500 py-4 text-center">Aucun aliment enregistré pour le moment.</p>
         ) : (
-          <div className="divide-y divide-slate-800">
-            {items.map((item) => {
-              const m = portionMacros(item.food, item.weightInGrams);
-              return (
-                <div key={item.id} className="py-3 flex justify-between items-center">
-                  <div>
-                    <div className="font-medium text-sm text-slate-200">
-                      {item.food.name} <span className="text-xs text-emerald-400">({item.weightInGrams}g)</span>
-                      <span className="ml-2 text-[10px] uppercase tracking-wide text-slate-500">{MEAL_LABELS[item.mealType]}</span>
-                    </div>
-                    <div className="text-xs text-slate-400">
-                      {Math.round(m.calories)} kcal | P: {m.proteins.toFixed(1)}g • G: {m.carbs.toFixed(1)}g • L: {m.fats.toFixed(1)}g
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleRemoveItem(item.id)}
-                    className="p-1.5 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
-                    aria-label="Supprimer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <DayJournal items={items} onRemoveItem={handleRemoveItem} onRemoveRecipe={handleRemoveRecipe} />
         )}
       </section>
     </div>

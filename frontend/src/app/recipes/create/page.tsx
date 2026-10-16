@@ -31,10 +31,8 @@ export default function CreateRecipe() {
   const [success, setSuccess] = useState(false);
   const [saveError, setSaveError] = useState('');
 
-  // Les recettes sont créées par Clara (puis partagées aux patients dans les discussions)
   useEffect(() => {
     if (ready && !session) router.replace('/login');
-    else if (ready && session?.user.role !== 'DIETITIAN') router.replace('/');
   }, [ready, session, router]);
 
   const backHref = '/recipes';

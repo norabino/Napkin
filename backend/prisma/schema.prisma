@@ -152,7 +152,8 @@ model DailyLog {
   userId    String
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  items     MealItem[]
+  items         MealItem[]
+  loggedRecipes LoggedRecipe[]
 
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
@@ -171,6 +172,10 @@ model MealItem {
 
   mealType      MealType @default(LUNCH)
   weightInGrams Float
+
+  // Ligne issue d'une recette consommée : regroupée dans un encart sur le journal
+  loggedRecipeId String?
+  loggedRecipe   LoggedRecipe? @relation(fields: [loggedRecipeId], references: [id], onDelete: Cascade)
 
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -206,11 +211,29 @@ model Recipe {
 
   ingredients  RecipeIngredient[]
   messages     Message[]
+  logged       LoggedRecipe[]
 
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
 
   @@map("recipes")
+}
+
+// Recette consommée un jour donné : ses ingrédients sont des MealItem (loggedRecipeId).
+// Le nom est figé (la recette peut être supprimée ensuite : recipeId → NULL).
+model LoggedRecipe {
+  id         String     @id @default(uuid())
+  dailyLogId String
+  dailyLog   DailyLog   @relation(fields: [dailyLogId], references: [id], onDelete: Cascade)
+  recipeId   String?
+  recipe     Recipe?    @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  name       String
+  portions   Float
+  mealType   MealType
+  items      MealItem[]
+  createdAt  DateTime   @default(now())
+
+  @@map("logged_recipes")
 }
 
 model RecipeIngredient {
