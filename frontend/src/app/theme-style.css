@@ -1,1 +1,303 @@
-/* Couche décorative du thème (chargée après les utilitaires Tailwind). Vide pour le thème par défaut. */
+/* Risograph Print — couche décorative.
+   Grain de papier, trames de demi-teinte, décalage de repérage (ombres roses décalées),
+   surimpressions en multiply, photos monochromes. */
+
+:root {
+  /* grain : bruit fractal SVG */
+  --riso-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.24 0 0 0 0 0.21 0 0 0 0 0.18 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* trame de points (demi-teinte) */
+  --riso-dots: radial-gradient(circle, currentColor 1.1px, transparent 1.4px);
+}
+
+body {
+  background-color: rgb(var(--riso-paper));
+  color: rgb(var(--riso-ink));
+}
+/* Grain par-dessus toute la page (n'intercepte pas les clics) */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background-image: var(--riso-grain);
+  opacity: 0.4;
+  mix-blend-mode: multiply;
+}
+/* Grand disque rose en demi-teinte, imprimé en fond */
+body::before {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  width: 520px;
+  height: 520px;
+  right: -180px;
+  bottom: -200px;
+  border-radius: 9999px;
+  color: rgb(var(--riso-pink) / 0.35);
+  background-image: var(--riso-dots);
+  background-size: 7px 7px;
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+  font-weight: 400 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  color: rgb(var(--riso-blue)) !important;
+  /* repérage décalé : le passage rose ne tombe pas pile sous le bleu */
+  text-shadow: 2px 2px 0 rgb(var(--riso-pink) / 0.75);
+}
+h1 {
+  font-size: 1.9rem !important;
+  line-height: 1.05;
+}
+h2 {
+  font-size: 1.05rem !important;
+}
+h3 {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+h1 svg,
+h2 svg {
+  color: rgb(var(--riso-pink)) !important;
+  filter: none;
+}
+
+/* En-tête : aplat bleu avec trame, texte en réserve (couleur papier) */
+body > header {
+  background-color: rgb(var(--riso-blue)) !important;
+  border-bottom: 0 !important;
+  position: relative;
+  color: rgb(var(--riso-paper));
+}
+body > header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: rgb(var(--riso-ink) / 0.35);
+  background-image: var(--riso-dots);
+  background-size: 5px 5px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 30%, #000);
+  mask-image: linear-gradient(90deg, transparent 30%, #000);
+}
+body > header::after {
+  /* filet rose décalé sous le bandeau */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  height: 6px;
+  background: rgb(var(--riso-pink) / 0.85);
+  mix-blend-mode: multiply;
+}
+body > header [class] {
+  color: rgb(var(--riso-paper)) !important;
+  position: relative;
+}
+body > header a[href].font-bold {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.4rem;
+  text-transform: uppercase;
+  text-shadow: 3px 2px 0 rgb(var(--riso-pink));
+}
+body > header nav a {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  font-size: 0.75rem !important;
+}
+body > header nav a[aria-current='page'] {
+  background: rgb(var(--riso-yellow)) !important;
+  mix-blend-mode: normal;
+}
+body > header nav a[aria-current='page'],
+body > header nav a[aria-current='page'] [class] {
+  color: rgb(var(--riso-ink)) !important;
+}
+body > header nav a:hover {
+  background: rgb(var(--riso-paper) / 0.15) !important;
+}
+
+/* Cartes : papier, filet bleu, ombre rose décalée (repérage) */
+.rounded-xl.border,
+.rounded-2xl.border,
+section.border {
+  border: 2px solid rgb(var(--riso-blue)) !important;
+  box-shadow: 6px 6px 0 rgb(var(--riso-pink) / 0.7);
+}
+main section.border {
+  position: relative;
+}
+/* Coin tramé en surimpression sur chaque section */
+main section.border::after {
+  content: '';
+  position: absolute;
+  top: -22px;
+  right: -22px;
+  width: 54px;
+  height: 54px;
+  pointer-events: none;
+  border-radius: 9999px;
+  color: rgb(var(--riso-yellow));
+  background-image: var(--riso-dots);
+  background-size: 6px 6px;
+  mix-blend-mode: multiply;
+  opacity: 0.9;
+}
+main section.border:nth-of-type(even)::after {
+  color: rgb(var(--riso-pink) / 0.6);
+  border-radius: 0;
+  transform: rotate(12deg);
+}
+/* Cartes imbriquées : simple filet fin, pas d'ombre */
+section .rounded-xl.border,
+section .rounded-lg.border,
+.rounded-xl.border .rounded-lg.border {
+  border: 1.5px solid rgb(var(--riso-blue) / 0.55) !important;
+  box-shadow: none;
+}
+.divide-slate-800 > * {
+  border-color: rgb(var(--riso-blue) / 0.25) !important;
+}
+
+/* Chiffres et petites mentions en mono */
+.text-xs,
+.text-\[10px\],
+.text-\[11px\] {
+  font-family: var(--font-mono);
+  letter-spacing: -0.01em;
+}
+.text-xl.font-bold,
+.text-base.font-bold {
+  font-family: var(--font-display);
+  font-weight: 400;
+}
+
+/* Champs : papier clair, filet d'encre */
+input:not([type='checkbox']):not([type='file']),
+select,
+textarea:not(.postit) {
+  border: 2px solid rgb(var(--riso-ink)) !important;
+  background-color: rgb(245 240 230) !important;
+}
+input:focus,
+select:focus,
+textarea:not(.postit):focus {
+  outline: none;
+  box-shadow: 4px 4px 0 rgb(var(--riso-yellow));
+}
+
+/* Boutons : aplat bleu, texte en réserve, rose décalé */
+button.bg-emerald-500,
+a.bg-emerald-500,
+button[class*='bg-emerald-500 '] {
+  font-family: var(--font-mono);
+  font-weight: 700 !important;
+  text-transform: uppercase;
+  border: 0 !important;
+  color: rgb(245 240 230) !important;
+  box-shadow: 4px 4px 0 rgb(var(--riso-pink) / 0.8);
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+button.bg-emerald-500:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 6px 6px 0 rgb(var(--riso-pink) / 0.8);
+}
+button.bg-emerald-500:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 rgb(var(--riso-pink) / 0.8);
+}
+button.bg-slate-800,
+a.bg-slate-800 {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  border: 2px solid rgb(var(--riso-blue)) !important;
+  background: transparent !important;
+}
+
+/* Jauges : rail tramé, encre en multiply */
+.h-2.rounded-full:not(.w-2),
+.h-1\.5.rounded-full {
+  height: 10px !important;
+  border-radius: 0 !important;
+  background-color: transparent !important;
+  color: rgb(var(--riso-blue) / 0.45);
+  background-image: var(--riso-dots);
+  background-size: 4px 4px;
+  outline: 1.5px solid rgb(var(--riso-blue) / 0.6);
+}
+.h-2.rounded-full:not(.w-2) > div,
+.h-1\.5.rounded-full > div {
+  mix-blend-mode: multiply;
+}
+
+/* Camembert : encres en surimpression, contour rose décalé */
+svg.rounded-full path {
+  mix-blend-mode: multiply;
+}
+svg.rounded-full {
+  filter: drop-shadow(5px 4px 0 rgb(var(--riso-pink) / 0.6));
+}
+svg.rounded-full circle {
+  fill: rgb(var(--riso-blue) / 0.12) !important;
+}
+
+/* Photos : monochrome contrasté, façon tirage riso */
+img {
+  filter: grayscale(1) contrast(1.25) brightness(1.05);
+  mix-blend-mode: multiply;
+}
+
+/* Post-it : aplat jaune, grain, repérage rose */
+.postit {
+  background-color: rgb(255 236 40) !important;
+  background-image: none !important;
+  color: rgb(var(--riso-ink)) !important;
+  box-shadow: 6px 6px 0 rgb(var(--riso-pink) / 0.7) !important;
+  border-radius: 0 !important;
+}
+
+/* Bulles de discussion */
+.rounded-2xl {
+  border: 2px solid rgb(var(--riso-blue) / 0.8);
+  box-shadow: 3px 3px 0 rgb(var(--riso-pink) / 0.6);
+}
+
+.ui-toast {
+  background: rgb(245 240 230) !important;
+  color: rgb(var(--riso-ink)) !important;
+  border: 2px solid rgb(var(--riso-blue)) !important;
+  border-radius: 0 !important;
+  box-shadow: 5px 5px 0 rgb(var(--riso-pink) / 0.8) !important;
+  font-family: var(--font-body) !important;
+}
+
+@media (max-width: 640px) {
+  body > header {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+  body > header > div {
+    gap: 0.5rem !important;
+  }
+  body > header a[href].font-bold {
+    font-size: 1.05rem;
+  }
+  h1 {
+    font-size: 1.45rem !important;
+  }
+  .rounded-xl.border,
+  section.border {
+    box-shadow: 4px 4px 0 rgb(var(--riso-pink) / 0.7);
+  }
+  main {
+    overflow-x: clip;
+  }
+}

@@ -1,83 +1,98 @@
-/* Thème visuel : variables lues par tailwind.config.ts + couche décorative propre au thème.
-   Thème par défaut (main) : sombre, ardoise et émeraude. */
+/* Thème « Risograph Print » : encres d'aplat translucides sur papier recyclé grisé.
+   Encres : bleu riso (accent), rose fluo (alertes, repérage), jaune, orange (protéines),
+   violet (étiquettes) ; texte en bleu « fédéral ».
+   Rôles des rampes inchangés : slate-950 = papier de fond, slate-900 = cartes, slate-100 = texte. */
 :root {
-  --slate-50: 248 250 252;
-  --slate-100: 241 245 249;
-  --slate-200: 226 232 240;
-  --slate-300: 203 213 225;
-  --slate-400: 148 163 184;
-  --slate-500: 100 116 139;
-  --slate-600: 71 85 105;
-  --slate-700: 51 65 85;
-  --slate-800: 30 41 59;
-  --slate-900: 15 23 42;
-  --slate-950: 2 6 23;
-  --emerald-50: 236 253 245;
-  --emerald-100: 209 250 229;
-  --emerald-200: 167 243 208;
-  --emerald-300: 110 231 183;
-  --emerald-400: 52 211 153;
-  --emerald-500: 16 185 129;
-  --emerald-600: 5 150 105;
-  --emerald-700: 4 120 87;
-  --emerald-800: 6 95 70;
-  --emerald-900: 6 78 59;
-  --emerald-950: 2 44 34;
-  --rose-50: 255 241 242;
-  --rose-100: 255 228 230;
-  --rose-200: 254 205 211;
-  --rose-300: 253 164 175;
-  --rose-400: 251 113 133;
-  --rose-500: 244 63 94;
-  --rose-600: 225 29 72;
-  --rose-700: 190 18 60;
-  --rose-800: 159 18 57;
-  --rose-900: 136 19 55;
-  --rose-950: 76 5 25;
-  --amber-50: 255 251 235;
-  --amber-100: 254 243 199;
-  --amber-200: 253 230 138;
-  --amber-300: 252 211 77;
-  --amber-400: 251 191 36;
-  --amber-500: 245 158 11;
-  --amber-600: 217 119 6;
-  --amber-700: 180 83 9;
-  --amber-800: 146 64 14;
-  --amber-900: 120 53 15;
-  --amber-950: 69 26 3;
-  --sky-50: 240 249 255;
-  --sky-100: 224 242 254;
-  --sky-200: 186 230 253;
-  --sky-300: 125 211 252;
-  --sky-400: 56 189 248;
-  --sky-500: 14 165 233;
-  --sky-600: 2 132 199;
-  --sky-700: 3 105 161;
-  --sky-800: 7 89 133;
-  --sky-900: 12 74 110;
-  --sky-950: 8 47 73;
-  --blue-50: 239 246 255;
-  --blue-100: 219 234 254;
-  --blue-200: 191 219 254;
-  --blue-300: 147 197 253;
-  --blue-400: 96 165 250;
-  --blue-500: 59 130 246;
-  --blue-600: 37 99 235;
-  --blue-700: 29 78 216;
-  --blue-800: 30 64 175;
-  --blue-900: 30 58 138;
-  --blue-950: 23 37 84;
-  --white: 255 255 255;
-  --black: 0 0 0;
+  --riso-paper: 226 219 203;
+  --riso-blue: 0 120 191;
+  --riso-pink: 255 72 176;
+  --riso-yellow: 255 232 0;
+  --riso-ink: 31 42 77;
 
-  --radius-sm: 0.125rem;
-  --radius: 0.25rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
+  --slate-50: 20 28 56;
+  --slate-100: 31 42 77;
+  --slate-200: 45 58 98;
+  --slate-300: 62 76 118;
+  --slate-400: 88 98 130;
+  --slate-500: 118 124 146;
+  --slate-600: 150 150 160;
+  --slate-700: 31 42 77;
+  --slate-800: 214 206 189;
+  --slate-900: 239 233 220;
+  --slate-950: 226 219 203;
+
+  --emerald-50: 220 238 250;
+  --emerald-100: 245 240 230;
+  --emerald-200: 150 200 235;
+  --emerald-300: 0 88 145;
+  --emerald-400: 0 104 170;
+  --emerald-500: 0 120 191;
+  --emerald-600: 0 100 165;
+  --emerald-700: 0 85 140;
+  --emerald-800: 0 65 110;
+  --emerald-900: 0 45 80;
+  --emerald-950: 0 30 55;
+
+  --rose-50: 255 230 242;
+  --rose-100: 255 205 230;
+  --rose-200: 255 160 210;
+  --rose-300: 196 22 118;
+  --rose-400: 224 36 140;
+  --rose-500: 255 72 176;
+  --rose-600: 230 50 150;
+  --rose-700: 190 35 120;
+  --rose-800: 150 25 95;
+  --rose-900: 110 18 70;
+  --rose-950: 70 10 45;
+
+  --amber-50: 255 252 220;
+  --amber-100: 255 246 170;
+  --amber-200: 255 232 0;
+  --amber-300: 140 110 0;
+  --amber-400: 150 118 0;
+  --amber-500: 255 220 0;
+  --amber-600: 230 195 0;
+  --amber-700: 190 160 0;
+  --amber-800: 140 115 0;
+  --amber-900: 31 42 77;
+  --amber-950: 31 42 77;
+
+  --blue-50: 255 236 225;
+  --blue-100: 255 210 190;
+  --blue-200: 255 170 140;
+  --blue-300: 240 120 70;
+  --blue-400: 255 108 47;
+  --blue-500: 255 108 47;
+  --blue-600: 230 90 35;
+  --blue-700: 195 70 25;
+  --blue-800: 150 55 20;
+  --blue-900: 110 40 15;
+  --blue-950: 70 25 10;
+
+  --sky-50: 240 232 250;
+  --sky-100: 225 210 245;
+  --sky-200: 200 180 235;
+  --sky-300: 110 70 170;
+  --sky-400: 125 85 190;
+  --sky-500: 157 122 210;
+  --sky-600: 135 100 195;
+  --sky-700: 110 80 165;
+  --sky-800: 85 60 130;
+  --sky-900: 60 42 95;
+  --sky-950: 40 28 65;
+
+  --white: 245 240 230;
+  --black: 31 42 77;
+
+  --radius-sm: 2px;
+  --radius: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
+  --radius-2xl: 6px;
   --radius-full: 9999px;
 
-  --font-body: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
-  --font-display: var(--font-body);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --font-body: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Archivo Black', 'Space Grotesk', ui-sans-serif, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+  --shadow-lg: 5px 5px 0 rgb(var(--riso-pink) / 0.85);
 }
