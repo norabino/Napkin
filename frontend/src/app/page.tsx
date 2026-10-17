@@ -519,10 +519,10 @@ function MacroPieSection({
       <div className="flex flex-col sm:flex-row items-center justify-around gap-6 pt-2">
         <div className="relative w-48 h-48 flex-shrink-0 flex items-center justify-center">
           <svg viewBox="0 0 200 200" className="w-full h-full rounded-full overflow-hidden">
-            <circle cx="100" cy="100" r="100" fill="#1e293b" />
-            {pRatio > 0 && <path d={getSlicePath(0, a1)} fill="#3b82f6" />}
-            {cRatio > 0 && <path d={getSlicePath(a1, a2)} fill="#f59e0b" />}
-            {fRatio > 0 && <path d={getSlicePath(a2, a3)} fill="#f43f5e" />}
+            <circle cx="100" cy="100" r="100" className="fill-slate-800" />
+            {pRatio > 0 && <path d={getSlicePath(0, a1)} className="fill-blue-500" />}
+            {cRatio > 0 && <path d={getSlicePath(a1, a2)} className="fill-amber-500" />}
+            {fRatio > 0 && <path d={getSlicePath(a2, a3)} className="fill-rose-500" />}
           </svg>
 
           {consumedKcal === 0 && (
