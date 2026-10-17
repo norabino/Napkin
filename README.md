@@ -20,6 +20,6 @@ docker compose up --build -d frontend   # seul le frontend change, la base est c
 
 ## Les autres thèmes
 
-[Bauhaus shapes](https://github.com/norabino/appli/tree/design/bauhaus-shapes) · [Clay 3D](https://github.com/norabino/appli/tree/design/clay-3d) · [Risograph Print](https://github.com/norabino/appli/tree/design/risograph-print) · [Paper cutout](https://github.com/norabino/appli/tree/design/paper-cutout) — galerie complète sur [`main`](https://github.com/norabino/appli#thèmes-visuels).
+[Bauhaus shapes](https://github.com/norabino/appli/tree/design/bauhaus-shapes) · [Clay 3D](https://github.com/norabino/appli/tree/design/clay-3d) · [Risograph Print](https://github.com/norabino/appli/tree/design/risograph-print) · [Paper cutout](https://github.com/norabino/appli/tree/design/paper-cutout).
 
 Documentation du projet : [CLAUDE.md](CLAUDE.md).
