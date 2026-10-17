@@ -116,6 +116,7 @@ model User {
   recipesCreated          Recipe[]      @relation("RecipesCreated")
   recipesReceived         RecipeShare[]
   shoppingItems           ShoppingItem[]
+  activities              Activity[]
   appointmentsAsPatient   Appointment[] @relation("PatientAppointments")
   appointmentsAsDietitian Appointment[] @relation("DietitianAppointments")
   appointmentsProposed    Appointment[] @relation("AppointmentsProposed")
@@ -354,6 +355,19 @@ model WeightEntry {
 
   @@index([userId, date])
   @@map("weight_entries")
+}
+
+// Activité sportive régulière déclarée par le patient (« Yoga » · 90 min), visible par Clara
+model Activity {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  minutes   Int
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("activities")
 }
 
 // CABINET : pesée de Clara (ou balance du cabinet), recalcule MB / AET ; HOME : pesée maison du patient (affichée seulement)

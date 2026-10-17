@@ -598,13 +598,14 @@ app.get('/api/users/:id', requireAuth(), requireRole('DIETITIAN'), async (req, r
     select: {
       ...patientSelect,
       weightEntries: { orderBy: { date: 'asc' }, select: weightSelect },
+      activities: { orderBy: { createdAt: 'asc' }, select: activitySelect },
       notesAbout: { orderBy: { createdAt: 'desc' }, select: { id: true, content: true, createdAt: true, updatedAt: true } },
     },
   });
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
 
-  const { weightEntries, notesAbout, ...profile } = patient;
-  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout, nutrientTargets: nutrientTargets(profile), settings: settingsOf(profile) });
+  const { weightEntries, notesAbout, activities, ...profile } = patient;
+  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout, activities, nutrientTargets: nutrientTargets(profile), settings: settingsOf(profile) });
 });
 
 // Repères et répartition des macros d'un patient (surcharges de Clara + valeurs standard)
@@ -823,6 +824,41 @@ app.post('/api/me/weights', requireAuth(), async (req, res) => {
 app.delete('/api/me/weights/:entryId', requireAuth(), async (req, res) => {
   const result = await prisma.weightEntry.deleteMany({ where: { id: param(req, 'entryId'), userId: currentUser(req).id, source: 'HOME' } });
   if (result.count === 0) return res.status(404).json({ error: 'Pesée introuvable (seules vos pesées maison peuvent être supprimées).' });
+  return res.status(204).end();
+});
+
+// Activité sportive régulière du patient : { name, minutes }
+const activitySelect = { id: true, name: true, minutes: true } satisfies Prisma.ActivitySelect;
+function parseActivity(body: any): { name: string; minutes: number } | { error: string } {
+  const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : '';
+  const minutes = toNumber(body?.minutes);
+  if (!name) return { error: 'Nom de l’activité requis.' };
+  if (!(Number.isInteger(minutes) && minutes >= 5 && minutes <= 1440)) return { error: 'Durée invalide (5 min à 24 h).' };
+  return { name, minutes };
+}
+
+app.get('/api/me/activities', requireAuth(), async (req, res) => {
+  return res.json(await prisma.activity.findMany({ where: { userId: currentUser(req).id }, orderBy: { createdAt: 'asc' }, select: activitySelect }));
+});
+
+app.post('/api/me/activities', requireAuth(), async (req, res) => {
+  const a = parseActivity(req.body);
+  if ('error' in a) return res.status(400).json({ error: a.error });
+  if ((await prisma.activity.count({ where: { userId: currentUser(req).id } })) >= 20) return res.status(400).json({ error: '20 activités maximum.' });
+  return res.status(201).json(await prisma.activity.create({ data: { userId: currentUser(req).id, ...a }, select: activitySelect }));
+});
+
+app.put('/api/me/activities/:activityId', requireAuth(), async (req, res) => {
+  const a = parseActivity(req.body);
+  if ('error' in a) return res.status(400).json({ error: a.error });
+  const result = await prisma.activity.updateMany({ where: { id: param(req, 'activityId'), userId: currentUser(req).id }, data: a });
+  if (result.count === 0) return res.status(404).json({ error: 'Activité introuvable.' });
+  return res.json({ id: param(req, 'activityId'), ...a });
+});
+
+app.delete('/api/me/activities/:activityId', requireAuth(), async (req, res) => {
+  const result = await prisma.activity.deleteMany({ where: { id: param(req, 'activityId'), userId: currentUser(req).id } });
+  if (result.count === 0) return res.status(404).json({ error: 'Activité introuvable.' });
   return res.status(204).end();
 });
 

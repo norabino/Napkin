@@ -91,6 +91,20 @@ export interface WeightEntry {
   source: 'CABINET' | 'HOME'; // cabinet (Clara) : recalcule MB / AET ; maison (patient) : affichée seulement
 }
 
+// Activité sportive régulière du patient
+export interface Activity {
+  id: string;
+  name: string;
+  minutes: number;
+}
+
+// 90 → « 1 h 30 », 45 → « 45 min »
+export const formatDuration = (minutes: number) => {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h === 0 ? `${m} min` : m === 0 ? `${h} h` : `${h} h ${String(m).padStart(2, '0')}`;
+};
+
 export interface PatientNote {
   id: string;
   content: string;
@@ -103,6 +117,7 @@ export interface PatientDetail {
   patient: User & { createdAt: string };
   weights: WeightEntry[];
   notes: PatientNote[];
+  activities: Activity[];
   nutrientTargets: NutrientTarget[];
   settings: NutritionSettings;
 }

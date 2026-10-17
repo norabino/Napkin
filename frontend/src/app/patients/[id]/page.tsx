@@ -23,6 +23,7 @@ import {
   type WeightEntry,
 } from '@/lib/types';
 import WeightPanel from '@/components/WeightPanel';
+import ActivitiesCard from '@/components/ActivitiesCard';
 import Avatar from '@/components/Avatar';
 import NutrientTracking from '@/components/NutrientTracking';
 import AppointmentsPanel from '@/components/AppointmentsPanel';
@@ -154,6 +155,7 @@ export default function PatientPage() {
         deletePath={(w) => (w.source === 'CABINET' && weights.filter((x) => x.source === 'CABINET').length <= 1 ? null : `/api/users/${patient.id}/weights/${w.id}`)}
         onChange={load}
       />
+      <ActivitiesCard activities={data.activities} />
       <ReminderPostIt patientId={patient.id} initial={patient.pinnedReminder} />
       <NotesSection patientId={patient.id} notes={notes} onChange={(n) => setData((d) => (d ? { ...d, notes: n } : d))} />
     </div>
