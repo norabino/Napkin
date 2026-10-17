@@ -12,6 +12,7 @@ import {
   bmi,
   bmiCategory,
   portionMacros,
+  sumMacros,
   todayKey,
   type MealItem,
   type NutrientTarget,
@@ -174,7 +175,8 @@ function ProfileStats({ patient, weights }: { patient: User; weights: WeightEntr
       </div>
       <p className="text-sm text-slate-400">
         Objectifs journaliers : <span className="text-slate-200">P {patient.targetProteins} g</span> ·{' '}
-        <span className="text-slate-200">G {patient.targetCarbs} g</span> · <span className="text-slate-200">L {patient.targetFats} g</span>
+        <span className="text-slate-200">G {patient.targetCarbs} g</span> · <span className="text-slate-200">L {patient.targetFats} g</span> ·{' '}
+        <span className="text-slate-200">Fibres {patient.targetFiber} g</span>
       </p>
     </section>
   );
@@ -274,13 +276,7 @@ function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTar
 
   if (!items) return null;
 
-  const totals = items.reduce(
-    (acc, item) => {
-      const m = portionMacros(item.food, item.weightInGrams);
-      return { calories: acc.calories + m.calories, proteins: acc.proteins + m.proteins, carbs: acc.carbs + m.carbs, fats: acc.fats + m.fats };
-    },
-    { calories: 0, proteins: 0, carbs: 0, fats: 0 }
-  );
+  const totals = sumMacros(items);
 
   return (
     <>
@@ -295,7 +291,7 @@ function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTar
             <p className="text-sm text-slate-400">
               <span className="text-slate-100 font-semibold">{Math.round(totals.calories)}</span> / {patient.targetCalories} kcal · P{' '}
               {fmt(totals.proteins)} / {patient.targetProteins} g · G {fmt(totals.carbs)} / {patient.targetCarbs} g · L {fmt(totals.fats)} /{' '}
-              {patient.targetFats} g
+              {patient.targetFats} g · F {fmt(totals.fiber)} / {patient.targetFiber} g
             </p>
             <div className="max-h-80 overflow-y-auto pr-1">
               <DayJournal items={items} compact />

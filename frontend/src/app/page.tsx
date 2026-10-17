@@ -14,7 +14,7 @@ import DayJournal from '@/components/DayJournal';
 import {
   defaultMealType,
   MEAL_LABELS,
-  portionMacros,
+  sumMacros,
   todayKey,
   type Food,
   type MealItem,
@@ -131,25 +131,16 @@ export default function Dashboard() {
     proteins: user?.targetProteins ?? 0,
     carbs: user?.targetCarbs ?? 0,
     fats: user?.targetFats ?? 0,
+    fiber: user?.targetFiber ?? 25,
   };
 
-  const totals = items.reduce(
-    (acc, item) => {
-      const m = portionMacros(item.food, item.weightInGrams);
-      return {
-        calories: acc.calories + m.calories,
-        proteins: acc.proteins + m.proteins,
-        carbs: acc.carbs + m.carbs,
-        fats: acc.fats + m.fats,
-      };
-    },
-    { calories: 0, proteins: 0, carbs: 0, fats: 0 }
-  );
+  const totals = sumMacros(items);
   const current = {
     calories: Math.round(totals.calories),
     proteins: round1(totals.proteins),
     carbs: round1(totals.carbs),
     fats: round1(totals.fats),
+    fiber: round1(totals.fiber),
   };
 
   const handleOpenModal = (food: Food) => {
@@ -265,15 +256,16 @@ export default function Dashboard() {
       <NextAppointmentCard meId={user.id} />
 
       {/* Cards de Macros */}
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <section className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <MacroCard label="Calories" current={current.calories} target={targets.calories} unit="kcal" color="bg-emerald-500" />
         <MacroCard label="Protéines" current={current.proteins} target={targets.proteins} unit="g" color="bg-blue-500" />
         <MacroCard label="Glucides" current={current.carbs} target={targets.carbs} unit="g" color="bg-amber-500" />
         <MacroCard label="Lipides" current={current.fats} target={targets.fats} unit="g" color="bg-rose-500" />
+        <MacroCard label="Fibres" current={current.fiber} target={targets.fiber} unit="g" color="bg-sky-500" />
       </section>
 
       {/* Section Camembert SVG */}
-      <MacroPieSection current={current} targetCalories={targets.calories} />
+      <MacroPieSection current={current} targetCalories={targets.calories} targetFiber={targets.fiber} />
 
       {/* Nutriments suivis selon les étiquettes posées par Clara */}
       <NutrientTracking targets={nutrientTargets} items={items} />
@@ -459,9 +451,11 @@ export default function Dashboard() {
 function MacroPieSection({
   current,
   targetCalories,
+  targetFiber,
 }: {
-  current: { calories: number; proteins: number; carbs: number; fats: number };
+  current: { calories: number; proteins: number; carbs: number; fats: number; fiber: number };
   targetCalories: number;
+  targetFiber: number;
 }) {
   const p = current?.proteins || 0;
   const c = current?.carbs || 0;
@@ -510,6 +504,12 @@ function MacroPieSection({
   const a2 = a1 + cRatio * 360;
   const a3 = a2 + fRatio * 360;
 
+  // Anneau extérieur : fibres consommées / objectif (les fibres se comptent en grammes, pas en part de kcal)
+  const fiber = current?.fiber || 0;
+  const fiberRatio = targetFiber > 0 ? Math.min(fiber / targetFiber, 1) : 0;
+  const RING_R = 108;
+  const ringLength = 2 * Math.PI * RING_R;
+
   return (
     <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
       <h2 className="text-lg font-semibold flex items-center gap-2 text-slate-100">
@@ -518,7 +518,21 @@ function MacroPieSection({
 
       <div className="flex flex-col sm:flex-row items-center justify-around gap-6 pt-2">
         <div className="relative w-48 h-48 flex-shrink-0 flex items-center justify-center">
-          <svg viewBox="0 0 200 200" className="w-full h-full rounded-full overflow-hidden">
+          <svg viewBox="-12 -12 224 224" className="w-full h-full rounded-full overflow-hidden" aria-label="Répartition calorique et fibres">
+            <circle cx="100" cy="100" r={RING_R} fill="none" strokeWidth="6" className="stroke-slate-800" />
+            {fiberRatio > 0 && (
+              <circle
+                cx="100"
+                cy="100"
+                r={RING_R}
+                fill="none"
+                strokeWidth="6"
+                strokeLinecap="round"
+                strokeDasharray={`${ringLength * fiberRatio} ${ringLength}`}
+                transform="rotate(-90 100 100)"
+                className="stroke-sky-500"
+              />
+            )}
             <circle cx="100" cy="100" r="100" className="fill-slate-800" />
             {pRatio > 0 && <path d={getSlicePath(0, a1)} className="fill-blue-500" />}
             {cRatio > 0 && <path d={getSlicePath(a1, a2)} className="fill-amber-500" />}
@@ -567,6 +581,18 @@ function MacroPieSection({
             </div>
             <span className="text-base font-bold text-slate-100">{remainingPct}%</span>
             <span className="text-xs text-slate-500 block">{Math.max(0, target - Math.round(consumedKcal))} kcal</span>
+          </div>
+
+          <div className="col-span-2 p-3 bg-slate-950/60 rounded-lg border border-slate-800/80 flex items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="w-3 h-3 rounded-full bg-sky-500 inline-block" />
+                <span className="text-xs text-slate-400 font-medium">Fibres (anneau)</span>
+              </div>
+              <span className="text-base font-bold text-slate-100">{fiber.toLocaleString('fr-FR')} g</span>
+              <span className="text-xs text-slate-500"> / {targetFiber} g</span>
+            </div>
+            <span className="text-xs text-slate-500">{Math.round(fiberRatio * 100)} % de l&apos;objectif</span>
           </div>
         </div>
       </div>

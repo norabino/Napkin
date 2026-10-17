@@ -52,7 +52,7 @@ frontend/src/
   lib/session.ts   session {user, token} dans localStorage + hook useSession()
   lib/socket.ts    connectSocket(token) ; useSocketEvent(event, handler) sur une connexion partagée (header, discussions, RDV), disconnectSharedSocket() à la déconnexion
   lib/image.ts     toSquareJpeg(file) : recadrage carré 256×256 JPEG avant envoi
-  lib/types.ts     types partagés, MEAL_LABELS, portionMacros, todayKey, bmi/bmiCategory
+  lib/types.ts     types partagés, MEAL_LABELS, portionMacros, sumMacros, todayKey, bmi/bmiCategory
   components/Header.tsx
   components/WeightChart.tsx   courbe de poids SVG (réticule + infobulle au survol)
   components/NutrientTracking.tsx  jauges des nutriments suivis (plafond « max » / objectif « min »), patient et Clara
@@ -107,6 +107,7 @@ frontend/src/
 - **Recette consommée** (`logged_recipes`) : nom et portions figés, `recipeId` passe à NULL si la recette est supprimée ; ses `MealItem` (`loggedRecipeId`, cascade) restent comptés comme des aliments normaux (macros, nutriments suivis) mais sont regroupés dans un encart sur le journal. Un ingrédient peut être retiré seul (« je n'en ai pas mangé »).
 - **Notes privées** (`patient_notes`) : visibles et modifiables par Clara seulement, jamais renvoyées au patient.
 - **Macros** (`computeTargets` / `macroSettings`, `src/nutrition.ts`) : protéines 15 %, glucides 50 %, lipides 35 % de l'AET, fibres 25 g/j (`MACRO_STANDARD`, `FIBER_STANDARD`) ; grammes = kcal × % ÷ 4 (÷ 9 pour les lipides). Surcharges par patient : `users.macroProteinPct/CarbPct/FatPct` (les trois ou aucune, total 100 %) et `fiberGoal` ; null = standard. Objectifs stockés dans `targetProteins/Carbs/Fats/Fiber`, recalculés par `recomputeProfile(…, settings)` (NAP/AET, pesée, réglages). Pas d'objectif « perte de poids / prise de masse ».
+- **Fibres** (`foods.fiber`, g/100 g, 0 si inconnue) : importées de CIQUAL (colonne « Fibres ») et d'Open Food Facts (`fiber_100g`). Affichées comme 5ᵉ macro : carte d'objectif et anneau autour du camembert (journal), lignes du journal, résumé de la fiche. Totaux : `sumMacros(items)` (`lib/types.ts`, kcal + macros + fibres).
 - **CIQUAL** : `backend/ciqual.csv` est l'export **anglais** (3 484 lignes, 84 colonnes, en-têtes multi-lignes). L'import ignore les aliments sans kcal (143) et stocke le code CIQUAL dans `foods.barcode` sous la forme `CIQUAL-<alim_code>`, ce qui rend l'import ré-exécutable sans doublons. **Noms français officiels** : `backend/ciqual-noms-fr.csv` (extrait de `alim_2025_11_03.xml` de la table Ciqual 2025, recherche.data.gouv.fr, doi:10.57745/RDMHWY), couvre les 3 484 codes ; le dictionnaire mot à mot de `src/ciqual/translate.ts` ne sert qu'en secours. `make db-translate` réapplique les noms (et `searchName`) sur une base déjà importée.
 - **`searchName`** : rempli à l'import CIQUAL, à la mise en cache Open Food Facts et, au démarrage du serveur, pour toute ligne où il est vide (`backfillSearchNames`). Tout nouveau chemin qui crée un `Food` doit le renseigner avec `normalizeSearch`.
 
@@ -132,10 +133,6 @@ frontend/src/
 ## Spécifications validées par Clara (18/10/2026) — à implémenter
 
 Ces points **priment sur l'état actuel** décrit plus haut. Cocher la Roadmap au fur et à mesure et mettre à jour les sections Arborescence / Routes / Règles métier une fois implémentés.
-
-### Fibres
-
-- **Fibres = nouvelle macro principale** (objectif déjà calculé : `targetFiber`), à afficher dans le camembert et les totaux du journal. Nécessite `foods.fiber` (g/100 g) importée de CIQUAL (`src/ciqual/parse.ts`) et d'Open Food Facts (`fiber_100g`), puis `make db-import`.
 
 ### Navigation patient
 
@@ -207,7 +204,7 @@ Clara peut « supprimer » un patient depuis sa fiche (avec confirmation). **Ce 
 
 ## 🥗 Nutrition & Planning
 - [x] **Repères nutritionnels standard** et **macros 15/50/35 + fibres 25 g** (surcharges par patient par Clara)
-- [ ] **Fibres** dans les aliments (CIQUAL + OFF) et dans le camembert
+- [x] **Fibres** dans les aliments (CIQUAL + OFF) et dans le camembert
 - [ ] **Gestion des Recettes** : création par Clara et partage dans les Discussions *faits* ; reste :
   - [ ] vue détaillée au clic (photo, ingrédients, préparation)
   - [ ] photo de recette

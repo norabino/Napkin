@@ -114,6 +114,7 @@ export interface Food {
   proteins: number;
   carbs: number;
   fats: number;
+  fiber?: number | null; // g/100 g (0 si inconnu)
   source: string;
   saturatedFat?: number | null;
   sugars?: number | null;
@@ -159,7 +160,25 @@ export function portionMacros(food: Food, grams: number) {
     proteins: food.proteins * r,
     carbs: food.carbs * r,
     fats: food.fats * r,
+    fiber: (food.fiber ?? 0) * r,
   };
+}
+
+// Totaux d'une liste de lignes du journal (kcal, macros, fibres)
+export function sumMacros(items: { food: Food; weightInGrams: number }[]) {
+  return items.reduce(
+    (acc, i) => {
+      const m = portionMacros(i.food, i.weightInGrams);
+      return {
+        calories: acc.calories + m.calories,
+        proteins: acc.proteins + m.proteins,
+        carbs: acc.carbs + m.carbs,
+        fats: acc.fats + m.fats,
+        fiber: acc.fiber + m.fiber,
+      };
+    },
+    { calories: 0, proteins: 0, carbs: 0, fats: 0, fiber: 0 }
+  );
 }
 
 // Date locale du jour au format AAAA-MM-JJ (et non UTC, sinon décalage après 22 h/minuit)

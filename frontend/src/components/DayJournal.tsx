@@ -2,23 +2,13 @@
 
 import { useState } from 'react';
 import { ChefHat, ChevronDown, Coffee, Cookie, Moon, Sun, Trash2, type LucideIcon } from 'lucide-react';
-import { MEAL_LABELS, portionMacros, type MealItem, type MealType } from '@/lib/types';
+import { MEAL_LABELS, portionMacros, sumMacros, type MealItem, type MealType } from '@/lib/types';
 
 // Ordre chronologique de la journée (MEAL_LABELS suit l'ordre de l'enum)
 const MEAL_ORDER: MealType[] = ['BREAKFAST', 'LUNCH', 'SNACK', 'DINNER'];
 const MEAL_ICONS: Record<MealType, LucideIcon> = { BREAKFAST: Coffee, LUNCH: Sun, SNACK: Cookie, DINNER: Moon };
 
-type Macros = ReturnType<typeof portionMacros>;
 type Entry = { kind: 'food'; item: MealItem } | { kind: 'recipe'; id: string; name: string; portions: number; items: MealItem[] };
-
-const sumMacros = (items: MealItem[]): Macros =>
-  items.reduce(
-    (acc, i) => {
-      const m = portionMacros(i.food, i.weightInGrams);
-      return { calories: acc.calories + m.calories, proteins: acc.proteins + m.proteins, carbs: acc.carbs + m.carbs, fats: acc.fats + m.fats };
-    },
-    { calories: 0, proteins: 0, carbs: 0, fats: 0 }
-  );
 
 const fmtG = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 const portionsLabel = (n: number) => `${fmtG(n)} portion${n > 1 ? 's' : ''}`;
@@ -143,7 +133,7 @@ function FoodRow({ item, onRemove }: { item: MealItem; onRemove?: (id: string) =
           {item.food.name} <span className="text-xs text-emerald-400">({fmtG(item.weightInGrams)} g)</span>
         </p>
         <p className="text-xs text-slate-400">
-          {Math.round(m.calories)} kcal | P : {m.proteins.toFixed(1)} g • G : {m.carbs.toFixed(1)} g • L : {m.fats.toFixed(1)} g
+          {Math.round(m.calories)} kcal | P : {m.proteins.toFixed(1)} g • G : {m.carbs.toFixed(1)} g • L : {m.fats.toFixed(1)} g • F : {m.fiber.toFixed(1)} g
         </p>
       </div>
       {onRemove && (
