@@ -28,6 +28,7 @@ import NutrientTracking from '@/components/NutrientTracking';
 import AppointmentsPanel from '@/components/AppointmentsPanel';
 import NutritionSettingsPanel from '@/components/NutritionSettingsPanel';
 import DayJournal from '@/components/DayJournal';
+import HydrationCard from '@/components/HydrationCard';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -261,10 +262,14 @@ function TagsSection({
 // Journal du jour du patient (lecture seule) : macros + nutriments suivis
 function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTargets: NutrientTarget[] }) {
   const [items, setItems] = useState<MealItem[] | null>(null);
+  const [water, setWater] = useState<number | null>(null);
 
   const load = useCallback(() => {
-    apiFetch<{ items: MealItem[] }>(`/api/users/${patient.id}/logs/${todayKey()}`)
-      .then((d) => setItems(d.items))
+    apiFetch<{ items: MealItem[]; water: number | null }>(`/api/users/${patient.id}/logs/${todayKey()}`)
+      .then((d) => {
+        setItems(d.items);
+        setWater(d.water);
+      })
       .catch((err) => toast.error(err.message));
   }, [patient.id]);
   useEffect(load, [load]);
@@ -299,6 +304,7 @@ function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTar
           </>
         )}
       </section>
+      <HydrationCard liters={water} />
       <NutrientTracking
         targets={nutrientTargets}
         items={items}

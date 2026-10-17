@@ -9,6 +9,7 @@ import { getSession, updateSessionUser, useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import NutrientTracking from '@/components/NutrientTracking';
 import AddToJournal from '@/components/AddToJournal';
+import HydrationCard from '@/components/HydrationCard';
 import DayJournal from '@/components/DayJournal';
 import { sumMacros, todayKey, type MealItem, type NutrientTarget, type User } from '@/lib/types';
 
@@ -21,6 +22,7 @@ export default function Dashboard() {
   const [day] = useState(() => todayKey());
 
   const [items, setItems] = useState<MealItem[]>([]);
+  const [water, setWater] = useState<number | null>(null);
   const [nutrientTargets, setNutrientTargets] = useState<NutrientTarget[]>([]);
   const [logLoading, setLogLoading] = useState(true);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -55,8 +57,11 @@ export default function Dashboard() {
       .catch((err) => console.error('Profil :', err));
 
     setLogLoading(true);
-    apiFetch<{ items: MealItem[] }>(`/api/logs/${day}`)
-      .then((data) => setItems(data.items))
+    apiFetch<{ items: MealItem[]; water: number | null }>(`/api/logs/${day}`)
+      .then((data) => {
+        setItems(data.items);
+        setWater(data.water);
+      })
       .catch((err) => toast.error(`Journal indisponible : ${err.message}`))
       .finally(() => setLogLoading(false));
   }, [userId, day]);
@@ -180,6 +185,8 @@ export default function Dashboard() {
 
       {/* Section Camembert SVG */}
       <MacroPieSection current={current} targetCalories={targets.calories} targetFiber={targets.fiber} />
+
+      <HydrationCard liters={water} day={day} onChange={setWater} />
 
       {/* Nutriments suivis selon les étiquettes posées par Clara */}
       <NutrientTracking targets={nutrientTargets} items={items} />

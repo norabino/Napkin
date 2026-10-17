@@ -181,6 +181,14 @@ export function sumMacros(items: { food: Food; weightInGrams: number }[]) {
   );
 }
 
+// Appréciation de l'hydratation (repères de Clara) : < 1 L insuffisant, ≥ 1 L correct, ≥ 1,5 L satisfaisant
+export function hydrationLevel(liters: number | null) {
+  if (liters === null) return null;
+  if (liters >= 1.5) return { label: 'Satisfaisant', tone: 'ok' as const };
+  if (liters >= 1) return { label: 'Correct', tone: 'warn' as const };
+  return { label: 'Insuffisant', tone: 'bad' as const };
+}
+
 // Date locale du jour au format AAAA-MM-JJ (et non UTC, sinon décalage après 22 h/minuit)
 export function todayKey(d = new Date()) {
   const pad = (n: number) => String(n).padStart(2, '0');

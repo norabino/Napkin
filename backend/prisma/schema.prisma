@@ -170,6 +170,8 @@ model DailyLog {
   items         MealItem[]
   loggedRecipes LoggedRecipe[]
 
+  waterLiters   Float? // hydratation déclarée par le patient (litres bus dans la journée)
+
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
 

@@ -354,18 +354,38 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
 // ---------------------------------------------------------------------------
 // Journal alimentaire (DailyLog / MealItem) de l'utilisateur connecté
 // ---------------------------------------------------------------------------
-async function dayItems(userId: string, day: Date) {
+// Journal d'un jour : lignes (aliments et recettes) + hydratation (null = non renseignée)
+async function dayLog(userId: string, day: Date) {
   const log = await prisma.dailyLog.findUnique({
     where: { userId_date: { userId, date: day } },
     include: { items: { include: mealItemInclude, orderBy: { createdAt: 'desc' } } },
   });
-  return log?.items ?? [];
+  return { items: log?.items ?? [], water: log?.waterLiters ?? null };
 }
 
 app.get('/api/logs/:date', requireAuth(), async (req, res) => {
   const day = parseDay(param(req, 'date'));
   if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
-  return res.json({ date: param(req, 'date'), items: await dayItems(currentUser(req).id, day) });
+  return res.json({ date: param(req, 'date'), ...(await dayLog(currentUser(req).id, day)) });
+});
+
+// Hydratation du jour : { liters } (0 à 10 L, null pour effacer)
+app.put('/api/logs/:date/water', requireAuth(), async (req, res) => {
+  const day = parseDay(param(req, 'date'));
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+  const raw = req.body?.liters;
+  const liters = raw === null ? null : toNumber(raw);
+  if (liters !== null && !(liters >= 0 && liters <= 10)) return res.status(400).json({ error: 'Quantité d’eau invalide (0 à 10 L).' });
+
+  const userId = currentUser(req).id;
+  const waterLiters = liters === null ? null : Math.round(liters * 100) / 100;
+  await prisma.dailyLog.upsert({
+    where: { userId_date: { userId, date: day } },
+    create: { userId, date: day, waterLiters },
+    update: { waterLiters },
+  });
+  emitLogUpdated(currentUser(req));
+  return res.json({ water: waterLiters });
 });
 
 app.post('/api/logs/:date/items', requireAuth(), async (req, res) => {
@@ -647,7 +667,7 @@ app.get('/api/users/:id/logs/:date', requireAuth(), requireRole('DIETITIAN'), as
   if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
   const patient = await findPatient(param(req, 'id'));
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
-  return res.json({ date: param(req, 'date'), items: await dayItems(patient.id, day) });
+  return res.json({ date: param(req, 'date'), ...(await dayLog(patient.id, day)) });
 });
 
 // Ajustement à tout moment : soit le NAP (→ AET = MB × NAP), soit directement l'AET (→ NAP = AET / MB)
