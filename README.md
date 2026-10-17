@@ -20,6 +20,6 @@ docker compose up --build -d frontend   # seul le frontend change, la base est c
 
 ## Les autres thèmes
 
-[Clay 3D](https://github.com/norabino/appli/tree/design/clay-3d) · [Pixel Art](https://github.com/norabino/appli/tree/design/pixel-art) · [Risograph Print](https://github.com/norabino/appli/tree/design/risograph-print) · [Paper cutout](https://github.com/norabino/appli/tree/design/paper-cutout) — galerie complète sur [`main`](https://github.com/norabino/appli#thèmes-visuels).
+[Clay 3D](https://github.com/norabino/appli/tree/design/clay-3d) · [Pixel Art](https://github.com/norabino/appli/tree/design/pixel-art) · [Risograph Print](https://github.com/norabino/appli/tree/design/risograph-print) · [Paper cutout](https://github.com/norabino/appli/tree/design/paper-cutout).
 
 Documentation du projet : [CLAUDE.md](CLAUDE.md).

@@ -202,6 +202,16 @@ body > header img {
   font-family: var(--font-body) !important;
 }
 
+/* Écrans moyens : formes des coins réduites pour ne pas passer sous le contenu */
+@media (max-width: 1399px) {
+  body {
+    background-image:
+      radial-gradient(circle at 100% 0, rgb(var(--bh-red)) 0 90px, transparent 91px),
+      radial-gradient(circle at 0 100%, rgb(var(--bh-blue)) 0 120px, transparent 121px),
+      linear-gradient(135deg, transparent 0 calc(100% - 80px), rgb(var(--bh-yellow)) calc(100% - 80px));
+  }
+}
+
 /* Petits écrans : en-tête resserré, ombres réduites (pas de défilement horizontal) */
 @media (max-width: 640px) {
   body > header {
