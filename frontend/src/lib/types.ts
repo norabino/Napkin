@@ -209,11 +209,27 @@ export interface RecipeIngredient {
   food: Food;
 }
 
+export type RecipeCategory = 'BREAKFAST' | 'SNACK' | 'MEAL';
+
+export const RECIPE_CATEGORY_LABELS: Record<RecipeCategory, string> = {
+  BREAKFAST: 'Petit-déjeuner',
+  SNACK: 'Collation',
+  MEAL: 'Repas',
+};
+
+// Repas proposé par défaut quand on consomme une recette de cette catégorie
+export function mealTypeForCategory(category: RecipeCategory, d = new Date()): MealType {
+  if (category === 'BREAKFAST') return 'BREAKFAST';
+  if (category === 'SNACK') return 'SNACK';
+  return d.getHours() < 16 ? 'LUNCH' : 'DINNER';
+}
+
 export interface Recipe {
   id: string;
   name: string;
   instructions: string | null;
   servings: number;
+  category: RecipeCategory;
   creatorId: string;
   ingredients: RecipeIngredient[];
 }

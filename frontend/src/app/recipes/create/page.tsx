@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import type { Food } from '@/lib/types';
+import { RECIPE_CATEGORY_LABELS, type Food, type RecipeCategory } from '@/lib/types';
 
 interface RecipeIngredient {
   food: Food;
@@ -19,6 +19,7 @@ export default function CreateRecipe() {
   const [name, setName] = useState('');
   const [instructions, setInstructions] = useState('');
   const [servings, setServings] = useState('1');
+  const [category, setCategory] = useState<RecipeCategory>('MEAL');
   
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -113,6 +114,7 @@ export default function CreateRecipe() {
           name,
           instructions,
           servings: portions,
+          category,
           ingredients: ingredients.map((i) => ({
             foodId: i.food.id,
             weightInGrams: i.grams,
@@ -154,6 +156,28 @@ export default function CreateRecipe() {
                 placeholder="Ex: Salade césar allégée..."
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
               />
+            </div>
+
+            <div>
+              <span className="text-sm font-medium text-slate-400 block mb-1.5">Catégorie *</span>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Catégorie">
+                {(Object.keys(RECIPE_CATEGORY_LABELS) as RecipeCategory[]).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={category === c}
+                    onClick={() => setCategory(c)}
+                    className={`text-sm rounded-lg px-3 py-2 border transition-colors ${
+                      category === c
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-500 font-semibold'
+                        : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-emerald-500/50'
+                    }`}
+                  >
+                    {RECIPE_CATEGORY_LABELS[c]}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div>

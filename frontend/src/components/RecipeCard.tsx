@@ -4,13 +4,33 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { ChefHat, Loader2, NotebookPen } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import { MEAL_LABELS, defaultMealType, recipeTotals, todayKey, type MealType, type Recipe } from '@/lib/types';
+import {
+  MEAL_LABELS,
+  RECIPE_CATEGORY_LABELS,
+  mealTypeForCategory,
+  recipeTotals,
+  todayKey,
+  type MealType,
+  type Recipe,
+  type RecipeCategory,
+} from '@/lib/types';
 
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 
 // Carte d'une recette : ingrédients, valeurs totales et par portion.
 // `canLog` (patient) : bouton « Ajouter à mon journal » (portions + repas, journal du jour).
-export default function RecipeCard({ recipe, canLog = false, actions }: { recipe: Recipe; canLog?: boolean; actions?: React.ReactNode }) {
+// `onCategoryChange` (auteur de la recette) : la catégorie devient un sélecteur.
+export default function RecipeCard({
+  recipe,
+  canLog = false,
+  actions,
+  onCategoryChange,
+}: {
+  recipe: Recipe;
+  canLog?: boolean;
+  actions?: React.ReactNode;
+  onCategoryChange?: (recipe: Recipe) => void;
+}) {
   const total = recipeTotals(recipe);
   const perPortion = {
     calories: total.calories / recipe.servings,
@@ -26,8 +46,11 @@ export default function RecipeCard({ recipe, canLog = false, actions }: { recipe
           <p className="font-semibold text-slate-100 flex items-center gap-1.5">
             <ChefHat className="w-4 h-4 text-emerald-400 shrink-0" /> <span className="truncate">{recipe.name}</span>
           </p>
-          <p className="text-xs text-slate-400">
-            {recipe.servings} portion{recipe.servings > 1 ? 's' : ''} · {fmt(total.calories)} kcal au total
+          <p className="text-xs text-slate-400 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <CategoryBadge recipe={recipe} onChange={onCategoryChange} />
+            <span>
+              {recipe.servings} portion{recipe.servings > 1 ? 's' : ''} · {fmt(total.calories)} kcal au total
+            </span>
           </p>
         </div>
         {actions}
@@ -77,10 +100,46 @@ export default function RecipeCard({ recipe, canLog = false, actions }: { recipe
   );
 }
 
+const badge = 'text-[10px] font-semibold uppercase tracking-wide text-emerald-300 bg-emerald-500/15 border border-emerald-500/25 rounded px-1.5 py-0.5';
+
+// Catégorie de la recette ; modifiable par son auteur (enregistrée immédiatement)
+function CategoryBadge({ recipe, onChange }: { recipe: Recipe; onChange?: (recipe: Recipe) => void }) {
+  const [saving, setSaving] = useState(false);
+  if (!onChange) return <span className={badge}>{RECIPE_CATEGORY_LABELS[recipe.category]}</span>;
+
+  const change = async (category: RecipeCategory) => {
+    setSaving(true);
+    try {
+      onChange(await apiFetch<Recipe>(`/api/recipes/${recipe.id}`, { method: 'PATCH', body: { category } }));
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <select
+      value={recipe.category}
+      disabled={saving}
+      onChange={(e) => change(e.target.value as RecipeCategory)}
+      className={`${badge} cursor-pointer outline-none disabled:opacity-50`}
+      aria-label="Catégorie de la recette"
+      title="Changer la catégorie"
+    >
+      {(Object.keys(RECIPE_CATEGORY_LABELS) as RecipeCategory[]).map((c) => (
+        <option key={c} value={c}>
+          {RECIPE_CATEGORY_LABELS[c]}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function LogRecipeForm({ recipe }: { recipe: Recipe }) {
   const [open, setOpen] = useState(false);
   const [portions, setPortions] = useState('1');
-  const [mealType, setMealType] = useState<MealType>(defaultMealType());
+  const [mealType, setMealType] = useState<MealType>(() => mealTypeForCategory(recipe.category));
   const [saving, setSaving] = useState(false);
 
   const submit = async (e: React.FormEvent) => {

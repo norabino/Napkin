@@ -56,6 +56,7 @@ io.on('connection', (socket) => {
 // ---------------------------------------------------------------------------
 const SEX_VALUES = ['MALE', 'FEMALE'] as const;
 const MEAL_TYPES = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const;
+const RECIPE_CATEGORIES = ['BREAKFAST', 'SNACK', 'MEAL'] as const;
 
 const isOneOf = <T extends string>(values: readonly T[], v: unknown): v is T =>
   typeof v === 'string' && (values as readonly string[]).includes(v);
@@ -761,6 +762,10 @@ app.post('/api/recipes', requireAuth(), async (req, res) => {
   if (!(Number.isInteger(servings) && servings >= 1 && servings <= 50)) {
     return res.status(400).json({ error: 'Le nombre de portions doit être un entier entre 1 et 50.' });
   }
+  const category = req.body?.category ?? 'MEAL';
+  if (!isOneOf(RECIPE_CATEGORIES, category)) {
+    return res.status(400).json({ error: 'Catégorie invalide (petit-déjeuner, collation ou repas).' });
+  }
   if (!Array.isArray(ingredients) || ingredients.length === 0) {
     return res.status(400).json({ error: 'Ajoutez au moins un ingrédient.' });
   }
@@ -783,6 +788,7 @@ app.post('/api/recipes', requireAuth(), async (req, res) => {
       name: name.trim(),
       instructions: typeof instructions === 'string' && instructions.trim() ? instructions.trim() : null,
       servings,
+      category,
       creatorId: currentUser(req).id,
       ingredients: { create: parsed },
     },
@@ -790,6 +796,18 @@ app.post('/api/recipes', requireAuth(), async (req, res) => {
   });
 
   return res.status(201).json(newRecipe);
+});
+
+// Changement de catégorie (par son auteur) : { category }
+app.patch('/api/recipes/:id', requireAuth(), async (req, res) => {
+  const category = req.body?.category;
+  if (!isOneOf(RECIPE_CATEGORIES, category)) {
+    return res.status(400).json({ error: 'Catégorie invalide (petit-déjeuner, collation ou repas).' });
+  }
+  const result = await prisma.recipe.updateMany({ where: { id: param(req, 'id'), creatorId: currentUser(req).id }, data: { category } });
+  if (result.count === 0) return res.status(404).json({ error: 'Recette introuvable.' });
+  const recipe = await prisma.recipe.findUnique({ where: { id: param(req, 'id') }, include: recipeInclude });
+  return res.json(recipe);
 });
 
 // Suppression (par son auteur) : les messages qui la partageaient restent, sans carte recette,

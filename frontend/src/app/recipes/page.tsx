@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ChefHat, Loader2, Plus, Send, Trash2, UserRound, type LucideIcon } from 'lucide-react';
+import { ChefHat, Coffee, Cookie, Loader2, Plus, Send, Trash2, UserRound, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import type { Recipe } from '@/lib/types';
+import type { Recipe, RecipeCategory } from '@/lib/types';
 import RecipeCard from '@/components/RecipeCard';
 
 // Onglet Recettes.
@@ -17,6 +17,7 @@ export default function RecipesPage() {
   const router = useRouter();
   const { session, ready } = useSession();
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
+  const [filter, setFilter] = useState<Filter>('ALL');
   const isDietitian = session?.user.role === 'DIETITIAN';
 
   useEffect(() => {
@@ -37,6 +38,7 @@ export default function RecipesPage() {
 
   const meId = session?.user.id;
   const onDeleted = (id: string) => setRecipes((l) => l?.filter((x) => x.id !== id) ?? l);
+  const onChanged = (recipe: Recipe) => setRecipes((l) => l?.map((x) => (x.id === recipe.id ? recipe : x)) ?? l);
 
   if (!recipes || !session) {
     return (
@@ -59,21 +61,31 @@ export default function RecipesPage() {
           <Plus className="w-4 h-4" /> Créer une recette
         </Link>
       </div>
+      <FilterBar recipes={recipes} value={filter} onChange={setFilter} />
+
       {isDietitian ? (
         <>
           <p className="text-sm text-slate-400">
             Partagez une recette depuis l&apos;onglet Discussions (bouton toque sous le fil) : le patient la voit avec ses valeurs nutritionnelles et peut
             l&apos;ajouter à son journal.
           </p>
-          <RecipeGrid recipes={recipes} empty="Aucune recette pour le moment." deletable onDeleted={onDeleted} />
+          <RecipeGrid recipes={recipes} filter={filter} empty="Aucune recette pour le moment." owned onDeleted={onDeleted} onChanged={onChanged} />
         </>
       ) : (
         <>
           <RecipeSection title="Envoyées par Clara" Icon={Send}>
-            <RecipeGrid recipes={recipes.filter((r) => r.creatorId !== meId)} empty="Clara ne vous a pas encore envoyé de recette." canLog />
+            <RecipeGrid recipes={recipes.filter((r) => r.creatorId !== meId)} filter={filter} empty="Clara ne vous a pas encore envoyé de recette." canLog />
           </RecipeSection>
           <RecipeSection title="Mes recettes" Icon={UserRound}>
-            <RecipeGrid recipes={recipes.filter((r) => r.creatorId === meId)} empty="Vous n'avez pas encore créé de recette." canLog deletable onDeleted={onDeleted} />
+            <RecipeGrid
+              recipes={recipes.filter((r) => r.creatorId === meId)}
+              filter={filter}
+              empty="Vous n'avez pas encore créé de recette."
+              canLog
+              owned
+              onDeleted={onDeleted}
+              onChanged={onChanged}
+            />
           </RecipeSection>
         </>
       )}
@@ -92,28 +104,71 @@ function RecipeSection({ title, Icon, children }: { title: string; Icon: LucideI
   );
 }
 
+type Filter = 'ALL' | RecipeCategory;
+
+const FILTERS: { value: Filter; label: string; Icon: LucideIcon }[] = [
+  { value: 'ALL', label: 'Toutes', Icon: ChefHat },
+  { value: 'BREAKFAST', label: 'Petit-déjeuner', Icon: Coffee },
+  { value: 'SNACK', label: 'Collations', Icon: Cookie },
+  { value: 'MEAL', label: 'Repas', Icon: UtensilsCrossed },
+];
+
+// Pastilles de filtre par catégorie, avec le nombre de recettes de chacune
+function FilterBar({ recipes, value, onChange }: { recipes: Recipe[]; value: Filter; onChange: (f: Filter) => void }) {
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer par catégorie">
+      {FILTERS.map(({ value: v, label, Icon }) => {
+        const count = v === 'ALL' ? recipes.length : recipes.filter((r) => r.category === v).length;
+        const active = value === v;
+        return (
+          <button
+            key={v}
+            onClick={() => onChange(v)}
+            aria-pressed={active}
+            className={`text-sm rounded-full px-3.5 py-1.5 border flex items-center gap-1.5 transition-colors ${
+              active
+                ? 'bg-emerald-500 text-slate-950 border-emerald-500 font-semibold'
+                : 'border-slate-700 text-slate-300 hover:border-emerald-500/50 hover:text-slate-100'
+            }`}
+          >
+            <Icon className="w-4 h-4" /> {label}
+            <span className={`text-xs ${active ? 'text-slate-950/70' : 'text-slate-500'}`}>{count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function RecipeGrid({
   recipes,
+  filter,
   empty,
   canLog = false,
-  deletable = false,
+  owned = false,
   onDeleted,
+  onChanged,
 }: {
   recipes: Recipe[];
+  filter: Filter;
   empty: string;
   canLog?: boolean;
-  deletable?: boolean;
+  owned?: boolean; // recettes de l'utilisateur : suppression et changement de catégorie
   onDeleted?: (id: string) => void;
+  onChanged?: (recipe: Recipe) => void;
 }) {
   if (recipes.length === 0) return <p className="text-sm text-slate-500">{empty}</p>;
+  const shown = filter === 'ALL' ? recipes : recipes.filter((r) => r.category === filter);
+  if (shown.length === 0) return <p className="text-sm text-slate-500">Aucune recette dans cette catégorie.</p>;
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 items-start">
-      {recipes.map((r) => (
+      {shown.map((r) => (
         <RecipeCard
           key={r.id}
           recipe={r}
           canLog={canLog}
-          actions={deletable && onDeleted ? <DeleteButton recipe={r} onDeleted={() => onDeleted(r.id)} /> : undefined}
+          onCategoryChange={owned ? onChanged : undefined}
+          actions={owned && onDeleted ? <DeleteButton recipe={r} onDeleted={() => onDeleted(r.id)} /> : undefined}
         />
       ))}
     </div>
