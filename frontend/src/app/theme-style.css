@@ -19,11 +19,11 @@ body::before {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 200px;
+  height: 170px;
   z-index: -1;
   pointer-events: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 260' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='s' x='-5%' y='-30%' width='110%' height='160%'%3E%3CfeDropShadow dx='0' dy='-4' stdDeviation='6' flood-color='%23000' flood-opacity='.45'/%3E%3C/filter%3E%3C/defs%3E%3Cpath filter='url(%23s)' fill='%23344a6e' d='M0 120 C 180 60 320 150 520 100 S 860 40 1040 110 S 1320 70 1440 90 V260 H0Z'/%3E%3Cpath filter='url(%23s)' fill='%23487a5c' d='M0 170 C 200 120 380 200 600 160 S 980 110 1180 170 S 1380 150 1440 160 V260 H0Z'/%3E%3Cpath filter='url(%23s)' fill='%236cb878' d='M0 215 C 240 180 420 240 700 210 S 1120 180 1440 220 V260 H0Z'/%3E%3C/svg%3E") bottom / 100% 100% no-repeat;
-  opacity: 0.9;
+  opacity: 0.75;
 }
 /* Feuilles découpées en haut à droite */
 body::after {
@@ -289,6 +289,18 @@ div.postit::before {
   box-shadow: var(--paper-sheet) !important;
   font-family: var(--font-body) !important;
   font-weight: 700;
+}
+
+/* Écrans moyens : pas de place à côté du contenu, les feuilles descendent au-dessus des collines */
+@media (max-width: 1399px) {
+  body::after {
+    top: auto;
+    bottom: 120px;
+    width: 130px;
+    height: 130px;
+    right: -45px;
+    opacity: 0.85;
+  }
 }
 
 @media (max-width: 640px) {
