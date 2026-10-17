@@ -25,6 +25,7 @@ import WeightChart from '@/components/WeightChart';
 import Avatar from '@/components/Avatar';
 import NutrientTracking from '@/components/NutrientTracking';
 import AppointmentsPanel from '@/components/AppointmentsPanel';
+import NutritionSettingsPanel from '@/components/NutritionSettingsPanel';
 import DayJournal from '@/components/DayJournal';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
@@ -130,6 +131,12 @@ export default function PatientPage() {
       {session && <AppointmentsPanel me={session.user} patientId={patient.id} otherName={`${patient.firstName} ${patient.lastName}`} />}
       <TodayJournal patient={patient} nutrientTargets={nutrientTargets} />
       <NutritionForm patient={patient} onSaved={load} />
+      <NutritionSettingsPanel
+        patient={patient}
+        settings={data.settings}
+        tracked={nutrientTargets}
+        onSaved={(saved) => setData((d) => (d ? { ...d, patient: { ...d.patient, ...saved.patient }, nutrientTargets: saved.nutrientTargets, settings: saved.settings } : d))}
+      />
       <WeightSection patientId={patient.id} weights={weights} onChange={load} />
       <ReminderPostIt patientId={patient.id} initial={patient.pinnedReminder} />
       <NotesSection patientId={patient.id} notes={notes} onChange={(n) => setData((d) => (d ? { ...d, notes: n } : d))} />

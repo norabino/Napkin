@@ -22,6 +22,13 @@ export interface User {
   targetProteins: number;
   targetCarbs: number;
   targetFats: number;
+  targetFiber: number;
+  // Surcharges de Clara (null = repère standard)
+  macroProteinPct: number | null;
+  macroCarbPct: number | null;
+  macroFatPct: number | null;
+  fiberGoal: number | null;
+  nutrientOverrides: Record<string, number> | null;
   tags: PatientTag[];
 }
 
@@ -53,7 +60,28 @@ export interface NutrientTarget {
   kind: 'max' | 'min'; // max = à ne pas dépasser, min = à atteindre
   target: number;
   reference: string;
+  overridden: boolean; // repère personnalisé par Clara pour ce patient
   tags: string[]; // libellés des étiquettes à l'origine du suivi
+}
+
+// Repères et répartition des macros d'un patient (fiche, réglables par Clara)
+export interface NutritionSettings {
+  macros: {
+    split: { protein: number; carb: number; fat: number };
+    fiber: number;
+    standard: { protein: number; carb: number; fat: number };
+    fiberStandard: number;
+    custom: boolean;
+    customFiber: boolean;
+  };
+  nutrients: {
+    key: NutrientKey;
+    label: string;
+    kind: 'max' | 'min';
+    paramUnit: string; // 'g' | 'mg' | 'µg' | '% AET'
+    standard: number | null;
+    override: number | null;
+  }[];
 }
 
 export interface WeightEntry {
@@ -75,6 +103,7 @@ export interface PatientDetail {
   weights: WeightEntry[];
   notes: PatientNote[];
   nutrientTargets: NutrientTarget[];
+  settings: NutritionSettings;
 }
 
 export interface Food {

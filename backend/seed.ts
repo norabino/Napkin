@@ -47,7 +47,14 @@ async function main() {
   const patientEmail = 'patient@test.com';
   let patient = await prisma.user.findUnique({ where: { email: patientEmail } });
   // MB, NAP 1,5 → AET et macros, comme si Clara l'avait validé
-  const profile = recomputeProfile({ weightKg: 85, heightM: 1.8, age: 40, sex: 'MALE', nap: 1.5 });
+  const profile = recomputeProfile({
+    weightKg: 85,
+    heightM: 1.8,
+    age: 40,
+    sex: 'MALE',
+    nap: 1.5,
+    settings: { macroProteinPct: null, macroCarbPct: null, macroFatPct: null, fiberGoal: null },
+  });
   
   if (!patient) {
     const passwordHash = await bcrypt.hash('password123', 10);

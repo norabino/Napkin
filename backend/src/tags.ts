@@ -2,9 +2,10 @@
 // Source unique : le front récupère le catalogue (GET /api/tags) et les objectifs calculés
 // (nutrientTargets) depuis l'API, il ne duplique aucune valeur.
 //
-// Les valeurs de référence sont des valeurs par défaut (ANSES / OMS) À FAIRE CONFIRMER par Clara.
+// Repères standard validés par Clara (18/10/2026). Elle peut les surcharger pour un patient
+// (users.nutrientOverrides) : AGS et sucres en % de l'AET, les autres dans leur unité.
 
-import type { PatientTag, Sex } from '@prisma/client';
+import type { PatientTag, Prisma, Sex } from '@prisma/client';
 
 // Clés = colonnes de la table foods (valeurs pour 100 g), sauf carbs qui existe déjà.
 export type NutrientKey =
@@ -24,16 +25,18 @@ type Kind = 'max' | 'min';
 
 interface Profile {
   sex: Sex;
-  age: number;
   targetCalories: number | null;
   targetCarbs: number | null;
+  nutrientOverrides: Prisma.JsonValue;
 }
 
 interface NutrientDef {
   label: string;
   unit: 'g' | 'mg' | 'µg';
   kind: Kind;
-  target: (p: Profile) => number | null;
+  // Paramètre réglable : valeur absolue (dans `unit`) ou pourcentage de l'AET (converti en g)
+  param: { type: 'abs' } | { type: 'pctAet'; kcalPerGram: number } | { type: 'macro' };
+  standard: (p: Profile) => number | null; // dans l'unité du paramètre
   reference: string;
 }
 
@@ -44,43 +47,71 @@ export const NUTRIENTS: Record<NutrientKey, NutrientDef> = {
     label: 'Glucides',
     unit: 'g',
     kind: 'max',
-    target: (p) => p.targetCarbs,
-    reference: 'objectif glucides du patient (AET)',
+    param: { type: 'macro' },
+    standard: (p) => p.targetCarbs,
+    reference: 'objectif glucides du patient (répartition des macros)',
   },
-  sugars: {
-    label: 'Sucres',
-    unit: 'g',
-    kind: 'max',
-    target: (p) => (p.targetCalories ? round1((p.targetCalories * 0.1) / 4) : null),
-    reference: '≤ 10 % de l’AET (OMS)',
-  },
+  sugars: { label: 'Sucres', unit: 'g', kind: 'max', param: { type: 'pctAet', kcalPerGram: 4 }, standard: () => 10, reference: '% de l’AET' },
   saturatedFat: {
     label: 'Acides gras saturés',
     unit: 'g',
     kind: 'max',
-    target: (p) => (p.targetCalories ? round1((p.targetCalories * 0.1) / 9) : null),
-    reference: '≤ 10 % de l’AET',
+    param: { type: 'pctAet', kcalPerGram: 9 },
+    standard: () => 12,
+    reference: '% de l’AET',
   },
-  salt: { label: 'Sel', unit: 'g', kind: 'max', target: () => 5, reference: '≤ 5 g/j (OMS)' },
-  potassium: { label: 'Potassium', unit: 'mg', kind: 'max', target: () => 2500, reference: 'restriction ≤ 2 500 mg/j (à adapter au DFG)' },
+  salt: { label: 'Sel', unit: 'g', kind: 'max', param: { type: 'abs' }, standard: () => 5, reference: 'plafond' },
+  potassium: { label: 'Potassium', unit: 'mg', kind: 'max', param: { type: 'abs' }, standard: () => 3500, reference: 'plafond à ne pas dépasser' },
   iron: {
     label: 'Fer',
     unit: 'mg',
     kind: 'min',
-    target: (p) => (p.sex === 'FEMALE' ? 16 : 11),
-    reference: 'ANSES : 16 mg (femme), 11 mg (homme)',
+    param: { type: 'abs' },
+    standard: (p) => (p.sex === 'FEMALE' ? 16 : 11),
+    reference: '11 mg (homme) / 16 mg (femme)',
   },
-  vitaminC: { label: 'Vitamine C', unit: 'mg', kind: 'min', target: () => 130, reference: 'ANSES : 130 mg/j chez le fumeur' },
-  folate: { label: 'Vitamine B9 (folates)', unit: 'µg', kind: 'min', target: () => 400, reference: '400 µg/j avant et pendant la grossesse' },
-  vitaminD: { label: 'Vitamine D', unit: 'µg', kind: 'min', target: () => 15, reference: 'ANSES : 15 µg/j' },
-  calcium: {
-    label: 'Calcium',
-    unit: 'mg',
-    kind: 'min',
-    target: (p) => (p.age < 18 ? 1150 : p.age < 25 ? 1000 : 950),
-    reference: 'ANSES : 1 150 mg (< 18 ans), 1 000 mg (18-24 ans), 950 mg ensuite',
-  },
+  vitaminC: { label: 'Vitamine C', unit: 'mg', kind: 'min', param: { type: 'abs' }, standard: () => 110, reference: 'minimum' },
+  folate: { label: 'Vitamine B9 (folates)', unit: 'µg', kind: 'min', param: { type: 'abs' }, standard: () => 330, reference: 'minimum' },
+  vitaminD: { label: 'Vitamine D', unit: 'µg', kind: 'min', param: { type: 'abs' }, standard: () => 15, reference: 'minimum' },
+  calcium: { label: 'Calcium', unit: 'mg', kind: 'min', param: { type: 'abs' }, standard: () => 950, reference: 'minimum, quel que soit l’âge' },
 };
+
+export const OVERRIDABLE_NUTRIENTS = (Object.keys(NUTRIENTS) as NutrientKey[]).filter((k) => NUTRIENTS[k].param.type !== 'macro');
+
+// Surcharge posée par Clara pour ce nutriment (null = standard)
+function overrideOf(p: Profile, key: NutrientKey): number | null {
+  const o = p.nutrientOverrides;
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const v = (o as Record<string, unknown>)[key];
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+// Valeur du paramètre (surcharge ou standard) → objectif dans l'unité du nutriment
+function resolve(p: Profile, key: NutrientKey) {
+  const def = NUTRIENTS[key];
+  const override = def.param.type === 'macro' ? null : overrideOf(p, key);
+  const value = override ?? def.standard(p);
+  let target: number | null = value;
+  if (value !== null && def.param.type === 'pctAet') {
+    target = p.targetCalories ? round1((p.targetCalories * value) / 100 / def.param.kcalPerGram) : null;
+  }
+  return { value, override, target };
+}
+
+// Réglages éditables par Clara sur la fiche (tous les nutriments surchargeables)
+export function nutrientSettings(p: Profile) {
+  return OVERRIDABLE_NUTRIENTS.map((key) => {
+    const def = NUTRIENTS[key];
+    return {
+      key,
+      label: def.label,
+      kind: def.kind,
+      paramUnit: def.param.type === 'pctAet' ? '% AET' : def.unit,
+      standard: def.standard(p),
+      override: overrideOf(p, key),
+    };
+  });
+}
 
 export const TAGS: Record<PatientTag, { label: string; nutrients: NutrientKey[] }> = {
   MCV: { label: 'Maladie cardiovasculaire', nutrients: ['salt', 'saturatedFat'] },
@@ -108,6 +139,7 @@ export interface NutrientTarget {
   kind: Kind;
   target: number;
   reference: string;
+  overridden: boolean; // repère personnalisé par Clara
   tags: string[]; // libellés des étiquettes qui ont activé ce suivi
 }
 
@@ -116,9 +148,10 @@ export function nutrientTargets(user: Profile & { tags: PatientTag[] }): Nutrien
   return (Object.keys(NUTRIENTS) as NutrientKey[]).flatMap((key) => {
     const tags = user.tags.filter((t) => TAGS[t].nutrients.includes(key)).map((t) => TAGS[t].label);
     const def = NUTRIENTS[key];
-    const target = def.target(user);
-    if (tags.length === 0 || target === null) return [];
-    return [{ key, label: def.label, unit: def.unit, kind: def.kind, target, reference: def.reference, tags }];
+    const { value, override, target } = resolve(user, key);
+    if (tags.length === 0 || target === null || value === null) return [];
+    const reference = def.param.type === 'pctAet' ? `${value} % de l’AET` : def.reference;
+    return [{ key, label: def.label, unit: def.unit, kind: def.kind, target, reference, overridden: override !== null, tags }];
   });
 }
 

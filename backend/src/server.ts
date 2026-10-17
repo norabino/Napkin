@@ -4,13 +4,13 @@ import cors from 'cors';
 import bcrypt from 'bcrypt';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { signToken, verifyToken } from './token';
 import { currentUser, requireAuth, requireRole, toPublicUser, type PublicUser } from './auth';
-import { baseMetabolismKcal, computeTargets, heightToMeters, recomputeProfile } from './nutrition';
+import { FIBER_STANDARD, MACRO_STANDARD, baseMetabolismKcal, computeTargets, heightToMeters, macroSettings, recomputeProfile } from './nutrition';
 import { normalizeSearch, rankFoods, searchTokens } from './search';
-import { nutrientTargets, TAG_KEYS, tagCatalog } from './tags';
+import { nutrientTargets, TAG_KEYS, tagCatalog, nutrientSettings, OVERRIDABLE_NUTRIENTS } from './tags';
 
 const app = express();
 const httpServer = createServer(app);
@@ -453,6 +453,12 @@ const patientSelect = {
   targetProteins: true,
   targetCarbs: true,
   targetFats: true,
+  targetFiber: true,
+  macroProteinPct: true,
+  macroCarbPct: true,
+  macroFatPct: true,
+  fiberGoal: true,
+  nutrientOverrides: true,
   tags: true,
   createdAt: true,
 } satisfies Prisma.UserSelect;
@@ -503,7 +509,8 @@ app.post('/api/users/:id/validate-nap', requireAuth(), requireRole('DIETITIAN'),
     return res.status(404).json({ error: 'Utilisateur introuvable ou métabolisme de base non calculé.' });
   }
 
-  const targets = computeTargets(user.baseMetabolism * nap, user.weight);
+  const { split, fiber } = macroSettings(user);
+  const targets = computeTargets(user.baseMetabolism * nap, split, fiber);
   const updatedUser = await prisma.user.update({
     where: { id: user.id },
     data: { status: 'ACTIVE', nap, ...targets },
@@ -544,7 +551,71 @@ app.get('/api/users/:id', requireAuth(), requireRole('DIETITIAN'), async (req, r
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
 
   const { weightEntries, notesAbout, ...profile } = patient;
-  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout, nutrientTargets: nutrientTargets(profile) });
+  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout, nutrientTargets: nutrientTargets(profile), settings: settingsOf(profile) });
+});
+
+// Repères et répartition des macros d'un patient (surcharges de Clara + valeurs standard)
+const settingsOf = (p: Parameters<typeof nutrientSettings>[0] & Parameters<typeof macroSettings>[0]) => ({
+  macros: { ...macroSettings(p), standard: MACRO_STANDARD, fiberStandard: FIBER_STANDARD, custom: p.macroProteinPct !== null, customFiber: p.fiberGoal !== null },
+  nutrients: nutrientSettings(p),
+});
+
+// Réglages par patient (Clara) — chaque champ est facultatif, null = retour au standard :
+// { macros?: { protein, carb, fat } | null, fiber?: number | null, nutrients?: { [clé]: number | null } }
+app.put('/api/users/:id/nutrition-settings', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const body = req.body ?? {};
+  const data: Prisma.UserUpdateInput = {};
+
+  if (body.macros !== undefined) {
+    if (body.macros === null) {
+      Object.assign(data, { macroProteinPct: null, macroCarbPct: null, macroFatPct: null });
+    } else {
+      const protein = toNumber(body.macros.protein);
+      const carb = toNumber(body.macros.carb);
+      const fat = toNumber(body.macros.fat);
+      if (![protein, carb, fat].every((v) => v >= 5 && v <= 80)) {
+        return res.status(400).json({ error: 'Chaque macro doit représenter entre 5 et 80 % de l’AET.', field: 'macros' });
+      }
+      if (Math.abs(protein + carb + fat - 100) > 0.5) {
+        return res.status(400).json({ error: `La répartition doit totaliser 100 % (actuellement ${Math.round((protein + carb + fat) * 10) / 10} %).`, field: 'macros' });
+      }
+      Object.assign(data, { macroProteinPct: protein, macroCarbPct: carb, macroFatPct: fat });
+    }
+  }
+  if (body.fiber !== undefined) {
+    const fiber = body.fiber === null ? null : toNumber(body.fiber);
+    if (fiber !== null && !(fiber >= 5 && fiber <= 80)) return res.status(400).json({ error: 'Objectif fibres invalide (5 à 80 g).', field: 'fiber' });
+    data.fiberGoal = fiber;
+  }
+  if (body.nutrients !== undefined) {
+    if (!body.nutrients || typeof body.nutrients !== 'object') return res.status(400).json({ error: 'Repères invalides.' });
+    const current = (patient.nutrientOverrides && typeof patient.nutrientOverrides === 'object' && !Array.isArray(patient.nutrientOverrides)
+      ? { ...(patient.nutrientOverrides as Record<string, number>) }
+      : {}) as Record<string, number>;
+    for (const [key, raw] of Object.entries(body.nutrients)) {
+      if (!isOneOf(OVERRIDABLE_NUTRIENTS, key)) return res.status(400).json({ error: `Nutriment inconnu : ${key}.` });
+      if (raw === null) {
+        delete current[key];
+        continue;
+      }
+      const v = toNumber(raw);
+      if (!(v > 0 && v < 100000)) return res.status(400).json({ error: 'Valeur de repère invalide.', field: key });
+      current[key] = v;
+    }
+    data.nutrientOverrides = Object.keys(current).length ? current : Prisma.DbNull;
+  }
+
+  const stored = await prisma.user.update({ where: { id: patient.id }, data });
+  // Les macros dépendent des réglages : recalcul des objectifs (AET inchangée)
+  const updated = await prisma.user.update({
+    where: { id: patient.id },
+    data: recomputeProfile({ weightKg: stored.weight, heightM: stored.height, age: stored.age, sex: stored.sex, nap: stored.nap, settings: stored }),
+    select: patientSelect,
+  });
+  await emitTargetsUpdated(patient.id);
+  return res.json({ patient: updated, nutrientTargets: nutrientTargets(updated), settings: settingsOf(updated) });
 });
 
 // Catalogue des étiquettes (libellés + nutriments suivis)
@@ -608,7 +679,7 @@ app.put('/api/users/:id/nutrition', requireAuth(), requireRole('DIETITIAN'), asy
 
   const updated = await prisma.user.update({
     where: { id: patient.id },
-    data: recomputeProfile({ weightKg: patient.weight, heightM: patient.height, age: patient.age, sex: patient.sex, nap }),
+    data: recomputeProfile({ weightKg: patient.weight, heightM: patient.height, age: patient.age, sex: patient.sex, nap, settings: patient }),
     select: patientSelect,
   });
   await emitTargetsUpdated(patient.id);
@@ -629,6 +700,7 @@ async function syncWeightFromHistory(patientId: string) {
       age: patient.age,
       sex: patient.sex,
       nap: patient.nap,
+      settings: patient,
     }),
   });
   await emitTargetsUpdated(patient.id);

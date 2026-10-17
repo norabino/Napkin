@@ -71,6 +71,7 @@ function NutrientRow({ target: t, items }: { target: NutrientTarget; items: Meal
         {status.Icon && <status.Icon className="w-3.5 h-3.5" />} {status.text}
       </p>
       <p className="text-[11px] text-slate-500" title={t.reference}>
+        {t.overridden && <span className="text-amber-400">Repère personnalisé · </span>}
         {t.tags.join(' · ')}
         {missing > 0 && ` · ${missing} aliment${missing > 1 ? 's' : ''} sans donnée`}
       </p>

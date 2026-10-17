@@ -94,6 +94,14 @@ model User {
   targetProteins Float      @default(150.0)
   targetCarbs    Float      @default(250.0)
   targetFats     Float      @default(70.0)
+  targetFiber    Float      @default(25.0)
+
+  // Surcharges posées par Clara (null = repère standard, voir src/nutrition.ts et src/tags.ts)
+  macroProteinPct   Float? // % de l'AET (standard 15)
+  macroCarbPct      Float? // % de l'AET (standard 50)
+  macroFatPct       Float? // % de l'AET (standard 35)
+  fiberGoal         Float? // g/j (standard 25)
+  nutrientOverrides Json?  // { clé nutriment: valeur } ; AGS et sucres en % de l'AET, les autres dans leur unité
 
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
