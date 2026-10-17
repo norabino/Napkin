@@ -298,6 +298,7 @@ export interface Recipe {
   instructions: string | null;
   servings: number;
   category: RecipeCategory;
+  photoUpdatedAt: string | null; // null = pas de photo
   creatorId: string;
   ingredients: RecipeIngredient[];
 }

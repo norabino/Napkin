@@ -48,11 +48,12 @@ frontend/src/
   app/patients/[id]/page.tsx   fiche patient (Clara) : stats (poids, IMC, MB, NAP, AET), journal du jour en direct (`log_updated`), hydratation, historique des journaux, ajustement NAP/AET, repères et macros, pesées + courbe, post-it, notes privées
   app/history/page.tsx         onglet Historique du patient (HistoryView)
   app/messages/page.tsx        onglet Discussions : fil privé patient ↔ Clara (Clara : liste des patients, ?with=<id>) + panneau des rendez-vous
-  app/recipes/page.tsx         onglet Recettes — Clara : ses recettes ; patient : « Envoyées par Clara » + « Mes recettes », consommables ; app/recipes/create : création (tous)
+  app/recipes/page.tsx         onglet Recettes (vignettes + filtre) — Clara : ses recettes ; patient : « Envoyées par Clara » + « Mes recettes » ; app/recipes/[id] : vue détaillée (photo, valeurs par portion, ingrédients, préparation, ajout au journal ; auteur : photo, catégorie, suppression) ; app/recipes/create : création (tous, photo facultative)
   lib/api.ts       apiUrl + apiFetch (TOUS les appels backend passent par là)
   lib/session.ts   session {user, token} dans localStorage + hook useSession()
   lib/socket.ts    connectSocket(token) ; useSocketEvent(event, handler) sur une connexion partagée (header, discussions, RDV), disconnectSharedSocket() à la déconnexion
-  lib/image.ts     toSquareJpeg(file) : recadrage carré 256×256 JPEG avant envoi
+  lib/image.ts     toSquareJpeg (avatar 256×256) et toCoverJpeg (photo de recette 4:3, 800×600) avant envoi
+  lib/authImage.ts useAuthImage(path, version) : images protégées chargées en blob avec le token (avatars, photos de recette), cache par version
   lib/types.ts     types partagés, MEAL_LABELS, portionMacros, sumMacros, todayKey, bmi/bmiCategory
   components/Header.tsx
   components/WeightChart.tsx   courbe de poids SVG (réticule + infobulle au survol)
@@ -62,7 +63,8 @@ frontend/src/
   components/HistoryView.tsx   historique regroupé par semaine (moyennes kcal / eau), détail d'un jour au clic ; patient et fiche de Clara
   components/HydrationCard.tsx  carte hydratation (verre, appréciation) ; éditable sur le journal, lecture seule sur la fiche
   components/AddToJournal.tsx  journal : bouton flottant « + » → panneau (portail) Aliments / Recettes, quantité ou portions + repas
-  components/RecipeCard.tsx    carte recette (ingrédients, kcal/macros par portion) ; « Ajouter à mon journal » côté patient
+  components/RecipeCard.tsx    carte recette des Discussions (lien « Voir ») ; exporte CategoryBadge et LogRecipeForm (« Ajouter à mon journal alimentaire »)
+  components/RecipePhoto.tsx   photo de recette (ou aplat à la toque)
   components/DayJournal.tsx    journal du jour regroupé par repas ; recette consommée = encart (total, barre P/G/L, ingrédients dépliables) ; `compact` : version allégée de la fiche patient (lignes simples, recette = ligne à la toque dépliable)
   components/Avatar.tsx        photo de profil chargée en blob avec le token (cache par id + avatarUpdatedAt), initiales sinon
 ```
@@ -87,7 +89,7 @@ frontend/src/
 - Fiche patient (diététicienne) : `GET /api/users/:id` → `{ patient, weights, notes, nutrientTargets, settings }` ; `PUT /api/users/:id/nutrition-settings` `{ macros?: { protein, carb, fat } | null, fiber?: number | null, nutrients?: { clé: number | null } }` (null = retour au standard) → `{ patient, nutrientTargets, settings }`, émet `targets_updated` ; `GET /api/tags` (catalogue) ; `PUT /api/users/:id/tags` `{ tags: string[] }` → `{ patient, nutrientTargets }` ; `GET /api/users/:id/logs/:date` (journal du patient + hydratation, lecture seule), `GET /api/users/:id/history` ; `PUT /api/users/:id/nutrition` `{ nap }` ou `{ aet }` ; `POST /api/users/:id/weights` `{ weight, date? }`, `DELETE /api/users/:id/weights/:entryId` ; `POST /api/users/:id/notes` `{ content }`, `PUT|DELETE /api/notes/:noteId`.
 - Discussions : `GET /api/messages/conversations` (dernier message + non lus ; Clara : tous ses patients validés), `GET /api/messages/unread` → `{ count }`, `GET /api/messages?with=<patientId>` → `{ with, messages }` (200 derniers), `POST /api/messages` `{ content, to?, recipeId? }` (recipeId : Clara, une de ses recettes ; le texte devient facultatif), `POST /api/messages/read` `{ with? }`. Pour un patient, l'interlocuteur est toujours Clara (`with`/`to` ignorés).
 - Rendez-vous : `GET /api/appointments` (`?patientId=` pour Clara ; 30 derniers jours + à venir), `POST /api/appointments` `{ date, notes?, patientId? }`, `POST /api/appointments/:id/respond` `{ action: 'accept'|'decline'|'counter', date?, notes? }`, `POST /api/appointments/:id/cancel`, `PUT /api/appointments/:id/objectives` `{ objectives }` (Clara).
-- Recettes : `GET /api/recipes` (Clara : les siennes ; patient : les siennes + celles reçues de Clara, `creatorId` pour distinguer), `POST /api/recipes` `{ name, servings, category?, instructions?, ingredients: [{ foodId, weightInGrams }] }` (tous ; `category` : `BREAKFAST` | `SNACK` | `MEAL`, défaut `MEAL`), `PATCH /api/recipes/:id` `{ category }` (son auteur), `DELETE /api/recipes/:id` (son auteur), `POST /api/recipes/:id/log` `{ date, mealType?, portions? }` (sa recette ou une recette reçue : crée un `LoggedRecipe` + un `MealItem` par ingrédient, grammes × portions / servings).
+- Recettes : `GET /api/recipes` (Clara : les siennes ; patient : les siennes + celles reçues de Clara, `creatorId` pour distinguer), `POST /api/recipes` `{ name, servings, category?, photo?, instructions?, ingredients: [{ foodId, weightInGrams }] }` (tous ; `category` : `BREAKFAST` | `SNACK` | `MEAL`, défaut `MEAL`), `GET /api/recipes/:id` (recette visible : `visibleRecipe`), `GET /api/recipes/:id/photo` (binaire), `PUT /api/recipes/:id/photo` `{ photo: data URL | null }` (son auteur), `PATCH /api/recipes/:id` `{ category }` (son auteur), `DELETE /api/recipes/:id` (son auteur), `POST /api/recipes/:id/log` `{ date, mealType?, portions? }` (sa recette ou une recette reçue : crée un `LoggedRecipe` + un `MealItem` par ingrédient, grammes × portions / servings).
 - Autres : `GET /api/health`.
 
 ## Règles métier
@@ -107,6 +109,7 @@ frontend/src/
 - **Rendez-vous à double accord** : statuts `PROPOSED` → `CONFIRMED` | `DECLINED`, et `CANCELLED`. `proposedById` = auteur de la dernière proposition : seule l'autre partie peut accepter / refuser / proposer une autre date (la contre-proposition change `date` et `proposedById`, le statut reste `PROPOSED`). Annulation : sa propre proposition en attente, ou un RDV confirmé (par l'une ou l'autre partie). Dates futures, un an maximum. `objectives` : objectifs du RDV fixés par Clara, visibles par le patient (Discussions). L'autre partie reçoit un toast en direct (`appointment_notice`) pour une proposition, une réponse ou une annulation ; quand le patient agit, Clara reçoit en plus une notification `APPOINTMENT` persistante (tableau de bord). Le patient n'a pas de notification persistante (seulement le toast et la mise à jour des panneaux). Les propositions dont la date est passée apparaissent « expiré sans réponse » dans l'historique.
 - **Ajustement AET** : l'AET saisie doit être dans [MB × 1 ; MB × 3] (NAP 1,0 – 3,0) ; l'erreur 400 est formulée en kcal avec la plage du patient (`field: 'aet'`, `range`), affichée sous le champ de la fiche (qui montre aussi la plage autorisée).
 - **Recettes** : créées par Clara ou par le patient (pour lui seul), avec un nombre de portions (`recipes.servings`) et une catégorie (`recipes.category` : petit-déjeuner / collation / repas, choisie à la création, modifiable par l'auteur depuis la carte). L'onglet Recettes filtre par catégorie (pastilles avec compteurs, appliquées à toutes les sections) ; consommer une recette propose le repas correspondant (repas → déjeuner avant 16 h, dîner après). Seule Clara partage, dans les Discussions (bouton toque sous le fil → message avec `recipeId`) ; chaque partage crée aussi un `RecipeShare` (recette, patient) : les recettes reçues se retrouvent par `recipe_shares`, **pas par les messages** (le patient les garde même sans accès aux Discussions) ; la carte affiche ingrédients et valeurs par portion. Le patient consomme une recette (la sienne ou une reçue) depuis le fil ou l'onglet Recettes → journal du jour. Supprimer une recette laisse le message (« Recette supprimée ») et les consommations passées.
+- **Photo de recette** : facultative (création ou vue détaillée), recadrée en 4:3 dans le navigateur, mêmes contrôles que l'avatar (`parseImage`), stockée en `bytea` (`recipes.photo` + `photoMime`, exclue des requêtes par défaut via l'`omit` de `src/prisma.ts`) ; `photoUpdatedAt` public (présence + clé de cache).
 - **Recette consommée** (`logged_recipes`) : nom et portions figés, `recipeId` passe à NULL si la recette est supprimée ; ses `MealItem` (`loggedRecipeId`, cascade) restent comptés comme des aliments normaux (macros, nutriments suivis) mais sont regroupés dans un encart sur le journal. Un ingrédient peut être retiré seul (« je n'en ai pas mangé »).
 - **Notes privées** (`patient_notes`) : visibles et modifiables par Clara seulement, jamais renvoyées au patient.
 - **Macros** (`computeTargets` / `macroSettings`, `src/nutrition.ts`) : protéines 15 %, glucides 50 %, lipides 35 % de l'AET, fibres 25 g/j (`MACRO_STANDARD`, `FIBER_STANDARD`) ; grammes = kcal × % ÷ 4 (÷ 9 pour les lipides). Surcharges par patient : `users.macroProteinPct/CarbPct/FatPct` (les trois ou aucune, total 100 %) et `fiberGoal` ; null = standard. Objectifs stockés dans `targetProteins/Carbs/Fats/Fiber`, recalculés par `recomputeProfile(…, settings)` (NAP/AET, pesée, réglages). Pas d'objectif « perte de poids / prise de masse ».
@@ -117,7 +120,7 @@ frontend/src/
 
 ## Base de données / migrations
 
-- Migrations : `20261008103148_init`, `20261015170000_sync_schema` (écrite à la main, vérifiée : `migrate dev` ne détecte aucune différence parasite), `20261015175019_patient_profile` (`nap`, `weight_entries`, `patient_notes` + backfill), `20261015175633_avatar`, `20261015181347_food_search_name`, `20261015183000_remove_goal` (écrite à la main : `migrate dev` refuse une perte de données sans confirmation interactive), `20261015184810_patient_tags_micronutrients`, `20261015190000_appointments_agreement_messages_read` (générée avec `prisma migrate diff --script`, faute de mode interactif), `20261016144129_recipe_servings`, `20261016145105_logged_recipes`, `20261017121951_recipe_category`, `20261017224615_nutrition_standards` (surcharges + recalcul SQL des objectifs en 15/50/35), `20261017230522_daily_water`, `20261017231646_recipe_shares` (+ reprise des partages existants depuis les messages).
+- Migrations : `20261008103148_init`, `20261015170000_sync_schema` (écrite à la main, vérifiée : `migrate dev` ne détecte aucune différence parasite), `20261015175019_patient_profile` (`nap`, `weight_entries`, `patient_notes` + backfill), `20261015175633_avatar`, `20261015181347_food_search_name`, `20261015183000_remove_goal` (écrite à la main : `migrate dev` refuse une perte de données sans confirmation interactive), `20261015184810_patient_tags_micronutrients`, `20261015190000_appointments_agreement_messages_read` (générée avec `prisma migrate diff --script`, faute de mode interactif), `20261016144129_recipe_servings`, `20261016145105_logged_recipes`, `20261017121951_recipe_category`, `20261017224615_nutrition_standards` (surcharges + recalcul SQL des objectifs en 15/50/35), `20261017230522_daily_water`, `20261017231646_recipe_shares` (+ reprise des partages existants depuis les messages), `20261017231925_recipe_photo`.
 - **Créer une migration** (Prisma n'est pas installé sur l'hôte) : modifier `schema.prisma`, puis `docker compose cp backend/prisma/schema.prisma backend:/app/prisma/schema.prisma`, `docker compose exec backend npx prisma migrate dev --create-only --name <nom>`, relire le SQL, le rapatrier avec `docker compose cp backend:/app/prisma/migrations/<dossier> backend/prisma/migrations/`, puis `docker compose up --build -d backend` (le démarrage applique `migrate deploy`).
 - Le Dockerfile backend installe `openssl` : sans lui, le moteur Prisma ne se charge pas sur Alpine (« Could not parse schema engine response ») et le conteneur redémarre en boucle.
 - `backend/.env` sert au développement hors Docker ; il est exclu de l'image (`.dockerignore`), c'est `docker-compose.yml` qui fournit `DATABASE_URL` et `JWT_SECRET` au conteneur.
@@ -144,11 +147,7 @@ Onglets : **Journal**, **Historique**, **Recettes**, **Liste de courses**, **Pro
 
 - **Journal** (`/`) : fait (journal du jour, bouton « + », hydratation, RDV retirés de l'accueil).
 - **Historique** : fait (onglet patient + section de la fiche).
-- **Recettes** :
-  - liste allégée ; un clic sur une recette ouvre sa **vue détaillée** : photo (facultative), ingrédients, préparation, valeurs par portion ;
-  - **photo de recette** : ajout facultatif à la création, affichée dans la vue détaillée ;
-  - bouton « Ajouter à mon journal » renommé **« Ajouter à mon journal alimentaire »** ;
-  - nouveau bouton **« Ajouter à ma liste de courses »** (aussi disponible dans l'éditeur de recette).
+- **Recettes** : liste allégée, vue détaillée, photo et bouton renommé faits ; reste le bouton **« Ajouter à ma liste de courses »** (vue détaillée et éditeur de recette).
 - **Liste de courses** (nouvel onglet) : se remplit avec les ingrédients des recettes ajoutées via « Ajouter à ma liste de courses » (quantités selon les portions, agrégées par aliment). Le patient peut cocher, retirer, vider.
 - **Progression** (nouvel onglet) : suivi du poids identique à celui de la fiche Clara (`WeightChart`). Le patient peut ajouter ses pesées maison, affichées dans **une autre couleur** que les pesées du cabinet (Clara / balance Renpho) → ajouter une source aux pesées (ex. `weight_entries.source` : `CABINET` | `HOME`). **Pour l'instant, les pesées maison ne recalculent pas MB / AET** : seules les pesées `CABINET` alimentent `users.weight` (`syncWeightFromHistory` doit filtrer sur la source). Les pesées existantes sont migrées en `CABINET`.
 - **Activité sportive régulière** : le patient renseigne ses activités habituelles en texte libre avec une durée (ex. « Yoga 1h30 », « Course 1h »), liste éditable ; visible par Clara sur la fiche.
@@ -206,9 +205,9 @@ Clara peut « supprimer » un patient depuis sa fiche (avec confirmation). **Ce 
 - [x] **Repères nutritionnels standard** et **macros 15/50/35 + fibres 25 g** (surcharges par patient par Clara)
 - [x] **Fibres** dans les aliments (CIQUAL + OFF) et dans le camembert
 - [ ] **Gestion des Recettes** : création par Clara et partage dans les Discussions *faits* ; reste :
-  - [ ] vue détaillée au clic (photo, ingrédients, préparation)
-  - [ ] photo de recette
-  - [ ] bouton renommé « Ajouter à mon journal alimentaire »
+  - [x] vue détaillée au clic (photo, ingrédients, préparation)
+  - [x] photo de recette
+  - [x] bouton renommé « Ajouter à mon journal alimentaire »
   - [ ] bouton « Ajouter à ma liste de courses »
 - [ ] **Onglet Liste de courses** (patient) : alimenté par les recettes
 - [ ] **Planning Alimentaire** : Élaboration des menus de la semaine et centralisation de la liste de courses globale.²

@@ -225,6 +225,10 @@ model Recipe {
   instructions String?
   servings     Int                @default(1) // nombre de portions (macros « par portion » = total / servings)
   category     RecipeCategory     @default(MEAL)
+  // Photo facultative (recadrée en 4:3 côté navigateur), jamais chargée par défaut (omit dans src/prisma.ts)
+  photo          Bytes?
+  photoMime      String?
+  photoUpdatedAt DateTime?
   creatorId    String
   creator      User               @relation("RecipesCreated", fields: [creatorId], references: [id], onDelete: Cascade)
 

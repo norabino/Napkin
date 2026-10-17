@@ -141,14 +141,19 @@ const AVATAR_SIGNATURES: Record<string, (b: Buffer) => boolean> = {
   'image/webp': (b) => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP',
 };
 
-function parseAvatar(value: unknown): { avatar: Buffer; avatarMime: string } | null {
+function parseImage(value: unknown): { bytes: Buffer; mime: string } | null {
   if (typeof value !== 'string') return null;
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(value);
   if (!match) return null;
   const mime = match[1]!;
   const bytes = Buffer.from(match[2]!, 'base64');
   if (bytes.length === 0 || bytes.length > MAX_AVATAR_BYTES || !AVATAR_SIGNATURES[mime]?.(bytes)) return null;
-  return { avatar: bytes, avatarMime: mime };
+  return { bytes, mime };
+}
+
+function parseAvatar(value: unknown): { avatar: Buffer; avatarMime: string } | null {
+  const image = parseImage(value);
+  return image && { avatar: image.bytes, avatarMime: image.mime };
 }
 
 // ---------------------------------------------------------------------------
@@ -905,6 +910,10 @@ app.post('/api/recipes', requireAuth(), async (req, res) => {
     return res.status(400).json({ error: 'Chaque ingrédient doit avoir un aliment et une quantité > 0 g.' });
   }
 
+  // Photo facultative (data URL, mêmes contrôles que la photo de profil)
+  const photo = req.body?.photo ? parseImage(req.body.photo) : null;
+  if (req.body?.photo && !photo) return res.status(400).json({ error: 'Photo invalide (JPEG, PNG ou WebP, 500 Ko max).' });
+
   const foundCount = await prisma.food.count({ where: { id: { in: parsed.map((i) => i.foodId) } } });
   if (foundCount !== new Set(parsed.map((i) => i.foodId)).size) {
     return res.status(400).json({ error: 'Un des ingrédients est introuvable.' });
@@ -916,6 +925,7 @@ app.post('/api/recipes', requireAuth(), async (req, res) => {
       instructions: typeof instructions === 'string' && instructions.trim() ? instructions.trim() : null,
       servings,
       category,
+      ...(photo ? { photo: photo.bytes, photoMime: photo.mime, photoUpdatedAt: new Date() } : {}),
       creatorId: currentUser(req).id,
       ingredients: { create: parsed },
     },
@@ -923,6 +933,39 @@ app.post('/api/recipes', requireAuth(), async (req, res) => {
   });
 
   return res.status(201).json(newRecipe);
+});
+
+// Recette visible par l'utilisateur : la sienne, ou une recette reçue de Clara (patient)
+const visibleRecipe = (me: PublicUser, id: string): Prisma.RecipeWhereInput =>
+  me.role === 'DIETITIAN' ? { id, creatorId: me.id } : { id, OR: [{ creatorId: me.id }, { shares: { some: { patientId: me.id } } }] };
+
+app.get('/api/recipes/:id', requireAuth(), async (req, res) => {
+  const recipe = await prisma.recipe.findFirst({ where: visibleRecipe(currentUser(req), param(req, 'id')), include: recipeInclude });
+  if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
+  return res.json(recipe);
+});
+
+app.get('/api/recipes/:id/photo', requireAuth(), async (req, res) => {
+  const recipe = await prisma.recipe.findFirst({
+    where: visibleRecipe(currentUser(req), param(req, 'id')),
+    select: { photo: true, photoMime: true },
+  });
+  if (!recipe?.photo || !recipe.photoMime) return res.status(404).json({ error: 'Pas de photo.' });
+  res.setHeader('Content-Type', recipe.photoMime);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  return res.send(Buffer.from(recipe.photo));
+});
+
+// Photo d'une recette (par son auteur) : { photo: data URL | null }
+app.put('/api/recipes/:id/photo', requireAuth(), async (req, res) => {
+  const photo = req.body?.photo === null ? null : parseImage(req.body?.photo);
+  if (req.body?.photo !== null && !photo) return res.status(400).json({ error: 'Photo invalide (JPEG, PNG ou WebP, 500 Ko max).' });
+  const result = await prisma.recipe.updateMany({
+    where: { id: param(req, 'id'), creatorId: currentUser(req).id },
+    data: photo ? { photo: photo.bytes, photoMime: photo.mime, photoUpdatedAt: new Date() } : { photo: null, photoMime: null, photoUpdatedAt: null },
+  });
+  if (result.count === 0) return res.status(404).json({ error: 'Recette introuvable.' });
+  return res.json(await prisma.recipe.findUnique({ where: { id: param(req, 'id') }, include: recipeInclude }));
 });
 
 // Changement de catégorie (par son auteur) : { category }
@@ -960,7 +1003,7 @@ app.post('/api/recipes/:id/log', requireAuth(), async (req, res) => {
 
   // Accessible si la recette a été partagée à ce patient (ou s'il en est l'auteur)
   const recipe = await prisma.recipe.findFirst({
-    where: { id: param(req, 'id'), OR: [{ creatorId: me.id }, { shares: { some: { patientId: me.id } } }] },
+    where: visibleRecipe(me, param(req, 'id')),
     include: { ingredients: true },
   });
   if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });

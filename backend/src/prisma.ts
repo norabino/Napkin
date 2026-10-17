@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
 
-// La photo (users.avatar) n'est jamais chargée par défaut : seule la route
-// GET /api/users/:id/avatar la demande explicitement (omit: { avatar: false }).
-export const prisma = new PrismaClient({ omit: { user: { avatar: true } } });
+// Les photos (users.avatar, recipes.photo) ne sont jamais chargées par défaut : seules les routes
+// GET /api/users/:id/avatar et GET /api/recipes/:id/photo les demandent (omit: { … : false }).
+export const prisma = new PrismaClient({ omit: { user: { avatar: true }, recipe: { photo: true } } });

@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Search, Loader2, Plus, Trash2, ChefHat, Save, ArrowLeft } from 'lucide-react';
+import { Search, Loader2, Plus, Trash2, ChefHat, Save, ArrowLeft, Camera } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
+import { toCoverJpeg } from '@/lib/image';
 import { useSession } from '@/lib/session';
 import { RECIPE_CATEGORY_LABELS, type Food, type RecipeCategory } from '@/lib/types';
 
@@ -20,6 +21,7 @@ export default function CreateRecipe() {
   const [instructions, setInstructions] = useState('');
   const [servings, setServings] = useState('1');
   const [category, setCategory] = useState<RecipeCategory>('MEAL');
+  const [photo, setPhoto] = useState<string | null>(null); // data URL recadrée en 4:3, facultative
   
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -108,13 +110,14 @@ export default function CreateRecipe() {
     setSaveError('');
     try {
       // L'auteur de la recette est l'utilisateur connecté (déterminé côté serveur via le token)
-      await apiFetch('/api/recipes', {
+      const created = await apiFetch<{ id: string }>('/api/recipes', {
         method: 'POST',
         body: {
           name,
           instructions,
           servings: portions,
           category,
+          photo: photo ?? undefined,
           ingredients: ingredients.map((i) => ({
             foodId: i.food.id,
             weightInGrams: i.grams,
@@ -123,7 +126,7 @@ export default function CreateRecipe() {
       });
 
       setSuccess(true);
-      router.push('/recipes');
+      router.push(`/recipes/${created.id}`);
     } catch (err: any) {
       setSaveError(err.message);
     } finally {
@@ -156,6 +159,43 @@ export default function CreateRecipe() {
                 placeholder="Ex: Salade césar allégée..."
                 className="w-full bg-slate-950 border border-slate-800 rounded-lg px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
               />
+            </div>
+
+            <div>
+              <span className="text-sm font-medium text-slate-400 block mb-1.5">Photo (facultative)</span>
+              <div className="flex items-center gap-3">
+                {photo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={photo} alt="Aperçu de la photo" className="w-28 aspect-[4/3] object-cover rounded-lg border border-slate-800" />
+                ) : (
+                  <div className="w-28 aspect-[4/3] rounded-lg border border-dashed border-slate-700 flex items-center justify-center text-slate-500">
+                    <Camera className="w-5 h-5" />
+                  </div>
+                )}
+                <label className="text-sm text-emerald-400 hover:underline cursor-pointer">
+                  {photo ? 'Changer' : 'Choisir une photo'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        setPhoto(await toCoverJpeg(file));
+                      } catch (err: any) {
+                        setSaveError(err.message);
+                      }
+                    }}
+                  />
+                </label>
+                {photo && (
+                  <button type="button" onClick={() => setPhoto(null)} className="text-xs text-slate-400 hover:text-rose-400">
+                    Retirer
+                  </button>
+                )}
+              </div>
             </div>
 
             <div>

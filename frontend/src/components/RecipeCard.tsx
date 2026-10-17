@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChefHat, Loader2, NotebookPen } from 'lucide-react';
+import Link from 'next/link';
+import { ChefHat, ExternalLink, Loader2, NotebookPen } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import {
   MEAL_LABELS,
@@ -18,7 +19,8 @@ import {
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 
 // Carte d'une recette : ingrédients, valeurs totales et par portion.
-// `canLog` (patient) : bouton « Ajouter à mon journal » (portions + repas, journal du jour).
+// Carte complète affichée dans les Discussions ; « Voir la recette » ouvre la vue détaillée.
+// `canLog` (patient) : bouton « Ajouter à mon journal alimentaire » (portions + repas, journal du jour).
 // `onCategoryChange` (auteur de la recette) : la catégorie devient un sélecteur.
 export default function RecipeCard({
   recipe,
@@ -53,7 +55,11 @@ export default function RecipeCard({
             </span>
           </p>
         </div>
-        {actions}
+        {actions ?? (
+          <Link href={`/recipes/${recipe.id}`} className="text-xs text-emerald-400 hover:underline flex items-center gap-1 shrink-0">
+            <ExternalLink className="w-3.5 h-3.5" /> Voir
+          </Link>
+        )}
       </div>
 
       <div className="grid grid-cols-4 gap-1.5 text-center">
@@ -103,7 +109,7 @@ export default function RecipeCard({
 const badge = 'text-[10px] font-semibold uppercase tracking-wide text-emerald-300 bg-emerald-500/15 border border-emerald-500/25 rounded px-1.5 py-0.5';
 
 // Catégorie de la recette ; modifiable par son auteur (enregistrée immédiatement)
-function CategoryBadge({ recipe, onChange }: { recipe: Recipe; onChange?: (recipe: Recipe) => void }) {
+export function CategoryBadge({ recipe, onChange }: { recipe: Recipe; onChange?: (recipe: Recipe) => void }) {
   const [saving, setSaving] = useState(false);
   if (!onChange) return <span className={badge}>{RECIPE_CATEGORY_LABELS[recipe.category]}</span>;
 
@@ -136,7 +142,7 @@ function CategoryBadge({ recipe, onChange }: { recipe: Recipe; onChange?: (recip
   );
 }
 
-function LogRecipeForm({ recipe }: { recipe: Recipe }) {
+export function LogRecipeForm({ recipe }: { recipe: Recipe }) {
   const [open, setOpen] = useState(false);
   const [portions, setPortions] = useState('1');
   const [mealType, setMealType] = useState<MealType>(() => mealTypeForCategory(recipe.category));
@@ -166,7 +172,7 @@ function LogRecipeForm({ recipe }: { recipe: Recipe }) {
         onClick={() => setOpen(true)}
         className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg py-1.5 text-xs flex items-center justify-center gap-1.5"
       >
-        <NotebookPen className="w-3.5 h-3.5" /> Ajouter à mon journal
+        <NotebookPen className="w-3.5 h-3.5" /> Ajouter à mon journal alimentaire
       </button>
     );
   }
