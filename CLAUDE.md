@@ -45,7 +45,8 @@ frontend/src/
   app/page.tsx                 journal du jour du patient (/) : post-it, objectifs (5 cartes), camembert + anneau fibres, suivi spécifique, journal ; ajout par le bouton « + »
   app/login, app/register      authentification (register écoute la validation en temps réel)
   app/diet-dashboard/page.tsx  espace diététicienne : notifications, patients en attente (NAP), liste des patients suivis → fiche
-  app/patients/[id]/page.tsx   fiche patient (Clara) : stats (poids, IMC, MB, NAP, AET), journal du jour en direct (`log_updated`), ajustement NAP/AET, pesées + courbe, post-it, notes privées
+  app/patients/[id]/page.tsx   fiche patient (Clara) : stats (poids, IMC, MB, NAP, AET), journal du jour en direct (`log_updated`), hydratation, historique des journaux, ajustement NAP/AET, repères et macros, pesées + courbe, post-it, notes privées
+  app/history/page.tsx         onglet Historique du patient (HistoryView)
   app/messages/page.tsx        onglet Discussions : fil privé patient ↔ Clara (Clara : liste des patients, ?with=<id>) + panneau des rendez-vous
   app/recipes/page.tsx         onglet Recettes — Clara : ses recettes ; patient : « Envoyées par Clara » + « Mes recettes », consommables ; app/recipes/create : création (tous)
   lib/api.ts       apiUrl + apiFetch (TOUS les appels backend passent par là)
@@ -58,6 +59,7 @@ frontend/src/
   components/NutrientTracking.tsx  jauges des nutriments suivis (plafond « max » / objectif « min »), patient et Clara
   components/NutritionSettingsPanel.tsx  fiche : répartition des macros, fibres, repères (surcharges par patient)
   components/AppointmentsPanel.tsx  RDV à double accord (proposer, accepter, refuser, autre date, annuler ; objectifs édités par Clara)
+  components/HistoryView.tsx   historique regroupé par semaine (moyennes kcal / eau), détail d'un jour au clic ; patient et fiche de Clara
   components/HydrationCard.tsx  carte hydratation (verre, appréciation) ; éditable sur le journal, lecture seule sur la fiche
   components/AddToJournal.tsx  journal : bouton flottant « + » → panneau (portail) Aliments / Recettes, quantité ou portions + repas
   components/RecipeCard.tsx    carte recette (ingrédients, kcal/macros par portion) ; « Ajouter à mon journal » côté patient
@@ -80,9 +82,9 @@ frontend/src/
 - Auth : `POST /api/auth/register` (champ `photo` obligatoire, data URL), `POST /api/auth/login` → `{ user, token }` ; `GET /api/auth/me` → `{ user, nutrientTargets }` ; `PUT /api/auth/me/avatar` `{ photo }`.
 - Photos : `GET /api/users/:id/avatar` (binaire ; soi-même ou la diététicienne).
 - Aliments : `GET /api/foods/search?q=` (base locale, puis Open Food Facts si < 5 résultats, mis en cache) ou `?barcode=`. Recherche sur `foods.searchName` (nom + marque normalisés : sans accents ni casse, « pates » trouve « Pâtes », « oeufs » trouve « Oeuf ») : chaque mot tapé doit commencer un mot du nom (« riz cuit » → « Riz blanc, cuit »), pluriel final s/x ignoré ; sous-chaînes en complément. Tri (`rankFoods`, `src/search.ts`) : nom qui commence par la saisie, puis tous les mots retrouvés, puis le plus de mots tapés retrouvés tels quels, CIQUAL d'abord, noms courts d'abord. Open Food Facts : API `search.openfoodfacts.org` (l'ancien `/cgi/search.pl` répond 503).
-- Journal : `GET /api/logs/:date` → `{ date, items, water }` (chaque item porte `loggedRecipe` ou null ; `water` en litres ou null), `PUT /api/logs/:date/water` `{ liters }` (0–10, null efface ; émet `log_updated`), `POST /api/logs/:date/items` `{ foodId, weightInGrams, mealType? }`, `DELETE /api/logs/items/:itemId` (une recette vidée de tous ses ingrédients disparaît), `DELETE /api/logs/recipes/:loggedRecipeId` (retire une recette consommée), `DELETE /api/logs/:date` (vide la journée).
+- Journal : `GET /api/logs/:date` → `{ date, items, water }` (chaque item porte `loggedRecipe` ou null ; `water` en litres ou null), `PUT /api/logs/:date/water` `{ liters }` (0–10, null efface ; émet `log_updated`), `GET /api/history` → `[{ date, water, items, calories, proteins, carbs, fats, fiber }]` (jours renseignés, du plus récent ; agrégé en SQL par `historyOf`), `POST /api/logs/:date/items` `{ foodId, weightInGrams, mealType? }`, `DELETE /api/logs/items/:itemId` (une recette vidée de tous ses ingrédients disparaît), `DELETE /api/logs/recipes/:loggedRecipeId` (retire une recette consommée), `DELETE /api/logs/:date` (vide la journée).
 - Diététicienne : `GET /api/users/pending`, `GET /api/users/patients`, `POST /api/users/:id/validate-nap` `{ nap }` (1–3), `PUT /api/users/:id/reminder` `{ reminder }`, `GET /api/notifications?unread=true`, `PATCH /api/notifications/:id/read`, `POST /api/notifications/read-all`.
-- Fiche patient (diététicienne) : `GET /api/users/:id` → `{ patient, weights, notes, nutrientTargets, settings }` ; `PUT /api/users/:id/nutrition-settings` `{ macros?: { protein, carb, fat } | null, fiber?: number | null, nutrients?: { clé: number | null } }` (null = retour au standard) → `{ patient, nutrientTargets, settings }`, émet `targets_updated` ; `GET /api/tags` (catalogue) ; `PUT /api/users/:id/tags` `{ tags: string[] }` → `{ patient, nutrientTargets }` ; `GET /api/users/:id/logs/:date` (journal du patient + hydratation, lecture seule) ; `PUT /api/users/:id/nutrition` `{ nap }` ou `{ aet }` ; `POST /api/users/:id/weights` `{ weight, date? }`, `DELETE /api/users/:id/weights/:entryId` ; `POST /api/users/:id/notes` `{ content }`, `PUT|DELETE /api/notes/:noteId`.
+- Fiche patient (diététicienne) : `GET /api/users/:id` → `{ patient, weights, notes, nutrientTargets, settings }` ; `PUT /api/users/:id/nutrition-settings` `{ macros?: { protein, carb, fat } | null, fiber?: number | null, nutrients?: { clé: number | null } }` (null = retour au standard) → `{ patient, nutrientTargets, settings }`, émet `targets_updated` ; `GET /api/tags` (catalogue) ; `PUT /api/users/:id/tags` `{ tags: string[] }` → `{ patient, nutrientTargets }` ; `GET /api/users/:id/logs/:date` (journal du patient + hydratation, lecture seule), `GET /api/users/:id/history` ; `PUT /api/users/:id/nutrition` `{ nap }` ou `{ aet }` ; `POST /api/users/:id/weights` `{ weight, date? }`, `DELETE /api/users/:id/weights/:entryId` ; `POST /api/users/:id/notes` `{ content }`, `PUT|DELETE /api/notes/:noteId`.
 - Discussions : `GET /api/messages/conversations` (dernier message + non lus ; Clara : tous ses patients validés), `GET /api/messages/unread` → `{ count }`, `GET /api/messages?with=<patientId>` → `{ with, messages }` (200 derniers), `POST /api/messages` `{ content, to?, recipeId? }` (recipeId : Clara, une de ses recettes ; le texte devient facultatif), `POST /api/messages/read` `{ with? }`. Pour un patient, l'interlocuteur est toujours Clara (`with`/`to` ignorés).
 - Rendez-vous : `GET /api/appointments` (`?patientId=` pour Clara ; 30 derniers jours + à venir), `POST /api/appointments` `{ date, notes?, patientId? }`, `POST /api/appointments/:id/respond` `{ action: 'accept'|'decline'|'counter', date?, notes? }`, `POST /api/appointments/:id/cancel`, `PUT /api/appointments/:id/objectives` `{ objectives }` (Clara).
 - Recettes : `GET /api/recipes` (Clara : les siennes ; patient : les siennes + celles reçues de Clara, `creatorId` pour distinguer), `POST /api/recipes` `{ name, servings, category?, instructions?, ingredients: [{ foodId, weightInGrams }] }` (tous ; `category` : `BREAKFAST` | `SNACK` | `MEAL`, défaut `MEAL`), `PATCH /api/recipes/:id` `{ category }` (son auteur), `DELETE /api/recipes/:id` (son auteur), `POST /api/recipes/:id/log` `{ date, mealType?, portions? }` (sa recette ou une recette reçue : crée un `LoggedRecipe` + un `MealItem` par ingrédient, grammes × portions / servings).
@@ -141,7 +143,7 @@ Ces points **priment sur l'état actuel** décrit plus haut. Cocher la Roadmap a
 Onglets : **Journal**, **Historique**, **Recettes**, **Liste de courses**, **Progression**, **Discussions**.
 
 - **Journal** (`/`) : fait (journal du jour, bouton « + », hydratation, RDV retirés de l'accueil).
-- **Historique** (nouvel onglet) : tous les journaux quotidiens passés du patient (consultation jour par jour, regroupement par semaine), en lecture. Également visible par Clara sur la fiche patient.
+- **Historique** : fait (onglet patient + section de la fiche).
 - **Recettes** :
   - liste allégée ; un clic sur une recette ouvre sa **vue détaillée** : photo (facultative), ingrédients, préparation, valeurs par portion ;
   - **photo de recette** : ajout facultatif à la création, affichée dans la vue détaillée ;
@@ -192,7 +194,7 @@ Clara peut « supprimer » un patient depuis sa fiche (avec confirmation). **Ce 
   - [x] Journal allégé + bouton « + » (aliments et recettes)
   - [x] Hydratation en fin de journée (< 1 L / 1 L / 1,5 L), affichée dans la synthèse
   - [ ] Activité sportive régulière (texte libre + durée)
-  - [ ] Onglet Historique des journaux (patient + Clara)
+  - [x] Onglet Historique des journaux (patient + Clara)
   - [ ] Transit
   - [ ] Relevé de glycémie (spécifique diabète)
 - [ ] **Onglet Progression** : courbe de poids, pesées maison (autre couleur) vs cabinet

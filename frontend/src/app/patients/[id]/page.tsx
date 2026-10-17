@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Check, Gauge, MessagesSquare, Loader2, NotebookPen, Pencil, Save, Scale, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
+import { ArrowLeft, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Pencil, Save, Scale, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
@@ -29,6 +29,7 @@ import AppointmentsPanel from '@/components/AppointmentsPanel';
 import NutritionSettingsPanel from '@/components/NutritionSettingsPanel';
 import DayJournal from '@/components/DayJournal';
 import HydrationCard from '@/components/HydrationCard';
+import HistoryView from '@/components/HistoryView';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -139,6 +140,12 @@ export default function PatientPage() {
         tracked={nutrientTargets}
         onSaved={(saved) => setData((d) => (d ? { ...d, patient: { ...d.patient, ...saved.patient }, nutrientTargets: saved.nutrientTargets, settings: saved.settings } : d))}
       />
+      <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+        <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+          <History className="w-5 h-5 text-emerald-400" /> Historique des journaux
+        </h2>
+        <HistoryView historyPath={`/api/users/${patient.id}/history`} logsPath={`/api/users/${patient.id}/logs`} targetCalories={patient.targetCalories} />
+      </section>
       <WeightSection patientId={patient.id} weights={weights} onChange={load} />
       <ReminderPostIt patientId={patient.id} initial={patient.pinnedReminder} />
       <NotesSection patientId={patient.id} notes={notes} onChange={(n) => setData((d) => (d ? { ...d, notes: n } : d))} />

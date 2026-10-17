@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ChefHat, LayoutDashboard, LogOut, MessagesSquare, NotebookText } from 'lucide-react';
+import { ChefHat, History, LayoutDashboard, LogOut, MessagesSquare, NotebookText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiFetch } from '@/lib/api';
 import { toSquareJpeg } from '@/lib/image';
@@ -43,13 +43,20 @@ export default function Header() {
   if (!user) return null;
 
   const home = user.role === 'DIETITIAN' ? '/diet-dashboard' : '/';
-  const links = [
+  // Patient : Journal, Historique, Recettes, Discussions ; Clara : Tableau de bord, Recettes, Discussions
+  const links: { href: string; label: string; Icon: typeof NotebookText; badge?: number }[] =
     user.role === 'DIETITIAN'
-      ? { href: home, label: 'Tableau de bord', Icon: LayoutDashboard }
-      : { href: home, label: 'Journal', Icon: NotebookText },
-    { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread },
-    { href: '/recipes', label: 'Recettes', Icon: ChefHat, badge: 0 },
-  ];
+      ? [
+          { href: home, label: 'Tableau de bord', Icon: LayoutDashboard },
+          { href: '/recipes', label: 'Recettes', Icon: ChefHat },
+          { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread },
+        ]
+      : [
+          { href: home, label: 'Journal', Icon: NotebookText },
+          { href: '/history', label: 'Historique', Icon: History },
+          { href: '/recipes', label: 'Recettes', Icon: ChefHat },
+          { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread },
+        ];
 
   // Le patient change sa photo en cliquant sur son avatar
   const changePhoto = async (file: File | undefined) => {

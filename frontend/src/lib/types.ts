@@ -181,6 +181,18 @@ export function sumMacros(items: { food: Food; weightInGrams: number }[]) {
   );
 }
 
+// Résumé d'un jour renseigné (GET /api/history, GET /api/users/:id/history)
+export interface HistoryDay {
+  date: string; // AAAA-MM-JJ
+  water: number | null;
+  items: number;
+  calories: number;
+  proteins: number;
+  carbs: number;
+  fats: number;
+  fiber: number;
+}
+
 // Appréciation de l'hydratation (repères de Clara) : < 1 L insuffisant, ≥ 1 L correct, ≥ 1,5 L satisfaisant
 export function hydrationLevel(liters: number | null) {
   if (liters === null) return null;

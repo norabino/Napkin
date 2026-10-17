@@ -363,6 +363,34 @@ async function dayLog(userId: string, day: Date) {
   return { items: log?.items ?? [], water: log?.waterLiters ?? null };
 }
 
+// Historique : un résumé par jour renseigné (aliments ou hydratation), du plus récent au plus ancien
+async function historyOf(userId: string) {
+  const rows = await prisma.$queryRaw<
+    { date: string; water: number | null; items: number; calories: number; proteins: number; carbs: number; fats: number; fiber: number }[]
+  >`
+    SELECT to_char(l."date", 'YYYY-MM-DD') AS "date",
+           l."waterLiters" AS "water",
+           COUNT(i."id")::int AS "items",
+           COALESCE(SUM(f."calories" * i."weightInGrams" / 100), 0)::float AS "calories",
+           COALESCE(SUM(f."proteins" * i."weightInGrams" / 100), 0)::float AS "proteins",
+           COALESCE(SUM(f."carbs" * i."weightInGrams" / 100), 0)::float AS "carbs",
+           COALESCE(SUM(f."fats" * i."weightInGrams" / 100), 0)::float AS "fats",
+           COALESCE(SUM(COALESCE(f."fiber", 0) * i."weightInGrams" / 100), 0)::float AS "fiber"
+    FROM "daily_logs" l
+    LEFT JOIN "meal_items" i ON i."dailyLogId" = l."id"
+    LEFT JOIN "foods" f ON f."id" = i."foodId"
+    WHERE l."userId" = ${userId}
+    GROUP BY l."id"
+    HAVING COUNT(i."id") > 0 OR l."waterLiters" IS NOT NULL
+    ORDER BY l."date" DESC
+  `;
+  return rows;
+}
+
+app.get('/api/history', requireAuth(), async (req, res) => {
+  return res.json(await historyOf(currentUser(req).id));
+});
+
 app.get('/api/logs/:date', requireAuth(), async (req, res) => {
   const day = parseDay(param(req, 'date'));
   if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
@@ -659,6 +687,13 @@ app.put('/api/users/:id/tags', requireAuth(), requireRole('DIETITIAN'), async (r
   });
   await emitTargetsUpdated(patient.id);
   return res.json({ patient: updated, nutrientTargets: nutrientTargets(updated) });
+});
+
+// Historique des journaux du patient, consulté par Clara
+app.get('/api/users/:id/history', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  return res.json(await historyOf(patient.id));
 });
 
 // Journal d'un jour du patient, consulté par Clara (lecture seule)
