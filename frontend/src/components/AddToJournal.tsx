@@ -1,0 +1,367 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import toast from 'react-hot-toast';
+import { ArrowLeft, ChefHat, Loader2, Plus, Search, Utensils, X } from 'lucide-react';
+import { apiFetch } from '@/lib/api';
+import {
+  MEAL_LABELS,
+  RECIPE_CATEGORY_LABELS,
+  defaultMealType,
+  mealTypeForCategory,
+  portionMacros,
+  recipeTotals,
+  type Food,
+  type MealItem,
+  type MealType,
+  type Recipe,
+} from '@/lib/types';
+
+type Tab = 'foods' | 'recipes';
+type Picked = { kind: 'food'; food: Food } | { kind: 'recipe'; recipe: Recipe };
+
+const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
+const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
+const field = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500';
+
+// Journal du patient : bouton flottant « + » qui ouvre la recherche d'aliments et de recettes
+// à ajouter au journal du jour. Le panneau reste ouvert après un ajout (plusieurs saisies d'affilée).
+export default function AddToJournal({ day, onAdded }: { day: string; onAdded: (items: MealItem[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>('foods');
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  // Rendu dans document.body (portail) : hors du flux et des marges de la page
+  useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (picked ? setPicked(null) : setOpen(false));
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, picked]);
+
+  const added = (items: MealItem[], label: string) => {
+    onAdded(items);
+    toast.success(`${label} ajouté au journal`);
+    setPicked(null);
+  };
+
+  if (!mounted) return null;
+
+  return createPortal(
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className="fixed bottom-6 right-6 z-40 w-14 h-14 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg flex items-center justify-center transition-transform hover:scale-105"
+        aria-label="Ajouter au journal alimentaire"
+        title="Ajouter au journal alimentaire"
+      >
+        <Plus className="w-7 h-7" />
+      </button>
+
+      {open && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/70 backdrop-blur-sm" onClick={() => setOpen(false)}>
+          <div
+            role="dialog"
+            aria-label="Ajouter au journal alimentaire"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-md h-full bg-slate-900 border-l border-slate-800 flex flex-col"
+          >
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
+              {picked ? (
+                <button onClick={() => setPicked(null)} className="text-sm text-slate-400 hover:text-slate-100 flex items-center gap-1.5">
+                  <ArrowLeft className="w-4 h-4" /> Retour
+                </button>
+              ) : (
+                <h2 className="text-base font-semibold text-slate-100">Ajouter au journal</h2>
+              )}
+              <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-slate-100" aria-label="Fermer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {picked?.kind === 'food' ? (
+              <FoodQuantity day={day} food={picked.food} onAdded={(item) => added([item], picked.food.name)} />
+            ) : picked?.kind === 'recipe' ? (
+              <RecipePortions day={day} recipe={picked.recipe} onAdded={(items) => added(items, picked.recipe.name)} />
+            ) : (
+              <>
+                <div className="flex gap-1 p-2 border-b border-slate-800" role="tablist">
+                  {(
+                    [
+                      ['foods', 'Aliments', Utensils],
+                      ['recipes', 'Recettes', ChefHat],
+                    ] as const
+                  ).map(([key, label, Icon]) => (
+                    <button
+                      key={key}
+                      role="tab"
+                      aria-selected={tab === key}
+                      onClick={() => setTab(key)}
+                      className={`flex-1 text-sm rounded-lg py-2 flex items-center justify-center gap-1.5 ${
+                        tab === key ? 'bg-slate-800 text-slate-100 font-semibold' : 'text-slate-400 hover:text-slate-100'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" /> {label}
+                    </button>
+                  ))}
+                </div>
+                {tab === 'foods' ? (
+                  <FoodSearch onPick={(food) => setPicked({ kind: 'food', food })} />
+                ) : (
+                  <RecipeList onPick={(recipe) => setPicked({ kind: 'recipe', recipe })} />
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>,
+    document.body
+  );
+}
+
+function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<Food[]>([]);
+  const [loading, setLoading] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => input.current?.focus(), []);
+
+  useEffect(() => {
+    if (query.trim().length < 2) {
+      setResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        setResults(await apiFetch<Food[]>(`/api/foods/search?q=${encodeURIComponent(query.trim())}`));
+      } catch (err: any) {
+        toast.error(err.message);
+      } finally {
+        setLoading(false);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="relative p-3">
+        <Search className="absolute left-6 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+        <input
+          ref={input}
+          type="text"
+          placeholder="Chercher un aliment (ex : poulet, riz, yaourt)…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className={`${field} pl-9 pr-9`}
+        />
+        {loading && <Loader2 className="absolute right-6 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-400 animate-spin" />}
+      </div>
+      <div className="flex-1 overflow-y-auto px-3 pb-3 divide-y divide-slate-800">
+        {query.trim().length < 2 ? (
+          <p className="text-sm text-slate-500 text-center py-6">Tapez au moins 2 lettres.</p>
+        ) : !loading && results.length === 0 ? (
+          <p className="text-sm text-slate-500 text-center py-6">Aucun aliment trouvé.</p>
+        ) : (
+          results.map((food) => (
+            <button key={food.id} onClick={() => onPick(food)} className="w-full text-left py-2.5 px-1 hover:bg-slate-800/50 rounded-lg flex items-center gap-3 group">
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm text-slate-100 group-hover:text-emerald-400 truncate">
+                  {food.name}
+                  {food.brand && <span className="text-xs text-slate-500"> · {food.brand}</span>}
+                </span>
+                <span className="block text-xs text-slate-400">
+                  {food.calories} kcal · P {food.proteins} · G {food.carbs} · L {food.fats} (100 g)
+                </span>
+              </span>
+              <Plus className="w-4 h-4 text-emerald-400 shrink-0" />
+            </button>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FoodQuantity({ day, food, onAdded }: { day: string; food: Food; onAdded: (item: MealItem) => void }) {
+  const [grams, setGrams] = useState('100');
+  const [mealType, setMealType] = useState<MealType>(defaultMealType());
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const g = parseNum(grams);
+  const m = g > 0 ? portionMacros(food, g) : null;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!(g > 0)) return setError('Saisissez une quantité supérieure à 0 g.');
+    setSaving(true);
+    setError('');
+    try {
+      onAdded(await apiFetch<MealItem>(`/api/logs/${day}/items`, { method: 'POST', body: { foodId: food.id, weightInGrams: g, mealType } }));
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="p-4 space-y-4 overflow-y-auto">
+      <div>
+        <h3 className="font-semibold text-slate-100">{food.name}</h3>
+        <p className="text-xs text-slate-400">{food.calories} kcal pour 100 g</p>
+      </div>
+      <label className="block text-xs text-slate-400 space-y-1">
+        <span>Quantité (g)</span>
+        <input autoFocus inputMode="decimal" value={grams} onChange={(e) => setGrams(e.target.value)} className={field} />
+      </label>
+      <MealSelect value={mealType} onChange={setMealType} />
+      <MacroPreview m={m} />
+      {error && <p className="text-xs text-rose-400">{error}</p>}
+      <SubmitButton saving={saving} />
+    </form>
+  );
+}
+
+function RecipeList({ onPick }: { onPick: (recipe: Recipe) => void }) {
+  const [recipes, setRecipes] = useState<Recipe[] | null>(null);
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    apiFetch<Recipe[]>('/api/recipes')
+      .then(setRecipes)
+      .catch((err) => toast.error(err.message));
+  }, []);
+
+  if (!recipes) return <Loader2 className="w-5 h-5 animate-spin text-emerald-400 m-6" />;
+  const q = query.trim().toLowerCase();
+  const shown = q ? recipes.filter((r) => r.name.toLowerCase().includes(q)) : recipes;
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="relative p-3">
+        <Search className="absolute left-6 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+        <input type="text" placeholder="Filtrer les recettes…" value={query} onChange={(e) => setQuery(e.target.value)} className={`${field} pl-9`} />
+      </div>
+      <div className="flex-1 overflow-y-auto px-3 pb-3 divide-y divide-slate-800">
+        {shown.length === 0 ? (
+          <p className="text-sm text-slate-500 text-center py-6">{recipes.length === 0 ? 'Aucune recette : créez-en une dans l’onglet Recettes.' : 'Aucune recette trouvée.'}</p>
+        ) : (
+          shown.map((r) => {
+            const perPortion = recipeTotals(r).calories / r.servings;
+            return (
+              <button key={r.id} onClick={() => onPick(r)} className="w-full text-left py-2.5 px-1 hover:bg-slate-800/50 rounded-lg flex items-center gap-3 group">
+                <ChefHat className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm text-slate-100 group-hover:text-emerald-400 truncate">{r.name}</span>
+                  <span className="block text-xs text-slate-400">
+                    {RECIPE_CATEGORY_LABELS[r.category]} · {fmt(perPortion)} kcal / portion
+                  </span>
+                </span>
+                <Plus className="w-4 h-4 text-emerald-400 shrink-0" />
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RecipePortions({ day, recipe, onAdded }: { day: string; recipe: Recipe; onAdded: (items: MealItem[]) => void }) {
+  const [portions, setPortions] = useState('1');
+  const [mealType, setMealType] = useState<MealType>(() => mealTypeForCategory(recipe.category));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const n = parseNum(portions);
+  const total = recipeTotals(recipe);
+  const k = n > 0 ? n / recipe.servings : 0;
+  const m = n > 0 ? { calories: total.calories * k, proteins: total.proteins * k, carbs: total.carbs * k, fats: total.fats * k } : null;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!(n > 0)) return setError('Nombre de portions invalide.');
+    setSaving(true);
+    setError('');
+    try {
+      onAdded(await apiFetch<MealItem[]>(`/api/recipes/${recipe.id}/log`, { method: 'POST', body: { date: day, portions: n, mealType } }));
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="p-4 space-y-4 overflow-y-auto">
+      <div>
+        <h3 className="font-semibold text-slate-100 flex items-center gap-2">
+          <ChefHat className="w-4 h-4 text-emerald-400" /> {recipe.name}
+        </h3>
+        <p className="text-xs text-slate-400">
+          {recipe.servings} portion{recipe.servings > 1 ? 's' : ''} · {recipe.ingredients.length} ingrédient{recipe.ingredients.length > 1 ? 's' : ''}
+        </p>
+      </div>
+      <label className="block text-xs text-slate-400 space-y-1">
+        <span>Portions mangées</span>
+        <input autoFocus inputMode="decimal" value={portions} onChange={(e) => setPortions(e.target.value)} className={field} />
+      </label>
+      <MealSelect value={mealType} onChange={setMealType} />
+      <MacroPreview m={m} />
+      {error && <p className="text-xs text-rose-400">{error}</p>}
+      <SubmitButton saving={saving} />
+    </form>
+  );
+}
+
+function MealSelect({ value, onChange }: { value: MealType; onChange: (m: MealType) => void }) {
+  return (
+    <label className="block text-xs text-slate-400 space-y-1">
+      <span>Repas</span>
+      <select value={value} onChange={(e) => onChange(e.target.value as MealType)} className={field}>
+        {(Object.keys(MEAL_LABELS) as MealType[]).map((t) => (
+          <option key={t} value={t}>
+            {MEAL_LABELS[t]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function MacroPreview({ m }: { m: { calories: number; proteins: number; carbs: number; fats: number } | null }) {
+  const cells = [
+    ['Calories', m ? `${fmt(m.calories)} kcal` : '—'],
+    ['Protéines', m ? `${fmt(m.proteins, 1)} g` : '—'],
+    ['Glucides', m ? `${fmt(m.carbs, 1)} g` : '—'],
+    ['Lipides', m ? `${fmt(m.fats, 1)} g` : '—'],
+  ];
+  return (
+    <div className="grid grid-cols-4 gap-2 text-center bg-slate-950 p-3 rounded-lg border border-slate-800">
+      {cells.map(([label, value]) => (
+        <div key={label}>
+          <span className="block text-[10px] text-slate-500">{label}</span>
+          <span className="text-sm font-bold text-slate-100">{value}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SubmitButton({ saving }: { saving: boolean }) {
+  return (
+    <button
+      disabled={saving}
+      className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold rounded-lg py-2.5 text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+    >
+      {saving && <Loader2 className="w-4 h-4 animate-spin" />} Ajouter au journal alimentaire
+    </button>
+  );
+}

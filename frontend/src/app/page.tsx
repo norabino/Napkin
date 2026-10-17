@@ -1,27 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Search, Utensils, Loader2, Plus, RotateCcw, X, Calculator, PieChart, Lightbulb, ChefHat } from 'lucide-react';
+import { Loader2, RotateCcw, PieChart, Lightbulb } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSession, updateSessionUser, useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import NutrientTracking from '@/components/NutrientTracking';
-import NextAppointmentCard from '@/components/NextAppointmentCard';
+import AddToJournal from '@/components/AddToJournal';
 import DayJournal from '@/components/DayJournal';
-import {
-  defaultMealType,
-  MEAL_LABELS,
-  sumMacros,
-  todayKey,
-  type Food,
-  type MealItem,
-  type MealType,
-  type NutrientTarget,
-  type User,
-} from '@/lib/types';
+import { sumMacros, todayKey, type MealItem, type NutrientTarget, type User } from '@/lib/types';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -31,22 +20,10 @@ export default function Dashboard() {
   const [user, setUser] = useState<User | null>(null);
   const [day] = useState(() => todayKey());
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [results, setResults] = useState<Food[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-
   const [items, setItems] = useState<MealItem[]>([]);
   const [nutrientTargets, setNutrientTargets] = useState<NutrientTarget[]>([]);
   const [logLoading, setLogLoading] = useState(true);
   const [confirmReset, setConfirmReset] = useState(false);
-
-  // États de la modal
-  const [selectedFood, setSelectedFood] = useState<Food | null>(null);
-  const [inputGrams, setInputGrams] = useState<string>('100');
-  const [calculatedGrams, setCalculatedGrams] = useState<number | null>(100);
-  const [mealType, setMealType] = useState<MealType>('LUNCH');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isAdding, setIsAdding] = useState(false);
 
   // Accès : connecté obligatoire, la diététicienne a son propre espace
   useEffect(() => {
@@ -104,28 +81,6 @@ export default function Dashboard() {
     };
   }, [token, userId]);
 
-  // Recherche avec debounce
-  useEffect(() => {
-    if (searchQuery.trim().length < 2) {
-      setResults([]);
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      setIsLoading(true);
-      try {
-        const data = await apiFetch<Food[]>(`/api/foods/search?q=${encodeURIComponent(searchQuery.trim())}`);
-        setResults(data);
-      } catch (err) {
-        console.error('Erreur lors de la recherche:', err);
-      } finally {
-        setIsLoading(false);
-      }
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
   const targets = {
     calories: user?.targetCalories ?? 0,
     proteins: user?.targetProteins ?? 0,
@@ -141,45 +96,6 @@ export default function Dashboard() {
     carbs: round1(totals.carbs),
     fats: round1(totals.fats),
     fiber: round1(totals.fiber),
-  };
-
-  const handleOpenModal = (food: Food) => {
-    setSelectedFood(food);
-    setInputGrams('100');
-    setCalculatedGrams(100);
-    setMealType(defaultMealType());
-    setErrorMessage(null);
-  };
-
-  const parseGrams = () => {
-    const parsed = parseFloat(inputGrams.replace(',', '.'));
-    if (isNaN(parsed) || parsed <= 0) {
-      setErrorMessage('Saisis une quantité valide supérieure à 0 g.');
-      setCalculatedGrams(null);
-      return null;
-    }
-    setErrorMessage(null);
-    setCalculatedGrams(parsed);
-    return parsed;
-  };
-
-  const handleAddFood = async () => {
-    const grams = parseGrams();
-    if (grams === null || !selectedFood) return;
-
-    setIsAdding(true);
-    try {
-      const item = await apiFetch<MealItem>(`/api/logs/${day}/items`, {
-        method: 'POST',
-        body: { foodId: selectedFood.id, weightInGrams: grams, mealType },
-      });
-      setItems((prev) => [item, ...prev]);
-      setSelectedFood(null);
-    } catch (err: any) {
-      setErrorMessage(err.message);
-    } finally {
-      setIsAdding(false);
-    }
   };
 
   const handleRemoveItem = async (id: string) => {
@@ -253,8 +169,6 @@ export default function Dashboard() {
         </div>
       )}
 
-      <NextAppointmentCard meId={user.id} />
-
       {/* Cards de Macros */}
       <section className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <MacroCard label="Calories" current={current.calories} target={targets.calories} unit="kcal" color="bg-emerald-500" />
@@ -270,180 +184,23 @@ export default function Dashboard() {
       {/* Nutriments suivis selon les étiquettes posées par Clara */}
       <NutrientTracking targets={nutrientTargets} items={items} />
 
-      {/* Barre de Recherche */}
-      <section className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
-        <h2 className="text-lg font-semibold flex items-center gap-2 text-slate-100">
-          <Utensils className="w-5 h-5 text-emerald-400" /> Ajouter un aliment
-        </h2>
-
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Chercher un aliment (ex: Poulet, Riz, Dessert)..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-10 pr-10 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
-          />
-          {isLoading && (
-            <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-emerald-400 animate-spin" />
-          )}
-        </div>
-
-        {results.length > 0 && (
-          <div className="divide-y divide-slate-800 border-t border-slate-800 pt-2 max-h-80 overflow-y-auto">
-            {results.map((food) => (
-              <div
-                key={food.id}
-                onClick={() => handleOpenModal(food)}
-                className="py-3 px-2 flex justify-between items-center hover:bg-slate-800/50 rounded-lg transition-colors cursor-pointer group"
-              >
-                <div>
-                  <div className="font-medium text-sm text-slate-100 group-hover:text-emerald-400 transition-colors">
-                    {food.name}
-                    {food.brand && <span className="text-xs text-slate-500 font-normal"> · {food.brand}</span>}
-                  </div>
-                  <div className="text-xs text-slate-400">
-                    {food.calories} kcal | P: {food.proteins}g • G: {food.carbs}g • L: {food.fats}g (pour 100g)
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
-                    {food.source}
-                  </span>
-                  <span className="p-1 rounded bg-emerald-500/10 text-emerald-400 group-hover:bg-emerald-500/20 border border-emerald-500/20">
-                    <Plus className="w-4 h-4" />
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Modal de sélection */}
-      {selectedFood && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 max-w-md w-full space-y-5">
-            <div className="flex justify-between items-start">
-              <div>
-                <h3 className="font-semibold text-lg text-slate-100">{selectedFood.name}</h3>
-                <p className="text-xs text-slate-400">Valeurs de référence (100g) : {selectedFood.calories} kcal</p>
-              </div>
-              <button onClick={() => setSelectedFood(null)} className="text-slate-400 hover:text-slate-200">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <label className="text-xs text-slate-400 font-medium block">Quantité (en grammes)</label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="Ex: 200"
-                  value={inputGrams}
-                  onChange={(e) => {
-                    setInputGrams(e.target.value);
-                    setErrorMessage(null);
-                  }}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-emerald-500 text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={parseGrams}
-                  className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-semibold rounded-lg border border-slate-700 flex items-center gap-1.5 whitespace-nowrap transition-colors"
-                >
-                  <Calculator className="w-4 h-4" />
-                  Calculer
-                </button>
-              </div>
-
-              <label className="text-xs text-slate-400 font-medium block pt-1">Repas</label>
-              <select
-                value={mealType}
-                onChange={(e) => setMealType(e.target.value as MealType)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-emerald-500 text-sm"
-              >
-                {(Object.keys(MEAL_LABELS) as MealType[]).map((t) => (
-                  <option key={t} value={t}>
-                    {MEAL_LABELS[t]}
-                  </option>
-                ))}
-              </select>
-
-              {errorMessage && <p className="text-xs text-rose-400 font-medium pt-1">{errorMessage}</p>}
-            </div>
-
-            <div className="bg-slate-950 p-4 rounded-lg border border-slate-800/80 text-xs text-slate-300 grid grid-cols-4 gap-2 text-center">
-              <div>
-                <span className="text-slate-500 block mb-1">Calories</span>
-                <span className="font-bold text-sm text-slate-100">
-                  {calculatedGrams !== null ? `${Math.round((selectedFood.calories * calculatedGrams) / 100)} kcal` : '--'}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block mb-1">Protéines</span>
-                <span className="font-bold text-sm text-slate-100">
-                  {calculatedGrams !== null ? `${((selectedFood.proteins * calculatedGrams) / 100).toFixed(1)}g` : '--'}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block mb-1">Glucides</span>
-                <span className="font-bold text-sm text-slate-100">
-                  {calculatedGrams !== null ? `${((selectedFood.carbs * calculatedGrams) / 100).toFixed(1)}g` : '--'}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500 block mb-1">Lipides</span>
-                <span className="font-bold text-sm text-slate-100">
-                  {calculatedGrams !== null ? `${((selectedFood.fats * calculatedGrams) / 100).toFixed(1)}g` : '--'}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                onClick={() => setSelectedFood(null)}
-                className="px-4 py-2 text-xs font-medium bg-slate-800 text-slate-300 rounded-lg hover:bg-slate-700"
-              >
-                Annuler
-              </button>
-              <button
-                onClick={handleAddFood}
-                disabled={calculatedGrams === null || isAdding}
-                className="px-4 py-2 text-xs font-bold bg-emerald-500 text-slate-950 rounded-lg hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-1.5"
-              >
-                {isAdding && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                Ajouter au journal
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Journal */}
       <section className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
-        <div className="flex flex-wrap justify-between items-center gap-2">
-          <h2 className="text-lg font-semibold text-slate-100">Consommé aujourd&apos;hui</h2>
-          <Link
-            href="/recipes"
-            className="text-xs font-medium bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 px-3 py-1.5 rounded-lg flex items-center gap-1.5"
-          >
-            <ChefHat className="w-3.5 h-3.5" /> Ajouter une recette
-          </Link>
-        </div>
+        <h2 className="text-lg font-semibold text-slate-100">Consommé aujourd&apos;hui</h2>
 
         {logLoading ? (
           <div className="flex justify-center py-4">
             <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
           </div>
         ) : items.length === 0 ? (
-          <p className="text-sm text-slate-500 py-4 text-center">Aucun aliment enregistré pour le moment.</p>
+          <p className="text-sm text-slate-500 py-4 text-center">Rien de saisi pour l&apos;instant : touchez « + » pour ajouter un aliment ou une recette.</p>
         ) : (
           <DayJournal items={items} onRemoveItem={handleRemoveItem} onRemoveRecipe={handleRemoveRecipe} />
         )}
       </section>
+
+      {/* Ajout d'aliments et de recettes : bouton flottant « + » */}
+      <AddToJournal day={day} onAdded={(added) => setItems((prev) => [...added, ...prev])} />
     </div>
   );
 }

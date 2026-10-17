@@ -42,7 +42,7 @@ backend/
   seed.ts                comptes de test
   prisma/schema.prisma   modèles User (+ tags PatientTag[]), Food, DailyLog, MealItem, LoggedRecipe, Recipe, RecipeIngredient, Message, Appointment, Notification, WeightEntry, PatientNote
 frontend/src/
-  app/page.tsx                 journal du jour du patient (/)
+  app/page.tsx                 journal du jour du patient (/) : post-it, objectifs (5 cartes), camembert + anneau fibres, suivi spécifique, journal ; ajout par le bouton « + »
   app/login, app/register      authentification (register écoute la validation en temps réel)
   app/diet-dashboard/page.tsx  espace diététicienne : notifications, patients en attente (NAP), liste des patients suivis → fiche
   app/patients/[id]/page.tsx   fiche patient (Clara) : stats (poids, IMC, MB, NAP, AET), journal du jour en direct (`log_updated`), ajustement NAP/AET, pesées + courbe, post-it, notes privées
@@ -58,7 +58,7 @@ frontend/src/
   components/NutrientTracking.tsx  jauges des nutriments suivis (plafond « max » / objectif « min »), patient et Clara
   components/NutritionSettingsPanel.tsx  fiche : répartition des macros, fibres, repères (surcharges par patient)
   components/AppointmentsPanel.tsx  RDV à double accord (proposer, accepter, refuser, autre date, annuler ; objectifs édités par Clara)
-  components/NextAppointmentCard.tsx  accueil patient : prochain RDV confirmé + objectifs, propositions à traiter
+  components/AddToJournal.tsx  journal : bouton flottant « + » → panneau (portail) Aliments / Recettes, quantité ou portions + repas
   components/RecipeCard.tsx    carte recette (ingrédients, kcal/macros par portion) ; « Ajouter à mon journal » côté patient
   components/DayJournal.tsx    journal du jour regroupé par repas ; recette consommée = encart (total, barre P/G/L, ingrédients dépliables) ; `compact` : version allégée de la fiche patient (lignes simples, recette = ligne à la toque dépliable)
   components/Avatar.tsx        photo de profil chargée en blob avec le token (cache par id + avatarUpdatedAt), initiales sinon
@@ -101,7 +101,7 @@ frontend/src/
 - **Étiquettes** (`users.tags`, enum `PatientTag`) : posées/retirées par Clara sur la fiche (enregistrées à chaque clic), affichées en mémo sous le nom du patient et dans la liste du tableau de bord. Chaque étiquette active le suivi de nutriments (catalogue et correspondances dans `src/tags.ts` : MCV → sel, AGS ; insuffisance rénale → sel, potassium ; diabète → glucides, sucres ; cholestérol → AGS ; troubles du cycle / végétarien / végane → fer ; fumeur → vit. C ; pré-conception → B9 ; femme enceinte → B9, fer (ajout) ; enfant / ostéoporose / ménopause / sportif → vit. D, calcium). Le patient voit les jauges « Suivi spécifique » sur son journal, Clara les voit sur la fiche (journal du jour du patient). Repères standard validés par Clara (`NUTRIENTS`, `src/tags.ts`) : sel ≤ 5 g, AGS ≤ 12 % AET, sucres ≤ 10 % AET (provisoire, fiche de Clara attendue), glucides ≤ objectif glucides, potassium ≤ 3 500 mg, fer ≥ 16 mg (F) / 11 mg (H), vit. C ≥ 110 mg, B9 ≥ 330 µg, vit. D ≥ 15 µg, calcium ≥ 950 mg. **Surcharge par patient** (`users.nutrientOverrides`, JSON `{ clé: valeur }`, AGS et sucres en % de l'AET, les autres dans leur unité ; absente = standard) réglée par Clara sur la fiche ; la jauge signale « Repère personnalisé ». Plusieurs étiquettes sur le même nutriment → un seul suivi qui liste ses étiquettes. Les seuils dépendant de l'AET suivent les ajustements NAP/AET. Pas d'alerte pour l'instant.
 - **Micronutriments des aliments** (`foods` : `saturatedFat`, `sugars`, `salt` en g ; `potassium`, `iron`, `vitaminC`, `calcium` en mg ; `folate`, `vitaminD` en µg, pour 100 g) : importés de CIQUAL (colonnes détectées dans `src/ciqual/parse.ts`, `make db-import` pour remplir une base existante) et d'Open Food Facts (`offMicros`, g → mg/µg ; les produits mis en cache avant cette version n'en ont pas). `null` = valeur inconnue (fréquent dans CIQUAL, ex. B9 : 1 507 aliments renseignés sur 3 341) : comptée 0 mais signalée « n aliments sans donnée » sous la jauge.
 - **Discussions privées** : uniquement entre un patient validé et Clara (`resolveCorrespondent`) ; 2 000 caractères max ; `messages.readAt` sert aux badges non lus (header, liste de Clara) et à l'indication « Lu ». Le fil est marqué lu à l'ouverture, à la réception si l'onglet est visible, et au retour sur l'onglet.
-- **Rendez-vous à double accord** : statuts `PROPOSED` → `CONFIRMED` | `DECLINED`, et `CANCELLED`. `proposedById` = auteur de la dernière proposition : seule l'autre partie peut accepter / refuser / proposer une autre date (la contre-proposition change `date` et `proposedById`, le statut reste `PROPOSED`). Annulation : sa propre proposition en attente, ou un RDV confirmé (par l'une ou l'autre partie). Dates futures, un an maximum. `objectives` : objectifs du RDV fixés par Clara, visibles par le patient (accueil + Discussions). L'autre partie reçoit un toast en direct (`appointment_notice`) pour une proposition, une réponse ou une annulation ; quand le patient agit, Clara reçoit en plus une notification `APPOINTMENT` persistante (tableau de bord). Le patient n'a pas de notification persistante (seulement le toast et la mise à jour des panneaux). Les propositions dont la date est passée apparaissent « expiré sans réponse » dans l'historique.
+- **Rendez-vous à double accord** : statuts `PROPOSED` → `CONFIRMED` | `DECLINED`, et `CANCELLED`. `proposedById` = auteur de la dernière proposition : seule l'autre partie peut accepter / refuser / proposer une autre date (la contre-proposition change `date` et `proposedById`, le statut reste `PROPOSED`). Annulation : sa propre proposition en attente, ou un RDV confirmé (par l'une ou l'autre partie). Dates futures, un an maximum. `objectives` : objectifs du RDV fixés par Clara, visibles par le patient (Discussions). L'autre partie reçoit un toast en direct (`appointment_notice`) pour une proposition, une réponse ou une annulation ; quand le patient agit, Clara reçoit en plus une notification `APPOINTMENT` persistante (tableau de bord). Le patient n'a pas de notification persistante (seulement le toast et la mise à jour des panneaux). Les propositions dont la date est passée apparaissent « expiré sans réponse » dans l'historique.
 - **Ajustement AET** : l'AET saisie doit être dans [MB × 1 ; MB × 3] (NAP 1,0 – 3,0) ; l'erreur 400 est formulée en kcal avec la plage du patient (`field: 'aet'`, `range`), affichée sous le champ de la fiche (qui montre aussi la plage autorisée).
 - **Recettes** : créées par Clara ou par le patient (pour lui seul), avec un nombre de portions (`recipes.servings`) et une catégorie (`recipes.category` : petit-déjeuner / collation / repas, choisie à la création, modifiable par l'auteur depuis la carte). L'onglet Recettes filtre par catégorie (pastilles avec compteurs, appliquées à toutes les sections) ; consommer une recette propose le repas correspondant (repas → déjeuner avant 16 h, dîner après). Seule Clara partage, dans les Discussions (bouton toque sous le fil → message avec `recipeId`) ; la carte affiche ingrédients et valeurs par portion. Le patient consomme une recette (la sienne ou une reçue) depuis le fil ou l'onglet Recettes → journal du jour. Supprimer une recette laisse le message (« Recette supprimée ») et les consommations passées.
 - **Recette consommée** (`logged_recipes`) : nom et portions figés, `recipeId` passe à NULL si la recette est supprimée ; ses `MealItem` (`loggedRecipeId`, cascade) restent comptés comme des aliments normaux (macros, nutriments suivis) mais sont regroupés dans un encart sur le journal. Un ingrédient peut être retiré seul (« je n'en ai pas mangé »).
@@ -181,8 +181,8 @@ Clara peut « supprimer » un patient depuis sa fiche (avec confirmation). **Ce 
 # Roadmap & Feature Checklist
 
 ## 📅 Renseignements & Suivi Patient
-- [x] **Onglet RDV** : panneau dans l'onglet Discussions et sur la fiche patient, « Rendez-vous à venir » sur le tableau de bord, prochain RDV sur l'accueil patient.
-  - [ ] RDV patient uniquement dans Discussions (retirer de l'accueil)
+- [x] **Onglet RDV** : panneau dans l'onglet Discussions et sur la fiche patient, « Rendez-vous à venir » sur le tableau de bord.
+  - [x] RDV patient uniquement dans Discussions (retirés de l'accueil)
   - [ ] Encart « Emploi du temps » sur le tableau de bord de Clara : Aujourd'hui / Cette semaine / À venir
 - [x] **Discussions privées** patient ↔ Clara (onglet Discussions, non lus en temps réel).
 - [x] **Accueil & Rappels** : Intégration des conseils / rappels de Clara (post-it unique par patient).
@@ -191,7 +191,7 @@ Clara peut « supprimer » un patient depuis sa fiche (avec confirmation). **Ce 
   - [x] Avatar / Photo de visage (obligatoire à l'inscription)
   - Métriques : IMC, objectifs du prochain RDV, ajustement dynamique du NAP et de l'AET — *fait (objectifs : par RDV, édités par Clara)*
 - [ ] **Journaux de Suivi Quotidien** :
-  - [ ] Journal allégé + bouton « + » (aliments et recettes)
+  - [x] Journal allégé + bouton « + » (aliments et recettes)
   - [ ] Hydratation en fin de journée (< 1 L / 1 L / 1,5 L), affichée dans la synthèse
   - [ ] Activité sportive régulière (texte libre + durée)
   - [ ] Onglet Historique des journaux (patient + Clara)
