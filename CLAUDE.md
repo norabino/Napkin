@@ -116,6 +116,11 @@ frontend/src/
 - `backend/.env` sert au développement hors Docker ; il est exclu de l'image (`.dockerignore`), c'est `docker-compose.yml` qui fournit `DATABASE_URL` et `JWT_SECRET` au conteneur.
 - `JWT_SECRET` a une valeur de développement par défaut (`docker-compose.yml`) ; à définir dans un `.env` à la racine avant toute mise en ligne. `NODE_ENV=production` sans `JWT_SECRET` fait planter le démarrage, volontairement.
 
+## Thèmes visuels (branches `design/*`)
+
+- Cinq refontes explorées, une par branche : `design/bauhaus-shapes`, `design/clay-3d`, `design/pixel-art` (écartée), `design/risograph-print`, `design/paper-cutout`. Toutes partent du commit `c124efa` (pas encore sur `main`) : couleurs Tailwind utilisées (`slate`, `emerald`, `rose`, `amber`, `sky`, `blue`), arrondis, ombre `lg` et polices passent par des variables CSS. Un thème = `frontend/src/app/theme.css` (variables) + `theme-style.css` (couche décorative chargée après les utilitaires) + `theme-fonts.ts` (Google Fonts). Aucun JSX métier modifié.
+- Aperçus : `designs/<thème>.png` ; galerie dans `README.md` (main), capture en tête du README de chaque branche. Tester : `git checkout design/<thème> && docker compose up --build -d frontend`.
+
 ## Pas encore fait / pistes
 
 - Recherche limitée à Open Food Facts en complément de CIQUAL (FatSecret / USDA / Edamam : TODO dans `server.ts`, nécessitent des clés API).
