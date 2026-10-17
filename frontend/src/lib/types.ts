@@ -88,6 +88,7 @@ export interface WeightEntry {
   id: string;
   weight: number;
   date: string;
+  source: 'CABINET' | 'HOME'; // cabinet (Clara) : recalcule MB / AET ; maison (patient) : affichée seulement
 }
 
 export interface PatientNote {

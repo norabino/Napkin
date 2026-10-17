@@ -349,10 +349,17 @@ model WeightEntry {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   weight    Float
   date      DateTime @default(now())
+  source    WeightSource @default(CABINET)
   createdAt DateTime @default(now())
 
   @@index([userId, date])
   @@map("weight_entries")
+}
+
+// CABINET : pesée de Clara (ou balance du cabinet), recalcule MB / AET ; HOME : pesée maison du patient (affichée seulement)
+enum WeightSource {
+  CABINET
+  HOME
 }
 
 // Notes privées de la diététicienne sur un patient (jamais visibles par le patient)

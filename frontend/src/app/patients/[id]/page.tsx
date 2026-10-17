@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Pencil, Save, Scale, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
+import { ArrowLeft, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Pencil, Save, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
@@ -22,7 +22,7 @@ import {
   type User,
   type WeightEntry,
 } from '@/lib/types';
-import WeightChart from '@/components/WeightChart';
+import WeightPanel from '@/components/WeightPanel';
 import Avatar from '@/components/Avatar';
 import NutrientTracking from '@/components/NutrientTracking';
 import AppointmentsPanel from '@/components/AppointmentsPanel';
@@ -146,7 +146,14 @@ export default function PatientPage() {
         </h2>
         <HistoryView historyPath={`/api/users/${patient.id}/history`} logsPath={`/api/users/${patient.id}/logs`} targetCalories={patient.targetCalories} />
       </section>
-      <WeightSection patientId={patient.id} weights={weights} onChange={load} />
+      <WeightPanel
+        title="Évolution du poids"
+        hint="Les pesées du cabinet recalculent MB / AET ; les pesées maison du patient sont affichées en lilas."
+        weights={weights}
+        addPath={`/api/users/${patient.id}/weights`}
+        deletePath={(w) => (w.source === 'CABINET' && weights.filter((x) => x.source === 'CABINET').length <= 1 ? null : `/api/users/${patient.id}/weights/${w.id}`)}
+        onChange={load}
+      />
       <ReminderPostIt patientId={patient.id} initial={patient.pinnedReminder} />
       <NotesSection patientId={patient.id} notes={notes} onChange={(n) => setData((d) => (d ? { ...d, notes: n } : d))} />
     </div>
@@ -165,7 +172,9 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 
 function ProfileStats({ patient, weights }: { patient: User; weights: WeightEntry[] }) {
   const imc = bmi(patient.weight, patient.height);
-  const first = weights[0];
+  // Poids de référence = pesées du cabinet (les pesées maison ne comptent pas)
+  const cabinet = weights.filter((w) => w.source === 'CABINET');
+  const first = cabinet[0];
   const delta = first ? patient.weight - first.weight : 0;
 
   return (
@@ -174,7 +183,7 @@ function ProfileStats({ patient, weights }: { patient: User; weights: WeightEntr
         <Stat
           label="Poids actuel"
           value={`${fmt(patient.weight)} kg`}
-          sub={weights.length > 1 ? `${delta > 0 ? '+' : ''}${fmt(delta)} kg depuis le début` : undefined}
+          sub={cabinet.length > 1 ? `${delta > 0 ? '+' : ''}${fmt(delta)} kg depuis le début` : undefined}
         />
         <Stat label="IMC" value={fmt(imc)} sub={bmiCategory(imc)} />
         <Stat label="Métabolisme de base" value={`${Math.round(patient.baseMetabolism ?? 0)} kcal`} />
@@ -409,88 +418,6 @@ function NutritionForm({ patient, onSaved }: { patient: User; onSaved: () => voi
         Modifier le NAP recalcule l&apos;AET (MB × NAP) ; saisir une AET recalcule le NAP. Les macros suivent, et le journal du patient se met à
         jour en direct.
       </p>
-    </section>
-  );
-}
-
-function WeightSection({ patientId, weights, onChange }: { patientId: string; weights: WeightEntry[]; onChange: () => void }) {
-  const [weight, setWeight] = useState('');
-  const [date, setDate] = useState(() => todayKey());
-  const [saving, setSaving] = useState(false);
-
-  const add = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const value = parseNum(weight);
-    if (isNaN(value)) return toast.error('Poids invalide.');
-    setSaving(true);
-    try {
-      await apiFetch(`/api/users/${patientId}/weights`, { method: 'POST', body: { weight: value, date } });
-      setWeight('');
-      onChange();
-    } catch (err: any) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const remove = async (entryId: string) => {
-    try {
-      await apiFetch(`/api/users/${patientId}/weights/${entryId}`, { method: 'DELETE' });
-      onChange();
-    } catch (err: any) {
-      toast.error(err.message);
-    }
-  };
-
-  return (
-    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
-      <div className="flex flex-wrap justify-between items-end gap-3">
-        <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-          <Scale className="w-5 h-5 text-emerald-400" /> Évolution du poids
-        </h2>
-        <form onSubmit={add} className="flex items-end gap-2">
-          <input
-            type="text"
-            inputMode="decimal"
-            placeholder="kg"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-            className="w-20 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 outline-none"
-          />
-          <input
-            type="date"
-            value={date}
-            max={todayKey()}
-            onChange={(e) => setDate(e.target.value)}
-            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 outline-none [color-scheme:dark]"
-          />
-          <button
-            disabled={saving || !weight}
-            className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg px-3 py-2 text-sm disabled:opacity-50"
-          >
-            Ajouter la pesée
-          </button>
-        </form>
-      </div>
-
-      <WeightChart weights={weights} />
-
-      <ul className="divide-y divide-slate-800 text-sm max-h-48 overflow-y-auto">
-        {[...weights].reverse().map((w) => (
-          <li key={w.id} className="flex justify-between items-center py-1.5">
-            <span className="text-slate-400">{new Date(w.date).toLocaleDateString('fr-FR')}</span>
-            <span className="flex items-center gap-3">
-              <span className="text-slate-100 font-medium">{fmt(w.weight)} kg</span>
-              {weights.length > 1 && (
-                <button onClick={() => remove(w.id)} className="p-1 text-slate-500 hover:text-rose-400" aria-label="Supprimer la pesée">
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }

@@ -6,8 +6,9 @@ import type { WeightEntry } from '@/lib/types';
 const HEIGHT = 200;
 const PAD = { top: 16, right: 16, bottom: 28, left: 40 };
 
-// Courbe de poids (une seule série) : axe des dates proportionnel au temps,
-// réticule + infobulle au survol. La liste sous le graphique sert de vue tableau.
+// Courbe de poids : axe des dates proportionnel au temps, réticule + infobulle au survol.
+// Pesées du cabinet en vert (ligne pleine, référence de MB / AET), pesées maison en lilas (pointillés).
+// La liste sous le graphique sert de vue tableau.
 export default function WeightChart({ weights }: { weights: WeightEntry[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
@@ -43,7 +44,9 @@ export default function WeightChart({ weights }: { weights: WeightEntry[] }) {
   for (let v = yMin; v <= yMax; v += step) yTicks.push(v);
 
   const points = weights.map((w, i) => ({ x: x(times[i]!), y: y(w.weight), w }));
-  const path = points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const line = (pts: typeof points) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const cabinet = points.filter((p) => p.w.source !== 'HOME');
+  const home = points.filter((p) => p.w.source === 'HOME');
   const shortDate = (t: number) => new Date(t).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
 
   const onMove = (e: React.MouseEvent<SVGRectElement>) => {
@@ -76,7 +79,8 @@ export default function WeightChart({ weights }: { weights: WeightEntry[] }) {
           {shortDate(tMax)}
         </text>
 
-        <path d={path} fill="none" className="stroke-emerald-400" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {cabinet.length > 1 && <path d={line(cabinet)} fill="none" className="stroke-emerald-400" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
+        {home.length > 1 && <path d={line(home)} fill="none" className="stroke-sky-400" strokeWidth={1.5} strokeDasharray="4 4" strokeLinejoin="round" />}
 
         {active && (
           <line x1={active.x} x2={active.x} y1={PAD.top} y2={PAD.top + innerH} className="stroke-slate-600" strokeDasharray="3 3" />
@@ -87,7 +91,7 @@ export default function WeightChart({ weights }: { weights: WeightEntry[] }) {
             cx={p.x}
             cy={p.y}
             r={hover === i ? 5 : 4}
-            className="fill-emerald-400 stroke-slate-900"
+            className={`${p.w.source === 'HOME' ? 'fill-sky-400' : 'fill-emerald-400'} stroke-slate-900`}
             strokeWidth={2}
           />
         ))}
@@ -104,13 +108,26 @@ export default function WeightChart({ weights }: { weights: WeightEntry[] }) {
         />
       </svg>
 
+      {home.length > 0 && (
+        <p className="flex gap-4 text-[11px] text-slate-400 mt-1" aria-hidden>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /> Cabinet
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-sky-400" /> Pesée maison
+          </span>
+        </p>
+      )}
+
       {active && (
         <div
           className="pointer-events-none absolute -translate-x-1/2 -translate-y-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs shadow-lg whitespace-nowrap"
           style={{ left: active.x, top: active.y - 10 }}
         >
           <p className="text-slate-100 font-semibold">{active.w.weight.toLocaleString('fr-FR')} kg</p>
-          <p className="text-slate-400">{new Date(active.w.date).toLocaleDateString('fr-FR')}</p>
+          <p className="text-slate-400">
+            {new Date(active.w.date).toLocaleDateString('fr-FR')} · {active.w.source === 'HOME' ? 'pesée maison' : 'cabinet'}
+          </p>
         </div>
       )}
     </div>

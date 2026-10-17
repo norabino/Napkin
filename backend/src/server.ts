@@ -597,7 +597,7 @@ app.get('/api/users/:id', requireAuth(), requireRole('DIETITIAN'), async (req, r
     where: { id: param(req, 'id'), role: 'PATIENT' },
     select: {
       ...patientSelect,
-      weightEntries: { orderBy: { date: 'asc' }, select: { id: true, weight: true, date: true } },
+      weightEntries: { orderBy: { date: 'asc' }, select: weightSelect },
       notesAbout: { orderBy: { createdAt: 'desc' }, select: { id: true, content: true, createdAt: true, updatedAt: true } },
     },
   });
@@ -746,10 +746,11 @@ app.put('/api/users/:id/nutrition', requireAuth(), requireRole('DIETITIAN'), asy
   return res.json(updated);
 });
 
-// Le poids courant (et donc MB/AET/macros) suit la pesée la plus récente
+// Le poids courant (et donc MB/AET/macros) suit la pesée du cabinet la plus récente
+// (les pesées maison du patient ne recalculent rien pour l'instant)
 async function syncWeightFromHistory(patientId: string) {
   const patient = await findPatient(patientId);
-  const latest = await prisma.weightEntry.findFirst({ where: { userId: patientId }, orderBy: { date: 'desc' } });
+  const latest = await prisma.weightEntry.findFirst({ where: { userId: patientId, source: 'CABINET' }, orderBy: { date: 'desc' } });
   if (!patient || !latest) return;
 
   await prisma.user.update({
@@ -766,37 +767,62 @@ async function syncWeightFromHistory(patientId: string) {
   await emitTargetsUpdated(patient.id);
 }
 
-app.post('/api/users/:id/weights', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
-  const patient = await findPatient(param(req, 'id'));
-  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+const weightSelect = { id: true, weight: true, date: true, source: true } satisfies Prisma.WeightEntrySelect;
 
-  const weight = toNumber(req.body?.weight);
-  if (!(weight >= 20 && weight <= 400)) return res.status(400).json({ error: 'Poids invalide (20 à 400 kg).' });
-
+// { weight, date? } → pesée validée (une pesée datée d'un jour passé est enregistrée à midi UTC)
+function parseWeighing(body: any): { weight: number; date: Date } | { error: string } {
+  const weight = toNumber(body?.weight);
+  if (!(weight >= 20 && weight <= 400)) return { error: 'Poids invalide (20 à 400 kg).' };
   let date = new Date();
-  if (req.body?.date !== undefined) {
-    const day = parseDay(req.body.date);
-    if (!day || day.getTime() > Date.now()) return res.status(400).json({ error: 'Date de pesée invalide.' });
+  if (body?.date !== undefined) {
+    const day = parseDay(body.date);
+    if (!day || day.getTime() > Date.now()) return { error: 'Date de pesée invalide.' };
     // Pesée du jour : on garde l'heure actuelle pour qu'elle passe après les précédentes
     if (day.toISOString().slice(0, 10) !== date.toISOString().slice(0, 10)) date = new Date(day.getTime() + 12 * 3600 * 1000);
   }
+  return { weight, date };
+}
 
-  const entry = await prisma.weightEntry.create({
-    data: { userId: patient.id, weight, date },
-    select: { id: true, weight: true, date: true },
-  });
+// Pesée du cabinet (Clara)
+app.post('/api/users/:id/weights', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const w = parseWeighing(req.body);
+  if ('error' in w) return res.status(400).json({ error: w.error });
+
+  const entry = await prisma.weightEntry.create({ data: { userId: patient.id, ...w, source: 'CABINET' }, select: weightSelect });
   await syncWeightFromHistory(patient.id);
   return res.status(201).json(entry);
 });
 
+// Clara supprime une pesée (cabinet ou maison) ; la dernière pesée du cabinet est conservée
 app.delete('/api/users/:id/weights/:entryId', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const patientId = param(req, 'id');
-  const count = await prisma.weightEntry.count({ where: { userId: patientId } });
-  if (count <= 1) return res.status(400).json({ error: 'Impossible de supprimer la seule pesée du patient.' });
-
-  const result = await prisma.weightEntry.deleteMany({ where: { id: param(req, 'entryId'), userId: patientId } });
-  if (result.count === 0) return res.status(404).json({ error: 'Pesée introuvable.' });
+  const entry = await prisma.weightEntry.findFirst({ where: { id: param(req, 'entryId'), userId: patientId } });
+  if (!entry) return res.status(404).json({ error: 'Pesée introuvable.' });
+  if (entry.source === 'CABINET' && (await prisma.weightEntry.count({ where: { userId: patientId, source: 'CABINET' } })) <= 1) {
+    return res.status(400).json({ error: 'Impossible de supprimer la seule pesée du cabinet.' });
+  }
+  await prisma.weightEntry.delete({ where: { id: entry.id } });
   await syncWeightFromHistory(patientId);
+  return res.status(204).end();
+});
+
+// Progression du patient : toutes ses pesées ; il ajoute / supprime ses pesées maison
+app.get('/api/me/weights', requireAuth(), async (req, res) => {
+  return res.json(await prisma.weightEntry.findMany({ where: { userId: currentUser(req).id }, orderBy: { date: 'asc' }, select: weightSelect }));
+});
+
+app.post('/api/me/weights', requireAuth(), async (req, res) => {
+  const w = parseWeighing(req.body);
+  if ('error' in w) return res.status(400).json({ error: w.error });
+  const entry = await prisma.weightEntry.create({ data: { userId: currentUser(req).id, ...w, source: 'HOME' }, select: weightSelect });
+  return res.status(201).json(entry);
+});
+
+app.delete('/api/me/weights/:entryId', requireAuth(), async (req, res) => {
+  const result = await prisma.weightEntry.deleteMany({ where: { id: param(req, 'entryId'), userId: currentUser(req).id, source: 'HOME' } });
+  if (result.count === 0) return res.status(404).json({ error: 'Pesée introuvable (seules vos pesées maison peuvent être supprimées).' });
   return res.status(204).end();
 });
 
