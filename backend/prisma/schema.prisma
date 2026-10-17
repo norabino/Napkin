@@ -115,6 +115,7 @@ model User {
   receivedMessages Message[]  @relation("ReceivedMessages")
   recipesCreated          Recipe[]      @relation("RecipesCreated")
   recipesReceived         RecipeShare[]
+  shoppingItems           ShoppingItem[]
   appointmentsAsPatient   Appointment[] @relation("PatientAppointments")
   appointmentsAsDietitian Appointment[] @relation("DietitianAppointments")
   appointmentsProposed    Appointment[] @relation("AppointmentsProposed")
@@ -156,6 +157,7 @@ model Food {
 
   mealItems         MealItem[]
   recipeIngredients RecipeIngredient[]
+  shoppingItems     ShoppingItem[]
 
   @@index([name])
   @@index([barcode])
@@ -270,6 +272,22 @@ model RecipeShare {
 
   @@id([recipeId, patientId])
   @@map("recipe_shares")
+}
+
+// Liste de courses du patient : une ligne par aliment, quantités agrégées (recettes ajoutées)
+model ShoppingItem {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  foodId    String
+  food      Food     @relation(fields: [foodId], references: [id], onDelete: Cascade)
+  grams     Float
+  checked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, foodId])
+  @@map("shopping_items")
 }
 
 model RecipeIngredient {

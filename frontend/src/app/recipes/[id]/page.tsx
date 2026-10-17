@@ -11,6 +11,7 @@ import { useSession } from '@/lib/session';
 import { portionMacros, recipeTotals, type Recipe } from '@/lib/types';
 import RecipePhoto from '@/components/RecipePhoto';
 import { CategoryBadge, LogRecipeForm } from '@/components/RecipeCard';
+import { AddRecipeToShopping } from '@/components/AddToShopping';
 
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 
@@ -104,7 +105,12 @@ export default function RecipeDetailPage() {
             </div>
           </div>
 
-          {isPatient && <LogRecipeForm recipe={recipe} />}
+          {isPatient && (
+            <div className="space-y-2">
+              <LogRecipeForm recipe={recipe} />
+              <AddRecipeToShopping recipe={recipe} />
+            </div>
+          )}
           {owner && <DeleteRecipe recipe={recipe} onDeleted={() => router.push('/recipes')} />}
         </div>
       </div>

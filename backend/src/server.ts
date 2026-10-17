@@ -1037,6 +1037,79 @@ app.post('/api/recipes/:id/log', requireAuth(), async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Liste de courses : une ligne par aliment, quantités agrégées
+// ---------------------------------------------------------------------------
+const shoppingInclude = { food: { select: { id: true, name: true, brand: true } } } satisfies Prisma.ShoppingItemInclude;
+
+// Ajoute des quantités à la liste (une ligne par aliment ; une ligne déjà cochée repasse « à acheter »)
+async function addToShopping(userId: string, entries: { foodId: string; grams: number }[]) {
+  const byFood = new Map<string, number>();
+  for (const e of entries) byFood.set(e.foodId, (byFood.get(e.foodId) ?? 0) + e.grams);
+  await prisma.$transaction(
+    [...byFood].map(([foodId, grams]) =>
+      prisma.shoppingItem.upsert({
+        where: { userId_foodId: { userId, foodId } },
+        create: { userId, foodId, grams },
+        update: { grams: { increment: grams }, checked: false },
+      })
+    )
+  );
+}
+
+const shoppingList = (userId: string) =>
+  prisma.shoppingItem.findMany({ where: { userId }, include: shoppingInclude, orderBy: [{ checked: 'asc' }, { createdAt: 'asc' }] });
+
+app.get('/api/shopping', requireAuth(), async (req, res) => {
+  return res.json(await shoppingList(currentUser(req).id));
+});
+
+// Ingrédients d'une recette visible, au prorata des portions : { portions? } (défaut : la recette entière)
+app.post('/api/shopping/recipes/:id', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const recipe = await prisma.recipe.findFirst({ where: visibleRecipe(me, param(req, 'id')), include: { ingredients: true } });
+  if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
+  const portions = req.body?.portions === undefined ? recipe.servings : toNumber(req.body.portions);
+  if (!(portions > 0 && portions <= 50)) return res.status(400).json({ error: 'Nombre de portions invalide.' });
+
+  const factor = portions / recipe.servings;
+  await addToShopping(me.id, recipe.ingredients.map((i) => ({ foodId: i.foodId, grams: Math.round(i.weightInGrams * factor * 10) / 10 })));
+  return res.status(201).json(await shoppingList(me.id));
+});
+
+// Ajout libre (éditeur de recette avant enregistrement) : { items: [{ foodId, grams }] }
+app.post('/api/shopping', requireAuth(), async (req, res) => {
+  const items: unknown = req.body?.items;
+  if (!Array.isArray(items) || items.length === 0 || items.length > 100) return res.status(400).json({ error: 'Articles invalides.' });
+  const parsed = items.map((i: any) => ({ foodId: String(i?.foodId ?? ''), grams: toNumber(i?.grams) }));
+  if (parsed.some((i) => !i.foodId || !(i.grams > 0 && i.grams <= 50000))) return res.status(400).json({ error: 'Chaque article doit avoir un aliment et une quantité > 0 g.' });
+  const found = await prisma.food.count({ where: { id: { in: parsed.map((i) => i.foodId) } } });
+  if (found !== new Set(parsed.map((i) => i.foodId)).size) return res.status(400).json({ error: 'Un des aliments est introuvable.' });
+
+  await addToShopping(currentUser(req).id, parsed);
+  return res.status(201).json(await shoppingList(currentUser(req).id));
+});
+
+app.patch('/api/shopping/:itemId', requireAuth(), async (req, res) => {
+  if (typeof req.body?.checked !== 'boolean') return res.status(400).json({ error: 'Champ « checked » attendu.' });
+  const result = await prisma.shoppingItem.updateMany({ where: { id: param(req, 'itemId'), userId: currentUser(req).id }, data: { checked: req.body.checked } });
+  if (result.count === 0) return res.status(404).json({ error: 'Article introuvable.' });
+  return res.json(await shoppingList(currentUser(req).id));
+});
+
+app.delete('/api/shopping/:itemId', requireAuth(), async (req, res) => {
+  const result = await prisma.shoppingItem.deleteMany({ where: { id: param(req, 'itemId'), userId: currentUser(req).id } });
+  if (result.count === 0) return res.status(404).json({ error: 'Article introuvable.' });
+  return res.status(204).end();
+});
+
+// Vider la liste (?checked=true : seulement les articles cochés)
+app.delete('/api/shopping', requireAuth(), async (req, res) => {
+  const onlyChecked = req.query.checked === 'true';
+  await prisma.shoppingItem.deleteMany({ where: { userId: currentUser(req).id, ...(onlyChecked ? { checked: true } : {}) } });
+  return res.json(await shoppingList(currentUser(req).id));
+});
+
+// ---------------------------------------------------------------------------
 // Discussions privées patient ↔ Clara
 // ---------------------------------------------------------------------------
 const personSelect = { id: true, firstName: true, lastName: true, role: true, avatarUpdatedAt: true } satisfies Prisma.UserSelect;

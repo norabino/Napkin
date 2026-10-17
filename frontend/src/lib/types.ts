@@ -181,6 +181,18 @@ export function sumMacros(items: { food: Food; weightInGrams: number }[]) {
   );
 }
 
+// Ligne de la liste de courses (GET /api/shopping)
+export interface ShoppingItem {
+  id: string;
+  grams: number;
+  checked: boolean;
+  food: { id: string; name: string; brand: string | null };
+}
+
+// 850 g → « 850 g », 1 250 g → « 1,25 kg »
+export const formatGrams = (g: number) =>
+  g >= 1000 ? `${(g / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg` : `${Math.round(g).toLocaleString('fr-FR')} g`;
+
 // Résumé d'un jour renseigné (GET /api/history, GET /api/users/:id/history)
 export interface HistoryDay {
   date: string; // AAAA-MM-JJ

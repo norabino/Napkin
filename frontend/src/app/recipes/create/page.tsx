@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { toCoverJpeg } from '@/lib/image';
+import { AddIngredientsToShopping } from '@/components/AddToShopping';
 import { useSession } from '@/lib/session';
 import { RECIPE_CATEGORY_LABELS, type Food, type RecipeCategory } from '@/lib/types';
 
@@ -278,6 +279,10 @@ export default function CreateRecipe() {
             {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
             Enregistrer la recette
           </button>
+
+          {session?.user.role === 'PATIENT' && (
+            <AddIngredientsToShopping items={ingredients.filter((i) => i.grams > 0).map((i) => ({ foodId: i.food.id, grams: i.grams }))} />
+          )}
           
           {success && (
             <p className="text-emerald-400 text-sm text-center font-medium">Recette enregistrée avec succès !</p>
