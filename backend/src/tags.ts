@@ -89,7 +89,7 @@ export const TAGS: Record<PatientTag, { label: string; nutrients: NutrientKey[] 
   CHOLESTEROL: { label: 'Cholestérol / Triglycérides', nutrients: ['saturatedFat'] },
   CYCLE_DISORDERS: { label: 'Troubles du cycle', nutrients: ['iron'] },
   VEGETARIAN: { label: 'Végétarien', nutrients: ['iron'] },
-  VEGAN: { label: 'Végane', nutrients: ['iron'] },
+  VEGAN: { label: 'Végan', nutrients: ['iron'] },
   SMOKER: { label: 'Fumeur', nutrients: ['vitaminC'] },
   PRECONCEPTION: { label: 'Pré-conception', nutrients: ['folate'] },
   PREGNANT: { label: 'Femme enceinte', nutrients: ['folate', 'iron'] },

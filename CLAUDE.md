@@ -97,14 +97,15 @@ frontend/src/
 - **IMC** = poids / taille², classes OMS (`bmiCategory`), calculé côté front.
 - **Post-it** : `users.pinnedReminder`, unique par patient, édité dans la fiche, affiché en post-it (classe CSS `.postit`) sur l'accueil du patient.
 - **Photo du visage** : obligatoire à l'inscription (400 sinon). Recadrée en 256×256 JPEG dans le navigateur, envoyée en data URL (`express.json` limité à 1 Mo), vérifiée côté serveur (`parseAvatar` : JPEG/PNG/WebP, ≤ 500 Ko, signature binaire), stockée en `bytea` (`users.avatar` + `avatarMime`). `avatar`/`avatarMime` ne sortent jamais dans `toPublicUser` ; `avatarUpdatedAt` est public (présence + clé de cache). Le patient change sa photo en cliquant sur son avatar dans le header. Les comptes du seed n'ont pas de photo (initiales).
-- **Étiquettes** (`users.tags`, enum `PatientTag`) : posées/retirées par Clara sur la fiche (enregistrées à chaque clic), affichées en mémo sous le nom du patient et dans la liste du tableau de bord. Chaque étiquette active le suivi de nutriments (catalogue et correspondances dans `src/tags.ts` : MCV → sel, AGS ; insuffisance rénale → sel, potassium ; diabète → glucides, sucres ; cholestérol → AGS ; troubles du cycle / végétarien / végane → fer ; fumeur → vit. C ; pré-conception → B9 ; femme enceinte → B9, fer (ajout) ; enfant / ostéoporose / ménopause / sportif → vit. D, calcium). Le patient voit les jauges « Suivi spécifique » sur son journal, Clara les voit sur la fiche (journal du jour du patient). Valeurs par défaut **à faire confirmer par Clara** : sel ≤ 5 g, AGS ≤ 10 % AET, sucres ≤ 10 % AET, glucides ≤ objectif glucides, potassium ≤ 2 500 mg, fer ≥ 16 mg (F) / 11 mg (H), vit. C ≥ 130 mg, B9 ≥ 400 µg, vit. D ≥ 15 µg, calcium ≥ 1 150 / 1 000 / 950 mg selon l'âge. Plusieurs étiquettes sur le même nutriment → un seul suivi qui liste ses étiquettes. Les seuils dépendant de l'AET suivent les ajustements NAP/AET. Pas d'alerte pour l'instant.
+- **Étiquettes** (`users.tags`, enum `PatientTag`) : posées/retirées par Clara sur la fiche (enregistrées à chaque clic), affichées en mémo sous le nom du patient et dans la liste du tableau de bord. Chaque étiquette active le suivi de nutriments (catalogue et correspondances dans `src/tags.ts` : MCV → sel, AGS ; insuffisance rénale → sel, potassium ; diabète → glucides, sucres ; cholestérol → AGS ; troubles du cycle / végétarien / végane → fer ; fumeur → vit. C ; pré-conception → B9 ; femme enceinte → B9, fer (ajout) ; enfant / ostéoporose / ménopause / sportif → vit. D, calcium). Le patient voit les jauges « Suivi spécifique » sur son journal, Clara les voit sur la fiche (journal du jour du patient). Valeurs actuellement dans le code (provisoires) : sel ≤ 5 g, AGS ≤ 10 % AET, sucres ≤ 10 % AET, glucides ≤ objectif glucides, potassium ≤ 2 500 mg, fer ≥ 16 mg (F) / 11 mg (H), vit. C ≥ 130 mg, B9 ≥ 400 µg, vit. D ≥ 15 µg, calcium ≥ 1 150 / 1 000 / 950 mg selon l'âge. **À remplacer par les repères standard validés par Clara** (section « Spécifications validées »). Plusieurs étiquettes sur le même nutriment → un seul suivi qui liste ses étiquettes. Les seuils dépendant de l'AET suivent les ajustements NAP/AET. Pas d'alerte pour l'instant.
 - **Micronutriments des aliments** (`foods` : `saturatedFat`, `sugars`, `salt` en g ; `potassium`, `iron`, `vitaminC`, `calcium` en mg ; `folate`, `vitaminD` en µg, pour 100 g) : importés de CIQUAL (colonnes détectées dans `src/ciqual/parse.ts`, `make db-import` pour remplir une base existante) et d'Open Food Facts (`offMicros`, g → mg/µg ; les produits mis en cache avant cette version n'en ont pas). `null` = valeur inconnue (fréquent dans CIQUAL, ex. B9 : 1 507 aliments renseignés sur 3 341) : comptée 0 mais signalée « n aliments sans donnée » sous la jauge.
 - **Discussions privées** : uniquement entre un patient validé et Clara (`resolveCorrespondent`) ; 2 000 caractères max ; `messages.readAt` sert aux badges non lus (header, liste de Clara) et à l'indication « Lu ». Le fil est marqué lu à l'ouverture, à la réception si l'onglet est visible, et au retour sur l'onglet.
 - **Rendez-vous à double accord** : statuts `PROPOSED` → `CONFIRMED` | `DECLINED`, et `CANCELLED`. `proposedById` = auteur de la dernière proposition : seule l'autre partie peut accepter / refuser / proposer une autre date (la contre-proposition change `date` et `proposedById`, le statut reste `PROPOSED`). Annulation : sa propre proposition en attente, ou un RDV confirmé (par l'une ou l'autre partie). Dates futures, un an maximum. `objectives` : objectifs du RDV fixés par Clara, visibles par le patient (accueil + Discussions). L'autre partie reçoit un toast en direct (`appointment_notice`) pour une proposition, une réponse ou une annulation ; quand le patient agit, Clara reçoit en plus une notification `APPOINTMENT` persistante (tableau de bord). Le patient n'a pas de notification persistante (seulement le toast et la mise à jour des panneaux). Les propositions dont la date est passée apparaissent « expiré sans réponse » dans l'historique.
 - **Ajustement AET** : l'AET saisie doit être dans [MB × 1 ; MB × 3] (NAP 1,0 – 3,0) ; l'erreur 400 est formulée en kcal avec la plage du patient (`field: 'aet'`, `range`), affichée sous le champ de la fiche (qui montre aussi la plage autorisée).
 - **Recettes** : créées par Clara ou par le patient (pour lui seul), avec un nombre de portions (`recipes.servings`) et une catégorie (`recipes.category` : petit-déjeuner / collation / repas, choisie à la création, modifiable par l'auteur depuis la carte). L'onglet Recettes filtre par catégorie (pastilles avec compteurs, appliquées à toutes les sections) ; consommer une recette propose le repas correspondant (repas → déjeuner avant 16 h, dîner après). Seule Clara partage, dans les Discussions (bouton toque sous le fil → message avec `recipeId`) ; la carte affiche ingrédients et valeurs par portion. Le patient consomme une recette (la sienne ou une reçue) depuis le fil ou l'onglet Recettes → journal du jour. Supprimer une recette laisse le message (« Recette supprimée ») et les consommations passées.
 - **Recette consommée** (`logged_recipes`) : nom et portions figés, `recipeId` passe à NULL si la recette est supprimée ; ses `MealItem` (`loggedRecipeId`, cascade) restent comptés comme des aliments normaux (macros, nutriments suivis) mais sont regroupés dans un encart sur le journal. Un ingrédient peut être retiré seul (« je n'en ai pas mangé »).
-- **Notes privées** (`patient_notes`) : visibles et modifiables par Clara seulement, jamais renvoyées au patient. Macros (`computeTargets` dans `src/nutrition.ts`, valeurs par défaut à faire confirmer) : protéines 1,6 g/kg, plafonnées à 30 % de l'AET (il n'y a pas d'objectif « perte de poids / prise de masse » : la donnée a été supprimée, Clara n'en a pas besoin) ; lipides 30 % de l'AET ; glucides = le reste.
+- **Notes privées** (`patient_notes`) : visibles et modifiables par Clara seulement, jamais renvoyées au patient.
+- **Macros** (`computeTargets` dans `src/nutrition.ts`) — calcul actuel, provisoire : protéines 1,6 g/kg, plafonnées à 30 % de l'AET ; lipides 30 % de l'AET ; glucides = le reste. Il n'y a pas d'objectif « perte de poids / prise de masse » (donnée supprimée, Clara n'en a pas besoin). **À remplacer par la répartition standard validée** (section « Spécifications validées »).
 - **CIQUAL** : `backend/ciqual.csv` est l'export **anglais** (3 484 lignes, 84 colonnes, en-têtes multi-lignes). L'import ignore les aliments sans kcal (143) et stocke le code CIQUAL dans `foods.barcode` sous la forme `CIQUAL-<alim_code>`, ce qui rend l'import ré-exécutable sans doublons. **Noms français officiels** : `backend/ciqual-noms-fr.csv` (extrait de `alim_2025_11_03.xml` de la table Ciqual 2025, recherche.data.gouv.fr, doi:10.57745/RDMHWY), couvre les 3 484 codes ; le dictionnaire mot à mot de `src/ciqual/translate.ts` ne sert qu'en secours. `make db-translate` réapplique les noms (et `searchName`) sur une base déjà importée.
 - **`searchName`** : rempli à l'import CIQUAL, à la mise en cache Open Food Facts et, au démarrage du serveur, pour toute ligne où il est vide (`backfillSearchNames`). Tout nouveau chemin qui crée un `Food` doit le renseigner avec `normalizeSearch`.
 
@@ -116,16 +117,94 @@ frontend/src/
 - `backend/.env` sert au développement hors Docker ; il est exclu de l'image (`.dockerignore`), c'est `docker-compose.yml` qui fournit `DATABASE_URL` et `JWT_SECRET` au conteneur.
 - `JWT_SECRET` a une valeur de développement par défaut (`docker-compose.yml`) ; à définir dans un `.env` à la racine avant toute mise en ligne. `NODE_ENV=production` sans `JWT_SECRET` fait planter le démarrage, volontairement.
 
+## Thème visuel
+
+- `main` utilise le thème **Paper cutout** (sombre). Les couleurs Tailwind utilisées dans le JSX (`slate` = neutres, `emerald` = accent, `rose`, `amber`, `sky`, `blue`), les arrondis, l'ombre `lg` et les polices passent par des variables CSS : `frontend/src/app/theme.css` (variables), `theme-style.css` (couche décorative chargée après les utilitaires : feuilles de papier, bandeau déchiré, ruban adhésif…), `theme-fonts.ts` (Google Fonts). Écrire le JSX avec ces palettes Tailwind habituelles : le thème s'applique tout seul.
+- Autres thèmes en suspens sur `design/bauhaus-shapes`, `design/clay-3d` (vert pâle), `design/pixel-art` (écarté), `design/risograph-print` — aperçu dans le README de chaque branche.
+
 ## Pas encore fait / pistes
 
 - Recherche limitée à Open Food Facts en complément de CIQUAL (FatSecret / USDA / Edamam : TODO dans `server.ts`, nécessitent des clés API).
-- Le journal ne gère que la journée en cours (pas de navigation entre les jours).
+- Le journal ne gère que la journée en cours (pas de navigation entre les jours) → onglet Historique prévu (section suivante).
 - Aucun test automatisé (mais `make typecheck` passe sans erreur).
+
+## Spécifications validées par Clara (18/10/2026) — à implémenter
+
+Ces points **priment sur l'état actuel** décrit plus haut. Cocher la Roadmap au fur et à mesure et mettre à jour les sections Arborescence / Routes / Règles métier une fois implémentés.
+
+### Repères nutritionnels standard
+
+Ce sont les valeurs **standard** à afficher au patient concerné (via ses étiquettes cliniques, correspondances inchangées dans `src/tags.ts`). Clara peut les modifier pour un patient donné : prévoir une surcharge par patient stockée en base ; sans surcharge, la valeur standard s'applique.
+
+| Nutriment | Repère standard | Type |
+|---|---|---|
+| Sel | 5 g | plafond |
+| AGS (acides gras saturés) | 12 % de l'AET | plafond |
+| Sucres | % de l'AET (en attente de la fiche de Clara ; garder 10 % en attendant) | plafond |
+| Potassium (K+) | 3 500 mg | plafond à ne pas dépasser |
+| Fer | 11 mg (homme) / 16 mg (femme) | minimum |
+| Vitamine C | 110 mg | minimum |
+| Vitamine B9 | 330 µg | minimum |
+| Vitamine D | 15 µg | minimum |
+| Calcium | 950 mg, quel que soit l'âge | minimum |
+
+### Répartition des macros (base AET)
+
+- Par défaut : protéines **15 %**, glucides **50 %**, lipides **35 %** de l'AET ; fibres **25 g/j**.
+- Conversion en grammes : kcal × % ÷ 4 (protéines, glucides) ou ÷ 9 (lipides). Exemple : 50 % de 3 000 kcal = 1 500 kcal ÷ 4 = 375 g de glucides.
+- C'est une base : Clara peut modifier la répartition et l'objectif fibres sur la fiche de chaque patient (surcharge par patient, `targets_updated` émis).
+- **Fibres = nouvelle macro principale**, affichée dans le camembert et les totaux du journal. Nécessite une colonne `foods.fiber` (g/100 g) importée de CIQUAL (colonne fibres alimentaires, détection dans `src/ciqual/parse.ts`) et d'Open Food Facts (`fiber_100g`), puis `make db-import`.
+
+### Navigation patient
+
+Onglets : **Journal**, **Historique**, **Recettes**, **Liste de courses**, **Progression**, **Discussions**.
+
+- **Journal** (`/`, nom inchangé), version allégée :
+  - journal du jour de 00h à 00h (date locale, `todayKey()`) ;
+  - le module d'ajout n'est plus affiché en permanence : un bouton flottant **« + »** en bas à droite ouvre la recherche d'aliments **et de recettes** à ajouter au journal alimentaire du jour ;
+  - **Hydratation** : le patient saisit les litres d'eau bus (pensé pour la fin de journée, modifiable). Appréciation affichée : < 1 L **insuffisant**, ≥ 1 L **correct**, ≥ 1,5 L **satisfaisant**. Visible dans le camembert / la synthèse du jour, et par Clara sur la fiche ;
+  - les rendez-vous **ne sont plus sur l'accueil** (retirer `NextAppointmentCard`) : ils sont uniquement dans l'onglet Discussions (objectifs du RDV compris).
+- **Historique** (nouvel onglet) : tous les journaux quotidiens passés du patient (consultation jour par jour, regroupement par semaine), en lecture. Également visible par Clara sur la fiche patient.
+- **Recettes** :
+  - liste allégée ; un clic sur une recette ouvre sa **vue détaillée** : photo (facultative), ingrédients, préparation, valeurs par portion ;
+  - **photo de recette** : ajout facultatif à la création, affichée dans la vue détaillée ;
+  - bouton « Ajouter à mon journal » renommé **« Ajouter à mon journal alimentaire »** ;
+  - nouveau bouton **« Ajouter à ma liste de courses »** (aussi disponible dans l'éditeur de recette).
+- **Liste de courses** (nouvel onglet) : se remplit avec les ingrédients des recettes ajoutées via « Ajouter à ma liste de courses » (quantités selon les portions, agrégées par aliment). Le patient peut cocher, retirer, vider.
+- **Progression** (nouvel onglet) : suivi du poids identique à celui de la fiche Clara (`WeightChart`). Le patient peut ajouter ses pesées maison, affichées dans **une autre couleur** que les pesées du cabinet (Clara / balance Renpho) → ajouter une source aux pesées (ex. `weight_entries.source` : `CABINET` | `HOME`). **Pour l'instant, les pesées maison ne recalculent pas MB / AET** : seules les pesées `CABINET` alimentent `users.weight` (`syncWeightFromHistory` doit filtrer sur la source). Les pesées existantes sont migrées en `CABINET`.
+- **Activité sportive régulière** : le patient renseigne ses activités habituelles en texte libre avec une durée (ex. « Yoga 1h30 », « Course 1h »), liste éditable ; visible par Clara sur la fiche.
+
+### Balance Renpho Health (pesées cabinet)
+
+Renpho n'a **pas d'API officielle** : les mesures ne sortent que par l'appli. Pistes, par ordre de préférence :
+1. **Import CSV** : export des mesures depuis l'appli Renpho Health, puis import sur la fiche patient par Clara → pesées `CABINET`. Simple et fiable ; récupérer un vrai export pour connaître le format.
+2. **Agrégateur payant** (ex. Vital / Junction) qui expose les données Renpho via API + webhooks.
+3. API non officielle rétro-ingénierée (identifiants Renpho de Clara côté serveur) : fragile, déconseillée pour des données de santé.
+
+### Côté Clara
+
+Onglets : **Tableau de bord**, **Patients**, **Recettes**, **Discussions**.
+
+- **Tableau de bord** allégé : notifications, patients en attente de NAP, et un encart **« Emploi du temps »** des rendez-vous en trois sous-sections : **Aujourd'hui**, **Cette semaine**, **À venir** (le reste). La liste des patients suivis quitte le tableau de bord.
+- **Patients** (nouvel onglet) : tous les patients suivis, avec **barre de recherche**, accès à leur fiche ; dossier **« Clients archivés »**.
+- **Fiche patient** : ajouter l'historique des journaux, l'hydratation, l'activité sportive régulière, les pesées colorées selon la source, le réglage des repères nutritionnels et de la répartition des macros (surcharges par patient).
+
+### Fin de prise en charge (archivage d'un patient)
+
+Clara peut « supprimer » un patient depuis sa fiche (avec confirmation). **Ce n'est pas une suppression du compte** : l'app reste utilisable pour un suivi alimentaire sans but médical.
+- Le compte perd son statut de patient suivi (ex. statut `ARCHIVED`) ; il peut toujours se connecter.
+- Il **conserve** son journal et son historique, ses recettes créées **et les recettes reçues de Clara** (elles doivent rester accessibles sans passer par les Discussions : ne pas dépendre des messages pour retrouver les recettes reçues).
+- Il **perd l'accès aux Discussions** (et aux rendez-vous ; les RDV à venir sont annulés).
+- Clara ne voit plus son suivi (plus dans Patients, plus de `log_updated`, plus de messages) ; elle dispose d'une **archive en lecture seule** dans « Clients archivés » (fiche figée à la date d'archivage : infos, pesées, notes privées, historique jusqu'à cette date).
+- **Étiquettes** : l'archivage n'y touche pas. Clara les retire elle-même pendant le dernier RDV si elle le souhaite. Le patient **conserve son suivi spécifique** (jauges des nutriments liés aux étiquettes restantes, avec ses repères et macros, surcharges comprises), figé tel qu'au moment de l'archivage.
+- **Post-it** : supprimé à l'archivage (`pinnedReminder` vidé).
 
 # Roadmap & Feature Checklist
 
 ## 📅 Renseignements & Suivi Patient
 - [x] **Onglet RDV** : panneau dans l'onglet Discussions et sur la fiche patient, « Rendez-vous à venir » sur le tableau de bord, prochain RDV sur l'accueil patient.
+  - [ ] RDV patient uniquement dans Discussions (retirer de l'accueil)
+  - [ ] Encart « Emploi du temps » sur le tableau de bord de Clara : Aujourd'hui / Cette semaine / À venir
 - [x] **Discussions privées** patient ↔ Clara (onglet Discussions, non lus en temps réel).
 - [x] **Accueil & Rappels** : Intégration des conseils / rappels de Clara (post-it unique par patient).
 - [x] **Espace Notes** : Prise de notes individuelle par fiche patient.
@@ -133,11 +212,26 @@ frontend/src/
   - [x] Avatar / Photo de visage (obligatoire à l'inscription)
   - Métriques : IMC, objectifs du prochain RDV, ajustement dynamique du NAP et de l'AET — *fait (objectifs : par RDV, édités par Clara)*
 - [ ] **Journaux de Suivi Quotidien** :
-  - Hydratation, activité sportive, transit
-  - Relevé de glycémie (spécifique diabète)
+  - [ ] Journal allégé + bouton « + » (aliments et recettes)
+  - [ ] Hydratation en fin de journée (< 1 L / 1 L / 1,5 L), affichée dans la synthèse
+  - [ ] Activité sportive régulière (texte libre + durée)
+  - [ ] Onglet Historique des journaux (patient + Clara)
+  - [ ] Transit
+  - [ ] Relevé de glycémie (spécifique diabète)
+- [ ] **Onglet Progression** : courbe de poids, pesées maison (autre couleur) vs cabinet
+- [ ] **Balance Renpho Health** : import des pesées cabinet (CSV en priorité)
+- [ ] **Onglet Patients** (Clara) : liste complète, barre de recherche, fiches
+- [ ] **Fin de prise en charge** : archivage du patient, dossier « Clients archivés »
 
 ## 🥗 Nutrition & Planning
-- [ ] **Gestion des Recettes** : création par Clara et partage dans les Discussions *faits* ; reste la génération automatique de la liste de courses associée.
+- [ ] **Repères nutritionnels standard** et **macros 15/50/35 + fibres 25 g** (surcharges par patient par Clara)
+- [ ] **Fibres** dans les aliments (CIQUAL + OFF) et dans le camembert
+- [ ] **Gestion des Recettes** : création par Clara et partage dans les Discussions *faits* ; reste :
+  - [ ] vue détaillée au clic (photo, ingrédients, préparation)
+  - [ ] photo de recette
+  - [ ] bouton renommé « Ajouter à mon journal alimentaire »
+  - [ ] bouton « Ajouter à ma liste de courses »
+- [ ] **Onglet Liste de courses** (patient) : alimenté par les recettes
 - [ ] **Planning Alimentaire** : Élaboration des menus de la semaine et centralisation de la liste de courses globale.²
 
 ## 🏷️ Tagging & Alertes Nutritives (Gestion Diététicien)
