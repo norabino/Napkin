@@ -872,7 +872,7 @@ app.get('/api/recipes', requireAuth(), async (req, res) => {
     where:
       me.role === 'DIETITIAN'
         ? { creatorId: me.id }
-        : { OR: [{ creatorId: me.id }, { messages: { some: { receiverId: me.id } } }] },
+        : { OR: [{ creatorId: me.id }, { shares: { some: { patientId: me.id } } }] },
     include: recipeInclude,
     orderBy: { name: 'asc' },
   });
@@ -960,7 +960,7 @@ app.post('/api/recipes/:id/log', requireAuth(), async (req, res) => {
 
   // Accessible si la recette a été partagée à ce patient (ou s'il en est l'auteur)
   const recipe = await prisma.recipe.findFirst({
-    where: { id: param(req, 'id'), OR: [{ creatorId: me.id }, { messages: { some: { receiverId: me.id } } }] },
+    where: { id: param(req, 'id'), OR: [{ creatorId: me.id }, { shares: { some: { patientId: me.id } } }] },
     include: { ingredients: true },
   });
   if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
@@ -1097,6 +1097,14 @@ app.post('/api/messages', requireAuth(), async (req, res) => {
     data: { senderId: me.id, receiverId: other.id, content, recipeId },
     include: messageInclude,
   });
+  // Le patient garde la recette reçue, indépendamment des messages
+  if (recipeId) {
+    await prisma.recipeShare.upsert({
+      where: { recipeId_patientId: { recipeId, patientId: other.id } },
+      create: { recipeId, patientId: other.id },
+      update: {},
+    });
+  }
   // Aussi vers l'expéditeur : ses autres onglets restent à jour
   io.to(userRoom(other.id)).to(userRoom(me.id)).emit('new_message', message);
   return res.status(201).json(message);

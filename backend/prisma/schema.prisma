@@ -114,6 +114,7 @@ model User {
   sentMessages     Message[]  @relation("SentMessages")
   receivedMessages Message[]  @relation("ReceivedMessages")
   recipesCreated          Recipe[]      @relation("RecipesCreated")
+  recipesReceived         RecipeShare[]
   appointmentsAsPatient   Appointment[] @relation("PatientAppointments")
   appointmentsAsDietitian Appointment[] @relation("DietitianAppointments")
   appointmentsProposed    Appointment[] @relation("AppointmentsProposed")
@@ -230,6 +231,7 @@ model Recipe {
   ingredients  RecipeIngredient[]
   messages     Message[]
   logged       LoggedRecipe[]
+  shares       RecipeShare[]
 
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
@@ -252,6 +254,18 @@ model LoggedRecipe {
   createdAt  DateTime   @default(now())
 
   @@map("logged_recipes")
+}
+
+// Recette envoyée par Clara à un patient : le patient la garde même sans accès aux Discussions
+model RecipeShare {
+  recipeId  String
+  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  patientId String
+  patient   User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([recipeId, patientId])
+  @@map("recipe_shares")
 }
 
 model RecipeIngredient {
