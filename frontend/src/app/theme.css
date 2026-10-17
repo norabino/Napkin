@@ -1,86 +1,85 @@
-/* Thème « Clay 3D » (crépuscule) : pâte à modeler gonflée sur fond indigo-violet,
-   accents pastel (menthe = accent, corail = alerte, beurre = jaune, pervenche = protéines,
-   lilas = étiquettes), formes très arrondies, typographies rondes.
+/* Thème « Clay 3D » (vert pâle) : pâte à modeler gonflée sur fond vert sauge clair,
+   accents vert soutenu (accent), corail (alerte), beurre (jaune), pervenche (protéines),
+   abricot (étiquettes) ; formes très arrondies, typographies rondes.
    Rôles des rampes inchangés : slate-950 = fond, slate-900 = cartes, slate-100 = texte. */
 :root {
-  --clay-dark: 12 8 28; /* ombres */
+  --clay-dark: 45 80 58; /* ombres (vert-gris) */
   --clay-light: 255 255 255; /* reflets */
 
-  --slate-50: 255 255 255;
-  --slate-100: 245 242 255;
-  --slate-200: 232 228 248;
-  --slate-300: 215 210 238;
-  --slate-400: 185 178 220;
-  --slate-500: 150 142 190;
-  --slate-600: 120 110 165;
-  --slate-700: 90 80 135;
-  --slate-800: 68 59 108;
-  --slate-900: 52 44 84;
-  --slate-950: 36 30 58;
+  --slate-50: 20 32 25;
+  --slate-100: 32 48 38;
+  --slate-200: 45 64 52;
+  --slate-300: 60 80 66;
+  --slate-400: 78 100 84;
+  --slate-500: 105 128 110;
+  --slate-600: 140 165 145;
+  --slate-700: 175 198 178;
+  --slate-800: 208 225 208;
+  --slate-900: 236 245 235;
+  --slate-950: 221 235 221;
 
-  --emerald-50: 230 255 245;
-  --emerald-100: 36 30 58;
-  --emerald-200: 190 245 222;
-  --emerald-300: 180 240 215;
-  --emerald-400: 140 232 200;
-  --emerald-500: 124 224 190;
-  --emerald-600: 98 206 170;
-  --emerald-700: 70 170 138;
-  --emerald-800: 50 130 105;
-  --emerald-900: 35 90 74;
-  --emerald-950: 20 55 45;
+  --emerald-50: 230 245 236;
+  --emerald-100: 236 245 235;
+  --emerald-200: 190 225 205;
+  --emerald-300: 40 110 70;
+  --emerald-400: 46 125 82;
+  --emerald-500: 72 160 108;
+  --emerald-600: 58 140 92;
+  --emerald-700: 45 115 74;
+  --emerald-800: 35 90 58;
+  --emerald-900: 25 65 42;
+  --emerald-950: 15 40 26;
 
-  --rose-50: 255 240 240;
-  --rose-100: 255 225 225;
-  --rose-200: 255 200 200;
-  --rose-300: 255 180 180;
-  --rose-400: 255 150 150;
-  --rose-500: 255 138 138;
-  --rose-600: 235 110 115;
-  --rose-700: 200 85 92;
-  --rose-800: 160 65 72;
-  --rose-900: 120 48 55;
-  --rose-950: 80 30 35;
+  --rose-50: 255 238 235;
+  --rose-100: 255 220 215;
+  --rose-200: 250 190 182;
+  --rose-300: 185 65 62;
+  --rose-400: 200 80 78;
+  --rose-500: 240 128 118;
+  --rose-600: 220 105 98;
+  --rose-700: 185 85 80;
+  --rose-800: 150 65 62;
+  --rose-900: 110 48 45;
+  --rose-950: 70 30 28;
 
   --amber-50: 255 250 235;
   --amber-100: 255 242 205;
-  --amber-200: 255 220 140;
-  --amber-300: 255 215 120;
-  --amber-400: 255 215 120;
-  --amber-500: 255 205 105;
-  --amber-600: 240 185 80;
-  --amber-700: 200 150 55;
-  --amber-800: 150 110 40;
+  --amber-200: 255 222 140;
+  --amber-300: 150 105 20;
+  --amber-400: 150 105 20;
+  --amber-500: 245 190 80;
+  --amber-600: 225 165 55;
+  --amber-700: 185 130 35;
+  --amber-800: 140 95 25;
   --amber-900: 70 50 20;
   --amber-950: 55 38 14;
 
-  --blue-50: 240 245 255;
-  --blue-100: 220 230 255;
-  --blue-200: 190 210 255;
-  --blue-300: 165 192 255;
-  --blue-400: 150 182 255;
-  --blue-500: 130 170 255;
-  --blue-600: 105 145 240;
-  --blue-700: 85 120 210;
-  --blue-800: 65 95 170;
-  --blue-900: 48 70 130;
-  --blue-950: 30 45 90;
+  --blue-50: 235 240 255;
+  --blue-100: 215 225 252;
+  --blue-200: 185 200 245;
+  --blue-300: 100 125 215;
+  --blue-400: 80 110 200;
+  --blue-500: 120 150 230;
+  --blue-600: 95 125 210;
+  --blue-700: 75 100 180;
+  --blue-800: 58 78 140;
+  --blue-900: 42 58 105;
+  --blue-950: 28 38 70;
 
-  --sky-50: 252 240 255;
-  --sky-100: 245 225 255;
-  --sky-200: 240 205 255;
-  --sky-300: 240 190 255;
-  --sky-400: 235 170 255;
-  --sky-500: 228 150 255;
-  --sky-600: 205 125 240;
-  --sky-700: 170 100 205;
-  --sky-800: 135 78 165;
-  --sky-900: 100 58 125;
-  --sky-950: 65 38 85;
+  --sky-50: 255 243 235;
+  --sky-100: 255 228 210;
+  --sky-200: 252 200 170;
+  --sky-300: 175 90 40;
+  --sky-400: 190 105 55;
+  --sky-500: 245 160 110;
+  --sky-600: 228 135 85;
+  --sky-700: 200 110 60;
+  --sky-800: 160 85 45;
+  --sky-900: 115 60 30;
+  --sky-950: 75 38 18;
 
-  /* texte des bulles « moi » (sur menthe) */
-  --white: 36 30 58;
-  --black: 12 8 28;
+  --white: 255 255 255;
+  --black: 20 32 25;
 
   --radius-sm: 10px;
   --radius: 12px;
@@ -91,10 +90,10 @@
 
   --font-body: 'Nunito', ui-rounded, system-ui, sans-serif;
   --font-display: 'Fredoka', 'Nunito', ui-rounded, system-ui, sans-serif;
-  --shadow-lg: 10px 14px 28px rgb(var(--clay-dark) / 0.55), inset -5px -7px 12px rgb(var(--clay-dark) / 0.25), inset 5px 7px 12px rgb(var(--clay-light) / 0.45);
+  --shadow-lg: 10px 14px 28px rgb(var(--clay-dark) / 0.25), inset -5px -7px 12px rgb(var(--clay-dark) / 0.12), inset 5px 7px 12px rgb(var(--clay-light) / 0.7);
 
   /* Volumes réutilisés par la couche décorative */
-  --clay-raised: 12px 16px 32px rgb(var(--clay-dark) / 0.55), inset -6px -8px 16px rgb(var(--clay-dark) / 0.35), inset 6px 8px 14px rgb(var(--clay-light) / 0.08);
-  --clay-sunken: inset 4px 6px 10px rgb(var(--clay-dark) / 0.45), inset -3px -4px 8px rgb(var(--clay-light) / 0.05);
-  --clay-puffy: 6px 9px 18px rgb(var(--clay-dark) / 0.5), inset -4px -6px 10px rgb(var(--clay-dark) / 0.22), inset 4px 6px 10px rgb(var(--clay-light) / 0.55);
+  --clay-raised: 12px 16px 32px rgb(var(--clay-dark) / 0.22), inset -6px -8px 16px rgb(var(--clay-dark) / 0.12), inset 6px 8px 14px rgb(var(--clay-light) / 0.85);
+  --clay-sunken: inset 4px 6px 10px rgb(var(--clay-dark) / 0.2), inset -3px -4px 8px rgb(var(--clay-light) / 0.8);
+  --clay-puffy: 6px 9px 18px rgb(var(--clay-dark) / 0.28), inset -4px -6px 10px rgb(var(--clay-dark) / 0.2), inset 4px 6px 10px rgb(var(--clay-light) / 0.45);
 }

@@ -1,13 +1,13 @@
-/* Clay 3D — couche décorative.
+/* Clay 3D (vert pâle) — couche décorative.
    Tout est « modelé » : volumes gonflés (ombre portée douce + ombre interne + reflet),
    éléments en creux pour les champs et les jauges, boutons en pastille. */
 
 body {
   background-color: rgb(var(--slate-950));
   background-image:
-    radial-gradient(60vw 50vh at 10% 0%, rgb(var(--sky-500) / 0.16), transparent 70%),
-    radial-gradient(50vw 50vh at 100% 30%, rgb(var(--emerald-500) / 0.1), transparent 70%),
-    radial-gradient(60vw 60vh at 50% 110%, rgb(var(--rose-500) / 0.12), transparent 70%);
+    radial-gradient(60vw 50vh at 10% 0%, rgb(var(--amber-500) / 0.18), transparent 70%),
+    radial-gradient(50vw 50vh at 100% 30%, rgb(255 255 255 / 0.5), transparent 70%),
+    radial-gradient(60vw 60vh at 50% 110%, rgb(var(--emerald-500) / 0.18), transparent 70%);
   background-attachment: fixed;
   font-weight: 600;
 }
@@ -29,7 +29,7 @@ body::before {
   background:
     radial-gradient(circle at 33% 27%, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0) 24%),
     radial-gradient(circle at 40% 35%, rgb(var(--sky-500)), rgb(var(--sky-700)) 85%);
-  box-shadow: 20px 30px 60px rgb(var(--clay-dark) / 0.5);
+  box-shadow: 20px 30px 60px rgb(var(--clay-dark) / 0.23);
 }
 body::after {
   width: 150px;
@@ -39,7 +39,7 @@ body::after {
   background:
     radial-gradient(circle at 33% 27%, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0) 24%),
     radial-gradient(circle at 40% 35%, rgb(var(--emerald-500)), rgb(var(--emerald-700)) 85%);
-  box-shadow: 16px 24px 48px rgb(var(--clay-dark) / 0.5);
+  box-shadow: 16px 24px 48px rgb(var(--clay-dark) / 0.23);
 }
 
 h1,
@@ -76,7 +76,7 @@ body > header a[href].font-bold::before {
   background:
     radial-gradient(circle at 33% 27%, rgb(255 255 255 / 0.75), rgb(255 255 255 / 0) 30%),
     radial-gradient(circle at 40% 35%, rgb(var(--emerald-500)), rgb(var(--emerald-700)) 90%);
-  box-shadow: 3px 4px 8px rgb(var(--clay-dark) / 0.5);
+  box-shadow: 3px 4px 8px rgb(var(--clay-dark) / 0.23);
 }
 body > header nav a {
   border-radius: 9999px !important;
@@ -94,7 +94,7 @@ body > header nav a[aria-current='page'] {
 section.border {
   border-color: transparent !important;
   box-shadow: var(--clay-raised);
-  background-image: radial-gradient(120% 80% at 15% 0%, rgb(var(--clay-light) / 0.06), transparent 60%);
+  background-image: radial-gradient(120% 80% at 15% 0%, rgb(var(--clay-light) / 0.35), transparent 60%);
 }
 /* Cartes imbriquées : petites galettes en léger relief */
 section .rounded-xl.border,
@@ -102,9 +102,9 @@ section .rounded-lg.border,
 .rounded-xl.border .rounded-lg.border {
   border-color: transparent !important;
   box-shadow:
-    5px 7px 14px rgb(var(--clay-dark) / 0.35),
-    inset -3px -4px 8px rgb(var(--clay-dark) / 0.25),
-    inset 3px 4px 8px rgb(var(--clay-light) / 0.06);
+    5px 7px 14px rgb(var(--clay-dark) / 0.16),
+    inset -3px -4px 8px rgb(var(--clay-dark) / 0.11),
+    inset 3px 4px 8px rgb(var(--clay-light) / 0.6);
 }
 .rounded-lg.border:not(input):not(select):not(textarea):not(button):not(a) {
   border-color: transparent !important;
@@ -141,9 +141,9 @@ a.bg-slate-800 {
 button.bg-slate-800,
 a.bg-slate-800 {
   box-shadow:
-    5px 7px 14px rgb(var(--clay-dark) / 0.45),
-    inset -3px -5px 9px rgb(var(--clay-dark) / 0.3),
-    inset 3px 5px 9px rgb(var(--clay-light) / 0.12);
+    5px 7px 14px rgb(var(--clay-dark) / 0.2),
+    inset -3px -5px 9px rgb(var(--clay-dark) / 0.14),
+    inset 3px 5px 9px rgb(var(--clay-light) / 0.6);
 }
 button.bg-emerald-500:hover:not(:disabled),
 button.bg-slate-800:hover:not(:disabled) {
@@ -161,8 +161,8 @@ button[class*='bg-rose-500/10'] {
   border-color: transparent !important;
   border-radius: 9999px !important;
   box-shadow:
-    4px 6px 12px rgb(var(--clay-dark) / 0.4),
-    inset 2px 3px 6px rgb(var(--clay-light) / 0.08);
+    4px 6px 12px rgb(var(--clay-dark) / 0.18),
+    inset 2px 3px 6px rgb(var(--clay-light) / 0.6);
 }
 
 /* Jauges : rail creusé, remplissage en boudin d'argile */
@@ -174,21 +174,21 @@ button[class*='bg-rose-500/10'] {
 }
 .h-2.rounded-full > div {
   border-radius: 9999px;
-  box-shadow: inset -2px -3px 5px rgb(var(--clay-dark) / 0.3), inset 2px 3px 5px rgb(var(--clay-light) / 0.55);
+  box-shadow: inset -2px -3px 5px rgb(var(--clay-dark) / 0.14), inset 2px 3px 5px rgb(var(--clay-light) / 0.6);
 }
 .h-1\.5.rounded-full > div {
-  box-shadow: inset -2px -3px 5px rgb(var(--clay-dark) / 0.3), inset 2px 3px 5px rgb(var(--clay-light) / 0.55);
+  box-shadow: inset -2px -3px 5px rgb(var(--clay-dark) / 0.14), inset 2px 3px 5px rgb(var(--clay-light) / 0.6);
 }
 
 /* Camembert : galette posée */
 svg.rounded-full {
-  filter: drop-shadow(10px 14px 18px rgb(var(--clay-dark) / 0.55));
+  filter: drop-shadow(10px 14px 18px rgb(var(--clay-dark) / 0.25));
 }
 
 /* Avatars et pastilles rondes en relief */
 /* (pas les pastilles de légende w-2 / w-3, trop petites pour un relief) */
 .rounded-full:not(.h-2):not(.h-1\.5):not(.w-2):not(.w-3):not(svg):not(input) {
-  box-shadow: 3px 4px 8px rgb(var(--clay-dark) / 0.35), inset 2px 3px 5px rgb(var(--clay-light) / 0.18);
+  box-shadow: 3px 4px 8px rgb(var(--clay-dark) / 0.16), inset 2px 3px 5px rgb(var(--clay-light) / 0.6);
 }
 
 /* Post-it : tuile d'argile beurre */
@@ -196,7 +196,7 @@ svg.rounded-full {
   border-radius: 28px !important;
   background-image: none !important;
   box-shadow:
-    12px 16px 30px rgb(var(--clay-dark) / 0.55),
+    12px 16px 30px rgb(var(--clay-dark) / 0.25),
     inset -6px -8px 14px rgb(120 80 0 / 0.25),
     inset 6px 8px 14px rgb(255 255 255 / 0.6) !important;
 }
@@ -204,9 +204,9 @@ svg.rounded-full {
 /* Bulles de discussion gonflées */
 .rounded-2xl {
   box-shadow:
-    5px 8px 16px rgb(var(--clay-dark) / 0.4),
-    inset -3px -4px 8px rgb(var(--clay-dark) / 0.2),
-    inset 3px 4px 8px rgb(var(--clay-light) / 0.25);
+    5px 8px 16px rgb(var(--clay-dark) / 0.18),
+    inset -3px -4px 8px rgb(var(--clay-dark) / 0.09),
+    inset 3px 4px 8px rgb(var(--clay-light) / 0.6);
 }
 
 .ui-toast {

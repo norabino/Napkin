@@ -1,12 +1,12 @@
 # NutriApp — thème « Clay 3D »
 
-> Branche d'exploration visuelle `design/clay-3d` · Sombre · pâte à modeler
+> Branche d'exploration visuelle `design/clay-3d` · Vert pâle · pâte à modeler
 
 ![Aperçu du thème Clay 3D](designs/clay-3d.png)
 
 *À gauche, l'espace diététicienne (Clara) ; à droite, le journal du patient.*
 
-Volumes gonflés (ombre portée douce, ombre interne, reflet) sur fond indigo-violet. Champs et jauges creusés, boutons en pastille qui s'écrasent au clic, en-tête flottant, sphères d'argile ; accents pastel menthe / corail / beurre / pervenche (Fredoka + Nunito).
+Volumes gonflés (ombre portée douce, ombre interne, reflet) sur fond vert sauge clair. Champs et jauges creusés, boutons en pastille qui s'écrasent au clic, en-tête flottant, sphères d'argile ; accents vert soutenu / corail / beurre / pervenche / abricot (Fredoka + Nunito).
 
 Seule l'apparence change : le fonctionnement est identique à `main`. Le thème tient en trois fichiers du frontend :
 `src/app/theme.css` (palette et variables), `src/app/theme-style.css` (formes et effets) et `src/app/theme-fonts.ts` (polices).
