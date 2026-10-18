@@ -61,9 +61,11 @@ enum Sex {
   FEMALE
 }
 
+// ARCHIVED : fin de prise en charge (le compte reste utilisable, sans Discussions ni suivi par Clara)
 enum AccountStatus {
   PENDING
   ACTIVE
+  ARCHIVED
 }
 
 model User {
@@ -79,6 +81,7 @@ model User {
   
   baseMetabolism Float?     // MB_kcal
   status         AccountStatus @default(PENDING)
+  archivedAt     DateTime?  // fin de prise en charge : l'archive de Clara est figée à cette date
   
   role           Role       @default(PATIENT)
   pinnedReminder String?

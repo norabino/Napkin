@@ -59,6 +59,17 @@ function Messages() {
   useSocketEvent('new_message', loadConversations);
   useSocketEvent('messages_read', loadConversations);
 
+  // Fin de prise en charge : plus d'accès aux Discussions
+  if (me?.status === 'ARCHIVED') {
+    return (
+      <div className="max-w-xl mx-auto px-4 pb-10 text-center space-y-3">
+        <MessagesSquare className="w-8 h-8 text-slate-500 mx-auto" />
+        <p className="text-slate-300">Votre suivi diététique est terminé : les Discussions et les rendez-vous ne sont plus disponibles.</p>
+        <p className="text-sm text-slate-500">Votre journal, votre historique et vos recettes (y compris celles reçues) restent accessibles.</p>
+      </div>
+    );
+  }
+
   if (!me || !conversations) {
     return (
       <div className="flex justify-center p-12">

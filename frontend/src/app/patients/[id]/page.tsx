@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Pencil, Save, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
+import { Archive, ArrowLeft, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Pencil, Save, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
@@ -88,6 +88,8 @@ export default function PatientPage() {
 
   const { patient, weights, notes, nutrientTargets } = data;
   const tagLabel = (key: string) => catalog.find((t) => t.key === key)?.label ?? key;
+  // Fin de prise en charge : archive figée à la date d'archivage, en lecture seule
+  const archivedAt = patient.status === 'ARCHIVED' && patient.archivedAt ? new Date(patient.archivedAt) : null;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 p-6">
@@ -116,16 +118,38 @@ export default function PatientPage() {
               </ul>
             )}
           </div>
-          <Link
-            href={`/messages?with=${patient.id}`}
-            className="self-start text-sm text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 rounded-lg px-3 py-1.5 flex items-center gap-1.5"
-          >
-            <MessagesSquare className="w-4 h-4" /> Discussion
-          </Link>
+          {!archivedAt && (
+            <Link
+              href={`/messages?with=${patient.id}`}
+              className="self-start text-sm text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 rounded-lg px-3 py-1.5 flex items-center gap-1.5"
+            >
+              <MessagesSquare className="w-4 h-4" /> Discussion
+            </Link>
+          )}
         </div>
       </div>
 
+      {archivedAt && (
+        <p className="bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-slate-300 flex items-center gap-2">
+          <Archive className="w-4 h-4 text-slate-400 flex-shrink-0" />
+          Client archivé le {archivedAt.toLocaleDateString('fr-FR')} : fiche en lecture seule, figée à cette date.
+        </p>
+      )}
+
       <ProfileStats patient={patient} weights={weights} />
+      {archivedAt ? (
+        <>
+          <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+            <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+              <History className="w-5 h-5 text-emerald-400" /> Historique des journaux
+            </h2>
+            <HistoryView historyPath={`/api/users/${patient.id}/history`} logsPath={`/api/users/${patient.id}/logs`} targetCalories={patient.targetCalories} />
+          </section>
+          <WeightPanel title="Évolution du poids" weights={weights} deletePath={() => null} onChange={load} />
+          <NotesSection patientId={patient.id} notes={notes} onChange={() => {}} readOnly />
+        </>
+      ) : (
+        <>
       <TagsSection
         patientId={patient.id}
         tags={patient.tags}
@@ -158,6 +182,9 @@ export default function PatientPage() {
       <ActivitiesCard activities={data.activities} />
       <ReminderPostIt patientId={patient.id} initial={patient.pinnedReminder} />
       <NotesSection patientId={patient.id} notes={notes} onChange={(n) => setData((d) => (d ? { ...d, notes: n } : d))} />
+      <EndOfCare patient={patient} onArchived={load} />
+        </>
+      )}
     </div>
   );
 }
@@ -468,8 +495,72 @@ function ReminderPostIt({ patientId, initial }: { patientId: string; initial: st
   );
 }
 
-// Notes privées : jamais visibles par le patient
-function NotesSection({ patientId, notes, onChange }: { patientId: string; notes: PatientNote[]; onChange: (n: PatientNote[]) => void }) {
+// Fin de prise en charge (avec confirmation) : le patient garde l'application pour un suivi alimentaire
+// sans but médical ; Clara garde une archive en lecture seule (« Clients archivés »)
+function EndOfCare({ patient, onArchived }: { patient: User; onArchived: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const archive = async () => {
+    setSaving(true);
+    try {
+      await apiFetch(`/api/users/${patient.id}/archive`, { method: 'POST' });
+      toast.success(`${patient.firstName} ${patient.lastName} a été archivé(e).`);
+      onArchived();
+    } catch (err: any) {
+      toast.error(err.message);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="bg-slate-900 p-6 rounded-xl border border-rose-500/30 space-y-3">
+      <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+        <Archive className="w-5 h-5 text-rose-400" /> Fin de prise en charge
+      </h2>
+      <p className="text-sm text-slate-400">
+        Le compte n&apos;est pas supprimé : le patient garde son journal, son historique, ses recettes (y compris celles reçues) et son suivi
+        spécifique tel qu&apos;il est aujourd&apos;hui. Il perd l&apos;accès aux Discussions, ses rendez-vous à venir sont annulés et le post-it est
+        retiré. Vous gardez une archive en lecture seule dans « Clients archivés ».
+      </p>
+      {confirming ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-rose-300">Confirmer la fin de prise en charge de {patient.firstName} ?</span>
+          <button
+            onClick={archive}
+            disabled={saving}
+            className="bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold rounded-lg px-3 py-2 text-sm flex items-center gap-1.5 disabled:opacity-50"
+          >
+            {saving && <Loader2 className="w-4 h-4 animate-spin" />} Oui, archiver
+          </button>
+          <button onClick={() => setConfirming(false)} disabled={saving} className="text-sm text-slate-400 hover:text-slate-200 px-3 py-2">
+            Annuler
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={() => setConfirming(true)}
+          className="text-sm text-rose-400 border border-rose-500/30 hover:bg-rose-500/10 rounded-lg px-3 py-2"
+        >
+          Mettre fin à la prise en charge
+        </button>
+      )}
+    </section>
+  );
+}
+
+// Notes privées : jamais visibles par le patient (archive : lecture seule)
+function NotesSection({
+  patientId,
+  notes,
+  onChange,
+  readOnly = false,
+}: {
+  patientId: string;
+  notes: PatientNote[];
+  onChange: (n: PatientNote[]) => void;
+  readOnly?: boolean;
+}) {
   const [draft, setDraft] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
@@ -512,6 +603,7 @@ function NotesSection({ patientId, notes, onChange }: { patientId: string; notes
         <NotebookPen className="w-5 h-5 text-emerald-400" /> Notes privées
         <span className="text-xs font-normal text-slate-500">(non visibles par le patient)</span>
       </h2>
+      {!readOnly && (
       <div className="space-y-2">
         <textarea rows={3} placeholder="Nouvelle note…" value={draft} onChange={(e) => setDraft(e.target.value)} className={area} />
         <button
@@ -522,6 +614,7 @@ function NotesSection({ patientId, notes, onChange }: { patientId: string; notes
           Ajouter la note
         </button>
       </div>
+      )}
 
       {notes.length === 0 ? (
         <p className="text-sm text-slate-500">Aucune note pour le moment.</p>
@@ -534,7 +627,7 @@ function NotesSection({ patientId, notes, onChange }: { patientId: string; notes
                   {new Date(n.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
                   {n.updatedAt !== n.createdAt && ' · modifiée'}
                 </span>
-                <span className="flex gap-1">
+                <span className={`flex gap-1 ${readOnly ? 'hidden' : ''}`}>
                   {editingId === n.id ? (
                     <>
                       <button onClick={() => saveEdit(n.id)} className="p-1 text-slate-500 hover:text-emerald-400" aria-label="Enregistrer">

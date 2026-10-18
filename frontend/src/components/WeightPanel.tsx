@@ -12,6 +12,7 @@ const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
 
 // Pesées : formulaire d'ajout, courbe (cabinet / maison) et liste.
 // Fiche de Clara : ajoute des pesées du cabinet ; onglet Progression : le patient ajoute ses pesées maison.
+// Sans `addPath` (archive), pas de formulaire d'ajout.
 // `deletePath(entry)` renvoie la route de suppression, ou null si la pesée n'est pas supprimable ici.
 export default function WeightPanel({
   title,
@@ -23,7 +24,7 @@ export default function WeightPanel({
 }: {
   title: string;
   weights: WeightEntry[];
-  addPath: string;
+  addPath?: string;
   deletePath: (entry: WeightEntry) => string | null;
   onChange: () => void;
   hint?: string;
@@ -35,7 +36,7 @@ export default function WeightPanel({
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     const value = parseNum(weight);
-    if (isNaN(value)) return toast.error('Poids invalide.');
+    if (isNaN(value) || !addPath) return toast.error('Poids invalide.');
     setSaving(true);
     try {
       await apiFetch(addPath, { method: 'POST', body: { weight: value, date } });
@@ -66,6 +67,7 @@ export default function WeightPanel({
           </h2>
           {hint && <p className="text-xs text-slate-500 mt-1">{hint}</p>}
         </div>
+        {addPath && (
         <form onSubmit={add} className="flex flex-wrap items-end gap-2">
           <input
             type="text"
@@ -88,6 +90,7 @@ export default function WeightPanel({
             Ajouter la pesée
           </button>
         </form>
+        )}
       </div>
 
       <WeightChart weights={weights} />

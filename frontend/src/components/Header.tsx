@@ -20,15 +20,17 @@ export default function Header() {
   const fileInput = useRef<HTMLInputElement>(null);
   const pathname = usePathname();
   const [unread, setUnread] = useState(0);
-  const loggedIn = Boolean(user && user.status === 'ACTIVE');
+  // Un patient archivé reste connecté (suivi alimentaire sans Discussions)
+  const loggedIn = Boolean(user && user.status !== 'PENDING');
+  const archived = user?.status === 'ARCHIVED';
 
   // Badge des messages non lus, tenu à jour en temps réel
   const refreshUnread = useCallback(() => {
-    if (!loggedIn) return;
+    if (!loggedIn || archived) return;
     apiFetch<{ count: number }>('/api/messages/unread')
       .then((d) => setUnread(d.count))
       .catch(() => {});
-  }, [loggedIn]);
+  }, [loggedIn, archived]);
   useEffect(refreshUnread, [refreshUnread, pathname]);
   useSocketEvent('new_message', refreshUnread);
   useSocketEvent('messages_read', refreshUnread);
@@ -38,6 +40,14 @@ export default function Header() {
     const options = { id: `appointment-${appointmentId}`, duration: 8000, icon: '📅' };
     if (status === 'CANCELLED' || status === 'DECLINED') toast.error(message, options);
     else toast(message, options);
+  });
+
+  // Fin de prise en charge décidée par Clara : l'onglet Discussions disparaît, le post-it aussi
+  useSocketEvent<{ user: User }>('patient_archived', ({ user: fresh }) => {
+    updateSessionUser(fresh);
+    setUnread(0);
+    toast('Votre suivi diététique est terminé. Vous gardez votre journal, votre historique et vos recettes.', { icon: '🌿', duration: 10000 });
+    if (pathname.startsWith('/messages')) router.replace('/');
   });
 
   if (!user) return null;
@@ -58,7 +68,7 @@ export default function Header() {
           { href: '/recipes', label: 'Recettes', Icon: ChefHat },
           { href: '/shopping', label: 'Courses', Icon: ShoppingCart },
           { href: '/progress', label: 'Progression', Icon: TrendingUp },
-          { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread },
+          ...(archived ? [] : [{ href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread }]),
         ];
 
   // Le patient change sa photo en cliquant sur son avatar
@@ -118,7 +128,7 @@ export default function Header() {
           <p className="text-sm font-bold text-slate-100">
             {user.firstName} {user.lastName}
           </p>
-          <p className="text-xs text-slate-400">{user.role === 'DIETITIAN' ? 'Diététicienne' : 'Patient'}</p>
+          <p className="text-xs text-slate-400">{user.role === 'DIETITIAN' ? 'Diététicienne' : archived ? 'Suivi terminé' : 'Patient'}</p>
         </div>
         {user.role === 'PATIENT' ? (
           <>

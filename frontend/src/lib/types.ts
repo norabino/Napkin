@@ -13,7 +13,8 @@ export interface User {
   height: number;
   sex: Sex;
   role: Role;
-  status: 'PENDING' | 'ACTIVE';
+  status: 'PENDING' | 'ACTIVE' | 'ARCHIVED'; // ARCHIVED : fin de prise en charge (plus de Discussions ni de RDV)
+  archivedAt?: string | null;
   baseMetabolism: number | null;
   pinnedReminder: string | null;
   nap: number | null;

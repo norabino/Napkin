@@ -121,10 +121,10 @@ async function fetchJson(url: string) {
   return res.json();
 }
 
-// loggedRecipe : la ligne vient d'une recette consommée (regroupée dans un encart côté front)
-// Le journal d'un patient a changé : la fiche ouverte chez Clara se recharge
+// Le journal d'un patient suivi a changé : la fiche ouverte chez Clara se recharge
+// (un patient archivé n'est plus suivi)
 const emitLogUpdated = (user: PublicUser) => {
-  if (user.role === 'PATIENT') io.to(DIETITIANS_ROOM).emit('log_updated', { patientId: user.id });
+  if (user.role === 'PATIENT' && user.status === 'ACTIVE') io.to(DIETITIANS_ROOM).emit('log_updated', { patientId: user.id });
 };
 
 const mealItemInclude = {
@@ -368,8 +368,9 @@ async function dayLog(userId: string, day: Date) {
   return { items: log?.items ?? [], water: log?.waterLiters ?? null };
 }
 
-// Historique : un résumé par jour renseigné (aliments ou hydratation), du plus récent au plus ancien
-async function historyOf(userId: string) {
+// Historique : un résumé par jour renseigné (aliments ou hydratation), du plus récent au plus ancien.
+// until : archive d'un patient, figée à la date de fin de prise en charge
+async function historyOf(userId: string, until?: Date | null) {
   const rows = await prisma.$queryRaw<
     { date: string; water: number | null; items: number; calories: number; proteins: number; carbs: number; fats: number; fiber: number }[]
   >`
@@ -384,7 +385,7 @@ async function historyOf(userId: string) {
     FROM "daily_logs" l
     LEFT JOIN "meal_items" i ON i."dailyLogId" = l."id"
     LEFT JOIN "foods" f ON f."id" = i."foodId"
-    WHERE l."userId" = ${userId}
+    WHERE l."userId" = ${userId} ${until ? Prisma.sql`AND l."date" <= ${until}` : Prisma.empty}
     GROUP BY l."id"
     HAVING COUNT(i."id") > 0 OR l."waterLiters" IS NOT NULL
     ORDER BY l."date" DESC
@@ -499,6 +500,7 @@ const patientSelect = {
   sex: true,
   baseMetabolism: true,
   status: true,
+  archivedAt: true,
   pinnedReminder: true,
   nap: true,
   avatarUpdatedAt: true,
@@ -534,11 +536,21 @@ app.get('/api/users/patients', requireAuth(), requireRole('DIETITIAN'), async (_
   return res.json(patients);
 });
 
+// Clients archivés (fin de prise en charge), du plus récemment archivé
+app.get('/api/users/archived', requireAuth(), requireRole('DIETITIAN'), async (_req, res) => {
+  const archived = await prisma.user.findMany({
+    where: { role: 'PATIENT', status: 'ARCHIVED' },
+    select: patientSelect,
+    orderBy: { archivedAt: 'desc' },
+  });
+  return res.json(archived);
+});
+
 app.put('/api/users/:id/reminder', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const raw = req.body?.reminder;
   const reminder = typeof raw === 'string' && raw.trim() ? raw.trim().slice(0, 500) : null;
 
-  const patient = await prisma.user.findFirst({ where: { id: param(req, 'id'), role: 'PATIENT' } });
+  const patient = await findPatient(param(req, 'id'));
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
 
   const updated = await prisma.user.update({
@@ -557,7 +569,7 @@ app.post('/api/users/:id/validate-nap', requireAuth(), requireRole('DIETITIAN'),
     return res.status(400).json({ error: 'Le NAP (Niveau d\'Activité Physique) doit être compris entre 1,0 et 3,0.' });
   }
 
-  const user = await prisma.user.findFirst({ where: { id: param(req, 'id'), role: 'PATIENT' } });
+  const user = await prisma.user.findFirst({ where: { id: param(req, 'id'), role: 'PATIENT', status: 'PENDING' } });
   if (!user || !user.baseMetabolism) {
     return res.status(404).json({ error: 'Utilisateur introuvable ou métabolisme de base non calculé.' });
   }
@@ -584,7 +596,10 @@ app.post('/api/users/:id/validate-nap', requireAuth(), requireRole('DIETITIAN'),
 // ---------------------------------------------------------------------------
 // Fiche patient (diététicienne) : profil, pesées, ajustement NAP/AET, notes privées
 // ---------------------------------------------------------------------------
-const findPatient = (id: string) => prisma.user.findFirst({ where: { id, role: 'PATIENT' } });
+// Patient suivi (ACTIVE) : seul modifiable par Clara
+const findPatient = (id: string) => prisma.user.findFirst({ where: { id, role: 'PATIENT', status: 'ACTIVE' } });
+// Patient suivi ou archivé (lecture : fiche, historique, journaux ; l'archive est figée à archivedAt)
+const findPatientOrArchive = (id: string) => prisma.user.findFirst({ where: { id, role: 'PATIENT', status: { in: ['ACTIVE', 'ARCHIVED'] } } });
 
 // Prévient le patient que ses objectifs ont changé (son journal se met à jour en direct)
 async function emitTargetsUpdated(patientId: string) {
@@ -592,12 +607,16 @@ async function emitTargetsUpdated(patientId: string) {
   if (fresh) io.to(userRoom(patientId)).emit('targets_updated', { user: toPublicUser(fresh), nutrientTargets: nutrientTargets(fresh) });
 }
 
+// Fiche d'un patient suivi, ou archive en lecture seule (pesées jusqu'à la date d'archivage, sans activités)
 app.get('/api/users/:id', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
-  const patient = await prisma.user.findFirst({
-    where: { id: param(req, 'id'), role: 'PATIENT' },
+  const found = await findPatientOrArchive(param(req, 'id'));
+  if (!found) return res.status(404).json({ error: 'Patient introuvable.' });
+  const until = found.archivedAt;
+  const patient = await prisma.user.findUnique({
+    where: { id: found.id },
     select: {
       ...patientSelect,
-      weightEntries: { orderBy: { date: 'asc' }, select: weightSelect },
+      weightEntries: { where: until ? { date: { lte: until } } : {}, orderBy: { date: 'asc' }, select: weightSelect },
       activities: { orderBy: { createdAt: 'asc' }, select: activitySelect },
       notesAbout: { orderBy: { createdAt: 'desc' }, select: { id: true, content: true, createdAt: true, updatedAt: true } },
     },
@@ -605,7 +624,7 @@ app.get('/api/users/:id', requireAuth(), requireRole('DIETITIAN'), async (req, r
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
 
   const { weightEntries, notesAbout, activities, ...profile } = patient;
-  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout, activities, nutrientTargets: nutrientTargets(profile), settings: settingsOf(profile) });
+  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout, activities: until ? [] : activities, nutrientTargets: nutrientTargets(profile), settings: settingsOf(profile) });
 });
 
 // Repères et répartition des macros d'un patient (surcharges de Clara + valeurs standard)
@@ -695,19 +714,20 @@ app.put('/api/users/:id/tags', requireAuth(), requireRole('DIETITIAN'), async (r
   return res.json({ patient: updated, nutrientTargets: nutrientTargets(updated) });
 });
 
-// Historique des journaux du patient, consulté par Clara
+// Historique des journaux du patient, consulté par Clara (archive : jusqu'à la date d'archivage)
 app.get('/api/users/:id/history', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
-  const patient = await findPatient(param(req, 'id'));
+  const patient = await findPatientOrArchive(param(req, 'id'));
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
-  return res.json(await historyOf(patient.id));
+  return res.json(await historyOf(patient.id, patient.archivedAt));
 });
 
 // Journal d'un jour du patient, consulté par Clara (lecture seule)
 app.get('/api/users/:id/logs/:date', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const day = parseDay(param(req, 'date'));
   if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
-  const patient = await findPatient(param(req, 'id'));
+  const patient = await findPatientOrArchive(param(req, 'id'));
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  if (patient.archivedAt && day > patient.archivedAt) return res.json({ date: param(req, 'date'), items: [], water: null });
   return res.json({ date: param(req, 'date'), ...(await dayLog(patient.id, day)) });
 });
 
@@ -799,6 +819,7 @@ app.post('/api/users/:id/weights', requireAuth(), requireRole('DIETITIAN'), asyn
 // Clara supprime une pesée (cabinet ou maison) ; la dernière pesée du cabinet est conservée
 app.delete('/api/users/:id/weights/:entryId', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const patientId = param(req, 'id');
+  if (!(await findPatient(patientId))) return res.status(404).json({ error: 'Patient introuvable.' });
   const entry = await prisma.weightEntry.findFirst({ where: { id: param(req, 'entryId'), userId: patientId } });
   if (!entry) return res.status(404).json({ error: 'Pesée introuvable.' });
   if (entry.source === 'CABINET' && (await prisma.weightEntry.count({ where: { userId: patientId, source: 'CABINET' } })) <= 1) {
@@ -862,6 +883,32 @@ app.delete('/api/me/activities/:activityId', requireAuth(), async (req, res) => 
   return res.status(204).end();
 });
 
+// Fin de prise en charge : le compte reste utilisable (journal, historique, recettes, suivi spécifique figé)
+// mais perd les Discussions et les rendez-vous (ceux à venir sont annulés) ; le post-it est retiré.
+app.post('/api/users/:id/archive', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const me = currentUser(req);
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+
+  const archivedAt = new Date();
+  const [updated] = await prisma.$transaction([
+    prisma.user.update({ where: { id: patient.id }, data: { status: 'ARCHIVED', archivedAt, pinnedReminder: null }, select: patientSelect }),
+    prisma.appointment.updateMany({
+      where: { patientId: patient.id, status: { in: ['PROPOSED', 'CONFIRMED'] }, date: { gt: archivedAt } },
+      data: { status: 'CANCELLED' },
+    }),
+    // Plus de badge non lu ni de notification en attente pour ce patient
+    prisma.message.updateMany({ where: { senderId: patient.id, receiverId: me.id, readAt: null }, data: { readAt: archivedAt } }),
+    prisma.notification.updateMany({ where: { patientId: patient.id, read: false }, data: { read: true } }),
+  ]);
+
+  const fresh = await prisma.user.findUnique({ where: { id: patient.id } });
+  if (fresh) io.to(userRoom(patient.id)).emit('patient_archived', { user: toPublicUser(fresh) });
+  io.to(DIETITIANS_ROOM).emit('notifications_changed');
+  io.to(userRoom(me.id)).emit('messages_read', { readerId: me.id, senderId: patient.id, readAt: archivedAt });
+  return res.json(updated);
+});
+
 const noteSelect = { id: true, content: true, createdAt: true, updatedAt: true } satisfies Prisma.PatientNoteSelect;
 const parseNote = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 5000) : null);
 
@@ -878,7 +925,8 @@ app.post('/api/users/:id/notes', requireAuth(), requireRole('DIETITIAN'), async 
 app.put('/api/notes/:noteId', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const content = parseNote(req.body?.content);
   if (!content) return res.status(400).json({ error: 'La note est vide.' });
-  const exists = await prisma.patientNote.findUnique({ where: { id: param(req, 'noteId') }, select: { id: true } });
+  // Les notes d'une archive sont en lecture seule
+  const exists = await prisma.patientNote.findFirst({ where: { id: param(req, 'noteId'), patient: { status: 'ACTIVE' } }, select: { id: true } });
   if (!exists) return res.status(404).json({ error: 'Note introuvable.' });
 
   const note = await prisma.patientNote.update({ where: { id: exists.id }, data: { content }, select: noteSelect });
@@ -886,7 +934,7 @@ app.put('/api/notes/:noteId', requireAuth(), requireRole('DIETITIAN'), async (re
 });
 
 app.delete('/api/notes/:noteId', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
-  const result = await prisma.patientNote.deleteMany({ where: { id: param(req, 'noteId') } });
+  const result = await prisma.patientNote.deleteMany({ where: { id: param(req, 'noteId'), patient: { status: 'ACTIVE' } } });
   if (result.count === 0) return res.status(404).json({ error: 'Note introuvable.' });
   return res.status(204).end();
 });
@@ -1181,8 +1229,9 @@ const messageInclude = { sender: { select: personSelect }, recipe: { include: re
 const getDietitian = () => prisma.user.findFirst({ where: { role: 'DIETITIAN' }, select: personSelect });
 
 // Interlocuteur d'une discussion : pour un patient, toujours Clara ; pour Clara, un patient validé.
+// Un patient archivé n'a plus accès aux Discussions ni aux rendez-vous.
 async function resolveCorrespondent(me: PublicUser, otherId: unknown) {
-  if (me.role === 'PATIENT') return getDietitian();
+  if (me.role === 'PATIENT') return me.status === 'ACTIVE' ? getDietitian() : null;
   if (typeof otherId !== 'string') return null;
   return prisma.user.findFirst({ where: { id: otherId, role: 'PATIENT', status: 'ACTIVE' }, select: personSelect });
 }
@@ -1201,7 +1250,7 @@ app.get('/api/messages/conversations', requireAuth(), async (req, res) => {
   const others =
     me.role === 'DIETITIAN'
       ? await prisma.user.findMany({ where: { role: 'PATIENT', status: 'ACTIVE' }, select: personSelect })
-      : [await getDietitian()].filter((u) => u !== null);
+      : [await resolveCorrespondent(me, null)].filter((u) => u !== null);
 
   const unread = await prisma.message.groupBy({
     by: ['senderId'],
@@ -1233,7 +1282,10 @@ app.get('/api/messages/conversations', requireAuth(), async (req, res) => {
 
 // Nombre total de messages non lus (badge du header)
 app.get('/api/messages/unread', requireAuth(), async (req, res) => {
-  const count = await prisma.message.count({ where: { receiverId: currentUser(req).id, readAt: null } });
+  const me = currentUser(req);
+  if (me.status !== 'ACTIVE') return res.json({ count: 0 });
+  // Les messages d'un patient archivé ne comptent plus
+  const count = await prisma.message.count({ where: { receiverId: me.id, readAt: null, sender: { status: { not: 'ARCHIVED' } } } });
   return res.json({ count });
 });
 
@@ -1325,8 +1377,9 @@ function parseFutureDate(value: unknown): Date | null {
 const optionalText = (v: unknown, max = 1000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const formatWhen = (d: Date) => d.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'full', timeStyle: 'short' });
 
+// Seuls les rendez-vous d'un patient suivi restent modifiables
 async function findAppointmentFor(me: PublicUser, id: string) {
-  const appt = await prisma.appointment.findUnique({ where: { id }, include: appointmentInclude });
+  const appt = await prisma.appointment.findFirst({ where: { id, patient: { status: 'ACTIVE' } }, include: appointmentInclude });
   return appt && (appt.patientId === me.id || appt.dietitianId === me.id) ? appt : null;
 }
 
@@ -1357,10 +1410,11 @@ async function broadcastAppointment(appt: AppointmentWithPeople, actor: PublicUs
 // RDV de l'utilisateur connecté depuis 30 jours (Clara : ?patientId= pour un patient)
 app.get('/api/appointments', requireAuth(), async (req, res) => {
   const me = currentUser(req);
+  if (me.status !== 'ACTIVE') return res.json([]);
   const patientFilter = me.role === 'DIETITIAN' && typeof req.query.patientId === 'string' ? { patientId: req.query.patientId } : {};
   const appointments = await prisma.appointment.findMany({
     where: {
-      ...(me.role === 'DIETITIAN' ? { dietitianId: me.id, ...patientFilter } : { patientId: me.id }),
+      ...(me.role === 'DIETITIAN' ? { dietitianId: me.id, patient: { status: 'ACTIVE' }, ...patientFilter } : { patientId: me.id }),
       date: { gte: new Date(Date.now() - 30 * 24 * 3600 * 1000) },
     },
     include: appointmentInclude,

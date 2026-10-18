@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ChevronRight, Loader2, Search, StickyNote, Users } from 'lucide-react';
+import { Archive, ChevronDown, ChevronRight, Loader2, Search, StickyNote, Users } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { bmi, type TagInfo, type User } from '@/lib/types';
@@ -13,11 +13,14 @@ import Avatar from '@/components/Avatar';
 // Sans accents ni casse, pour la recherche
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-// Onglet Patients (Clara) : tous les patients suivis, recherche, accès à la fiche
+// Onglet Patients (Clara) : tous les patients suivis, recherche, accès à la fiche ;
+// dossier « Clients archivés » (fin de prise en charge, fiches en lecture seule)
 export default function PatientsPage() {
   const router = useRouter();
   const { session, ready } = useSession();
   const [patients, setPatients] = useState<User[] | null>(null);
+  const [archived, setArchived] = useState<User[]>([]);
+  const [showArchived, setShowArchived] = useState(false);
   const [tagLabels, setTagLabels] = useState<Record<string, string>>({});
   const [query, setQuery] = useState('');
   const isDietitian = session?.user.role === 'DIETITIAN';
@@ -33,6 +36,9 @@ export default function PatientsPage() {
     apiFetch<User[]>('/api/users/patients')
       .then(setPatients)
       .catch((err) => toast.error(err.message));
+    apiFetch<User[]>('/api/users/archived')
+      .then(setArchived)
+      .catch(() => {});
     apiFetch<TagInfo[]>('/api/tags')
       .then((catalog) => setTagLabels(Object.fromEntries(catalog.map((t) => [t.key, t.label]))))
       .catch(() => {});
@@ -48,9 +54,11 @@ export default function PatientsPage() {
   }
 
   const q = norm(query.trim());
-  const shown = q
-    ? patients.filter((p) => norm(`${p.firstName} ${p.lastName} ${p.email} ${p.tags.map((t) => tagLabels[t] ?? t).join(' ')}`).includes(q))
-    : patients;
+  const matches = (p: User) => norm(`${p.firstName} ${p.lastName} ${p.email} ${p.tags.map((t) => tagLabels[t] ?? t).join(' ')}`).includes(q);
+  const shown = q ? patients.filter(matches) : patients;
+  const shownArchived = q ? archived.filter(matches) : archived;
+  // Une recherche qui trouve un client archivé ouvre le dossier
+  const archivedOpen = showArchived || (q !== '' && shownArchived.length > 0);
 
   return (
     <div className="max-w-4xl mx-auto px-4 pb-10 space-y-5">
@@ -88,6 +96,33 @@ export default function PatientsPage() {
           </ul>
         )}
       </section>
+
+      {archived.length > 0 && (
+        <section className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-3">
+          <button
+            onClick={() => setShowArchived((v) => !v)}
+            aria-expanded={archivedOpen}
+            className="w-full flex items-center justify-between text-sm font-semibold uppercase tracking-wide text-slate-400 hover:text-slate-200"
+          >
+            <span className="flex items-center gap-2">
+              <Archive className="w-4 h-4" /> Clients archivés ({q ? `${shownArchived.length} / ${archived.length}` : archived.length})
+            </span>
+            <ChevronDown className={`w-4 h-4 transition-transform ${archivedOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {archivedOpen &&
+            (shownArchived.length === 0 ? (
+              <p className="text-slate-500 text-sm">Aucun client archivé ne correspond.</p>
+            ) : (
+              <ul className="space-y-2">
+                {shownArchived.map((p) => (
+                  <li key={p.id} className="opacity-80">
+                    <PatientRow patient={p} tagLabels={tagLabels} />
+                  </li>
+                ))}
+              </ul>
+            ))}
+        </section>
+      )}
     </div>
   );
 }
@@ -102,6 +137,9 @@ function PatientRow({ patient: p, tagLabels }: { patient: User; tagLabels: Recor
       <div className="flex-1 min-w-0">
         <h3 className="font-bold text-slate-100 flex items-center gap-2">
           {p.firstName} {p.lastName}
+          {p.archivedAt && (
+            <span className="text-[11px] font-normal text-slate-400">archivé le {new Date(p.archivedAt).toLocaleDateString('fr-FR')}</span>
+          )}
           {p.pinnedReminder && <StickyNote className="w-3.5 h-3.5 text-amber-300" aria-label="Post-it actif" />}
         </h3>
         <p className="text-xs text-slate-400 mt-1">
