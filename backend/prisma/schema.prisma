@@ -120,6 +120,7 @@ model User {
   recipesReceived         RecipeShare[]
   shoppingItems           ShoppingItem[]
   activities              Activity[]
+  glucoseReadings         GlucoseReading[]
   appointmentsAsPatient   Appointment[] @relation("PatientAppointments")
   appointmentsAsDietitian Appointment[] @relation("DietitianAppointments")
   appointmentsProposed    Appointment[] @relation("AppointmentsProposed")
@@ -178,6 +179,7 @@ model DailyLog {
   loggedRecipes LoggedRecipe[]
 
   waterLiters   Float? // hydratation déclarée par le patient (litres bus dans la journée)
+  transit       Int?   // transit du jour : échelle de Bristol 1–7, 0 = pas de selles
 
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
@@ -371,6 +373,29 @@ model Activity {
 
   @@index([userId])
   @@map("activities")
+}
+
+// Relevé de glycémie (patients avec l'étiquette Diabète) : plusieurs par jour
+enum GlucoseMoment {
+  FASTING     // à jeun
+  BEFORE_MEAL // avant un repas
+  AFTER_MEAL  // 2 h après un repas
+  BEDTIME     // au coucher
+  OTHER
+}
+
+model GlucoseReading {
+  id        String        @id @default(uuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime      @db.Date // jour du journal (clé locale AAAA-MM-JJ côté front)
+  time      String        // heure locale « HH:MM »
+  value     Float         // g/L
+  moment    GlucoseMoment @default(OTHER)
+  createdAt DateTime      @default(now())
+
+  @@index([userId, date])
+  @@map("glucose_readings")
 }
 
 // CABINET : pesée de Clara (ou balance du cabinet), recalcule MB / AET ; HOME : pesée maison du patient (affichée seulement)

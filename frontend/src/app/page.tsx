@@ -10,8 +10,10 @@ import { connectSocket } from '@/lib/socket';
 import NutrientTracking from '@/components/NutrientTracking';
 import AddToJournal from '@/components/AddToJournal';
 import HydrationCard from '@/components/HydrationCard';
+import TransitCard from '@/components/TransitCard';
+import GlucoseCard from '@/components/GlucoseCard';
 import DayJournal from '@/components/DayJournal';
-import { sumMacros, todayKey, type MealItem, type NutrientTarget, type User } from '@/lib/types';
+import { sumMacros, todayKey, type DayLog, type GlucoseReading, type MealItem, type NutrientTarget, type User } from '@/lib/types';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -23,6 +25,8 @@ export default function Dashboard() {
 
   const [items, setItems] = useState<MealItem[]>([]);
   const [water, setWater] = useState<number | null>(null);
+  const [transit, setTransit] = useState<number | null>(null);
+  const [glucose, setGlucose] = useState<GlucoseReading[]>([]);
   const [nutrientTargets, setNutrientTargets] = useState<NutrientTarget[]>([]);
   const [logLoading, setLogLoading] = useState(true);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -57,10 +61,12 @@ export default function Dashboard() {
       .catch((err) => console.error('Profil :', err));
 
     setLogLoading(true);
-    apiFetch<{ items: MealItem[]; water: number | null }>(`/api/logs/${day}`)
+    apiFetch<DayLog>(`/api/logs/${day}`)
       .then((data) => {
         setItems(data.items);
         setWater(data.water);
+        setTransit(data.transit);
+        setGlucose(data.glucose);
       })
       .catch((err) => toast.error(`Journal indisponible : ${err.message}`))
       .finally(() => setLogLoading(false));
@@ -187,6 +193,11 @@ export default function Dashboard() {
       <MacroPieSection current={current} targetCalories={targets.calories} targetFiber={targets.fiber} />
 
       <HydrationCard liters={water} day={day} onChange={setWater} />
+      <div className={`grid gap-6 ${user.tags.includes('DIABETES') ? 'lg:grid-cols-2' : ''}`}>
+        <TransitCard transit={transit} day={day} onChange={setTransit} />
+        {/* Relevé de glycémie : suivi du diabète (étiquette posée par Clara) */}
+        {user.tags.includes('DIABETES') && <GlucoseCard readings={glucose} day={day} onChange={setGlucose} />}
+      </div>
 
       {/* Nutriments suivis selon les étiquettes posées par Clara */}
       <NutrientTracking targets={nutrientTargets} items={items} />

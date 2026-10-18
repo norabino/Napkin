@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { ChevronDown, Droplet, Loader2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import { hydrationLevel, todayKey, type HistoryDay, type MealItem } from '@/lib/types';
+import { TRANSIT_LEVELS, hydrationLevel, todayKey, type DayLog, type HistoryDay } from '@/lib/types';
 import DayJournal from './DayJournal';
+import GlucoseCard from './GlucoseCard';
 
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 const parseKey = (key: string) => new Date(`${key}T12:00:00`);
-const TONE = { ok: 'text-emerald-400', warn: 'text-amber-400', bad: 'text-rose-400' };
+const TONE = { ok: 'text-emerald-400', warn: 'text-amber-400', bad: 'text-rose-400', none: 'text-slate-400' };
 
 // Lundi de la semaine d'un jour (clé AAAA-MM-JJ)
 function weekOf(key: string) {
@@ -101,16 +102,17 @@ function DayRow({
   onToggle: () => void;
   logsPath: string;
 }) {
-  const [items, setItems] = useState<MealItem[] | null>(null);
+  const [log, setLog] = useState<DayLog | null>(null);
+  const transit = TRANSIT_LEVELS.find((l) => l.value === day.transit);
   const ratio = targetCalories > 0 ? day.calories / targetCalories : 0;
   const level = hydrationLevel(day.water);
 
   useEffect(() => {
-    if (!open || items) return;
-    apiFetch<{ items: MealItem[] }>(`${logsPath}/${day.date}`)
-      .then((d) => setItems(d.items))
+    if (!open || log) return;
+    apiFetch<DayLog>(`${logsPath}/${day.date}`)
+      .then(setLog)
       .catch((err) => toast.error(err.message));
-  }, [open, items, day.date, logsPath]);
+  }, [open, log, day.date, logsPath]);
 
   return (
     <div className="bg-slate-950/40 border border-slate-800 rounded-xl">
@@ -131,16 +133,25 @@ function DayRow({
         <span className={`text-xs flex items-center gap-1 w-24 ${level ? TONE[level.tone] : 'text-slate-600'}`}>
           <Droplet className="w-3.5 h-3.5" /> {day.water === null ? '—' : `${fmt(day.water, 2)} L`}
         </span>
+        <span className={`text-xs w-16 ${transit ? TONE[transit.tone] : 'text-slate-600'}`} title={transit ? `Transit : ${transit.label}` : 'Transit non renseigné'}>
+          {transit ? (transit.value === 0 ? 'Aucune' : `Bristol ${transit.value}`) : '—'}
+        </span>
         <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div className="border-t border-slate-800 px-3 py-3">
-          {!items ? (
+          {!log ? (
             <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
-          ) : items.length === 0 ? (
-            <p className="text-sm text-slate-500">Aucun aliment saisi ce jour-là.</p>
           ) : (
-            <DayJournal items={items} compact />
+            <div className="space-y-3">
+              {log.items.length === 0 ? <p className="text-sm text-slate-500">Aucun aliment saisi ce jour-là.</p> : <DayJournal items={log.items} compact />}
+              {transit && (
+                <p className="text-sm text-slate-400">
+                  Transit : <span className={TONE[transit.tone]}>{transit.value > 0 && `${transit.short} · `}{transit.label}</span>
+                </p>
+              )}
+              {log.glucose.length > 0 && <GlucoseCard readings={log.glucose} />}
+            </div>
           )}
         </div>
       )}

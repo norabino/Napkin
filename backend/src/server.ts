@@ -57,11 +57,13 @@ io.on('connection', (socket) => {
 const SEX_VALUES = ['MALE', 'FEMALE'] as const;
 const MEAL_TYPES = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const;
 const RECIPE_CATEGORIES = ['BREAKFAST', 'SNACK', 'MEAL'] as const;
+const GLUCOSE_MOMENTS = ['FASTING', 'BEFORE_MEAL', 'AFTER_MEAL', 'BEDTIME', 'OTHER'] as const;
 
 const isOneOf = <T extends string>(values: readonly T[], v: unknown): v is T =>
   typeof v === 'string' && (values as readonly string[]).includes(v);
 
-const toNumber = (v: unknown) => (typeof v === 'number' ? v : Number.parseFloat(String(v)));
+// Accepte aussi la virgule décimale (« 1,1 »)
+const toNumber = (v: unknown) => (typeof v === 'number' ? v : Number.parseFloat(String(v).replace(',', '.')));
 
 // "2026-10-15" → Date à minuit UTC (colonne @db.Date)
 function parseDay(value: unknown): Date | null {
@@ -359,23 +361,30 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
 // ---------------------------------------------------------------------------
 // Journal alimentaire (DailyLog / MealItem) de l'utilisateur connecté
 // ---------------------------------------------------------------------------
-// Journal d'un jour : lignes (aliments et recettes) + hydratation (null = non renseignée)
+const glucoseSelect = { id: true, time: true, value: true, moment: true } satisfies Prisma.GlucoseReadingSelect;
+
+// Journal d'un jour : lignes (aliments et recettes), hydratation et transit (null = non renseignés), glycémies
 async function dayLog(userId: string, day: Date) {
-  const log = await prisma.dailyLog.findUnique({
-    where: { userId_date: { userId, date: day } },
-    include: { items: { include: mealItemInclude, orderBy: { createdAt: 'desc' } } },
-  });
-  return { items: log?.items ?? [], water: log?.waterLiters ?? null };
+  const [log, glucose] = await Promise.all([
+    prisma.dailyLog.findUnique({
+      where: { userId_date: { userId, date: day } },
+      include: { items: { include: mealItemInclude, orderBy: { createdAt: 'desc' } } },
+    }),
+    prisma.glucoseReading.findMany({ where: { userId, date: day }, orderBy: { time: 'asc' }, select: glucoseSelect }),
+  ]);
+  return { items: log?.items ?? [], water: log?.waterLiters ?? null, transit: log?.transit ?? null, glucose };
 }
 
-// Historique : un résumé par jour renseigné (aliments ou hydratation), du plus récent au plus ancien.
+// Historique : un résumé par jour renseigné (aliments, hydratation, transit ou glycémie), du plus récent au plus ancien.
 // until : archive d'un patient, figée à la date de fin de prise en charge
 async function historyOf(userId: string, until?: Date | null) {
   const rows = await prisma.$queryRaw<
-    { date: string; water: number | null; items: number; calories: number; proteins: number; carbs: number; fats: number; fiber: number }[]
+    { date: string; water: number | null; transit: number | null; glucose: number; items: number; calories: number; proteins: number; carbs: number; fats: number; fiber: number }[]
   >`
     SELECT to_char(l."date", 'YYYY-MM-DD') AS "date",
            l."waterLiters" AS "water",
+           l."transit" AS "transit",
+           (SELECT COUNT(*)::int FROM "glucose_readings" g WHERE g."userId" = l."userId" AND g."date" = l."date") AS "glucose",
            COUNT(i."id")::int AS "items",
            COALESCE(SUM(f."calories" * i."weightInGrams" / 100), 0)::float AS "calories",
            COALESCE(SUM(f."proteins" * i."weightInGrams" / 100), 0)::float AS "proteins",
@@ -387,7 +396,8 @@ async function historyOf(userId: string, until?: Date | null) {
     LEFT JOIN "foods" f ON f."id" = i."foodId"
     WHERE l."userId" = ${userId} ${until ? Prisma.sql`AND l."date" <= ${until}` : Prisma.empty}
     GROUP BY l."id"
-    HAVING COUNT(i."id") > 0 OR l."waterLiters" IS NOT NULL
+    HAVING COUNT(i."id") > 0 OR l."waterLiters" IS NOT NULL OR l."transit" IS NOT NULL
+        OR EXISTS (SELECT 1 FROM "glucose_readings" g WHERE g."userId" = l."userId" AND g."date" = l."date")
     ORDER BY l."date" DESC
   `;
   return rows;
@@ -420,6 +430,55 @@ app.put('/api/logs/:date/water', requireAuth(), async (req, res) => {
   });
   emitLogUpdated(currentUser(req));
   return res.json({ water: waterLiters });
+});
+
+// Transit du jour : { transit } (échelle de Bristol 1–7, 0 = pas de selles, null pour effacer)
+app.put('/api/logs/:date/transit', requireAuth(), async (req, res) => {
+  const day = parseDay(param(req, 'date'));
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+  const raw = req.body?.transit;
+  const transit = raw === null ? null : toNumber(raw);
+  if (transit !== null && !(Number.isInteger(transit) && transit >= 0 && transit <= 7)) {
+    return res.status(400).json({ error: 'Transit invalide (échelle de Bristol 1 à 7, 0 = pas de selles).' });
+  }
+  const userId = currentUser(req).id;
+  await prisma.dailyLog.upsert({
+    where: { userId_date: { userId, date: day } },
+    create: { userId, date: day, transit },
+    update: { transit },
+  });
+  emitLogUpdated(currentUser(req));
+  return res.json({ transit });
+});
+
+// Relevé de glycémie (étiquette Diabète) : { value (g/L), moment, time « HH:MM » }
+app.post('/api/logs/:date/glucose', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  if (!me.tags.includes('DIABETES')) return res.status(403).json({ error: 'Le relevé de glycémie est réservé au suivi du diabète.' });
+  const day = parseDay(param(req, 'date'));
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+  const value = toNumber(req.body?.value);
+  if (!(value >= 0.2 && value <= 6)) return res.status(400).json({ error: 'Glycémie invalide (0,20 à 6,00 g/L).' });
+  const moment = req.body?.moment ?? 'OTHER';
+  if (!isOneOf(GLUCOSE_MOMENTS, moment)) return res.status(400).json({ error: 'Moment du relevé invalide.' });
+  const time = typeof req.body?.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(req.body.time) ? req.body.time : null;
+  if (!time) return res.status(400).json({ error: 'Heure invalide (HH:MM).' });
+
+  // Le jour apparaît dans l'historique même sans aliment
+  await prisma.dailyLog.upsert({ where: { userId_date: { userId: me.id, date: day } }, create: { userId: me.id, date: day }, update: {} });
+  const reading = await prisma.glucoseReading.create({
+    data: { userId: me.id, date: day, time, value: Math.round(value * 100) / 100, moment },
+    select: glucoseSelect,
+  });
+  emitLogUpdated(me);
+  return res.status(201).json(reading);
+});
+
+app.delete('/api/glucose/:readingId', requireAuth(), async (req, res) => {
+  const result = await prisma.glucoseReading.deleteMany({ where: { id: param(req, 'readingId'), userId: currentUser(req).id } });
+  if (result.count === 0) return res.status(404).json({ error: 'Relevé introuvable.' });
+  emitLogUpdated(currentUser(req));
+  return res.status(204).end();
 });
 
 app.post('/api/logs/:date/items', requireAuth(), async (req, res) => {
@@ -727,7 +786,7 @@ app.get('/api/users/:id/logs/:date', requireAuth(), requireRole('DIETITIAN'), as
   if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
   const patient = await findPatientOrArchive(param(req, 'id'));
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
-  if (patient.archivedAt && day > patient.archivedAt) return res.json({ date: param(req, 'date'), items: [], water: null });
+  if (patient.archivedAt && day > patient.archivedAt) return res.json({ date: param(req, 'date'), items: [], water: null, transit: null, glucose: [] });
   return res.json({ date: param(req, 'date'), ...(await dayLog(patient.id, day)) });
 });
 

@@ -214,6 +214,8 @@ export const formatGrams = (g: number) =>
 export interface HistoryDay {
   date: string; // AAAA-MM-JJ
   water: number | null;
+  transit: number | null; // échelle de Bristol 1–7, 0 = pas de selles
+  glucose: number; // nombre de relevés de glycémie
   items: number;
   calories: number;
   proteins: number;
@@ -228,6 +230,55 @@ export function hydrationLevel(liters: number | null) {
   if (liters >= 1.5) return { label: 'Satisfaisant', tone: 'ok' as const };
   if (liters >= 1) return { label: 'Correct', tone: 'warn' as const };
   return { label: 'Insuffisant', tone: 'bad' as const };
+}
+
+// Journal d'un jour (GET /api/logs/:date, /api/users/:id/logs/:date)
+export interface DayLog {
+  items: MealItem[];
+  water: number | null;
+  transit: number | null;
+  glucose: GlucoseReading[];
+}
+
+// Transit : échelle de Bristol (1–7), 0 = pas de selles ce jour-là
+export const TRANSIT_LEVELS: { value: number; short: string; label: string; tone: 'ok' | 'warn' | 'bad' | 'none' }[] = [
+  { value: 0, short: 'Aucune', label: 'Pas de selles', tone: 'none' },
+  { value: 1, short: 'Type 1', label: 'Petites billes dures (constipation)', tone: 'bad' },
+  { value: 2, short: 'Type 2', label: 'Saucisse grumeleuse (constipation)', tone: 'warn' },
+  { value: 3, short: 'Type 3', label: 'Saucisse craquelée (normal)', tone: 'ok' },
+  { value: 4, short: 'Type 4', label: 'Lisse et molle (normal)', tone: 'ok' },
+  { value: 5, short: 'Type 5', label: 'Morceaux mous (tendance diarrhée)', tone: 'warn' },
+  { value: 6, short: 'Type 6', label: 'Pâteuse (diarrhée)', tone: 'bad' },
+  { value: 7, short: 'Type 7', label: 'Liquide (diarrhée)', tone: 'bad' },
+];
+
+export type GlucoseMoment = 'FASTING' | 'BEFORE_MEAL' | 'AFTER_MEAL' | 'BEDTIME' | 'OTHER';
+export const GLUCOSE_MOMENTS: Record<GlucoseMoment, string> = {
+  FASTING: 'À jeun',
+  BEFORE_MEAL: 'Avant un repas',
+  AFTER_MEAL: '2 h après un repas',
+  BEDTIME: 'Au coucher',
+  OTHER: 'Autre',
+};
+
+export interface GlucoseReading {
+  id: string;
+  time: string; // « HH:MM »
+  value: number; // g/L
+  moment: GlucoseMoment;
+}
+
+// Repères indicatifs de glycémie (g/L), provisoires en attendant la fiche de Clara :
+// < 0,70 hypoglycémie ; à jeun / avant repas 0,80–1,30 ; après repas < 1,80 ; sinon > 1,80 élevée
+export function glucoseLevel(value: number, moment: GlucoseMoment) {
+  if (value < 0.7) return { label: 'Basse', tone: 'bad' as const };
+  if (moment === 'FASTING' || moment === 'BEFORE_MEAL') {
+    if (value > 1.3) return { label: 'Élevée', tone: 'warn' as const };
+    if (value < 0.8) return { label: 'Un peu basse', tone: 'warn' as const };
+    return { label: 'Dans la cible', tone: 'ok' as const };
+  }
+  if (value > 1.8) return { label: 'Élevée', tone: 'warn' as const };
+  return { label: 'Dans la cible', tone: 'ok' as const };
 }
 
 // Date locale du jour au format AAAA-MM-JJ (et non UTC, sinon décalage après 22 h/minuit)
