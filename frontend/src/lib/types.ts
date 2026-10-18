@@ -384,6 +384,21 @@ export interface Recipe {
 }
 
 // Macros totales d'une recette (somme des ingrédients)
+// Élément du planning alimentaire : recette (portions) ou aliment (grammes) ; recipe null = recette supprimée
+export interface PlannedMeal {
+  id: string;
+  date: string; // ISO (minuit UTC) : comparer avec date.slice(0, 10)
+  mealType: MealType;
+  name: string;
+  recipeId: string | null;
+  recipe: Recipe | null;
+  portions: number | null;
+  foodId: string | null;
+  food: Food | null;
+  grams: number | null;
+  loggedAt: string | null;
+}
+
 export function recipeTotals(recipe: Pick<Recipe, 'ingredients'>) {
   return recipe.ingredients.reduce(
     (acc, i) => {

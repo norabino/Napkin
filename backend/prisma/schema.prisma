@@ -121,6 +121,7 @@ model User {
   shoppingItems           ShoppingItem[]
   activities              Activity[]
   glucoseReadings         GlucoseReading[]
+  plannedMeals            PlannedMeal[]
   appointmentsAsPatient   Appointment[] @relation("PatientAppointments")
   appointmentsAsDietitian Appointment[] @relation("DietitianAppointments")
   appointmentsProposed    Appointment[] @relation("AppointmentsProposed")
@@ -163,6 +164,7 @@ model Food {
   mealItems         MealItem[]
   recipeIngredients RecipeIngredient[]
   shoppingItems     ShoppingItem[]
+  plannedMeals      PlannedMeal[]
 
   @@index([name])
   @@index([barcode])
@@ -244,6 +246,7 @@ model Recipe {
   messages     Message[]
   logged       LoggedRecipe[]
   shares       RecipeShare[]
+  planned      PlannedMeal[]
 
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
@@ -278,6 +281,28 @@ model RecipeShare {
 
   @@id([recipeId, patientId])
   @@map("recipe_shares")
+}
+
+// Planning alimentaire du patient : une recette (portions) ou un aliment (grammes) prévu pour un repas d'un jour.
+// Le nom est figé (la recette peut être supprimée : recipeId → NULL) ; loggedAt = ajouté au journal.
+model PlannedMeal {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime  @db.Date
+  mealType  MealType
+  name      String
+  recipeId  String?
+  recipe    Recipe?   @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  portions  Float?
+  foodId    String?
+  food      Food?     @relation(fields: [foodId], references: [id], onDelete: Cascade)
+  grams     Float?
+  loggedAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, date])
+  @@map("planned_meals")
 }
 
 // Liste de courses du patient : une ligne par aliment, quantités agrégées (recettes ajoutées)

@@ -124,7 +124,8 @@ export default function AddToJournal({ day, onAdded }: { day: string; onAdded: (
   );
 }
 
-function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
+// Recherche d'aliments et liste de recettes : réutilisées par le planning (app/planning)
+export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Food[]>([]);
   const [loading, setLoading] = useState(false);
@@ -230,7 +231,7 @@ function FoodQuantity({ day, food, onAdded }: { day: string; food: Food; onAdded
   );
 }
 
-function RecipeList({ onPick }: { onPick: (recipe: Recipe) => void }) {
+export function RecipeList({ onPick }: { onPick: (recipe: Recipe) => void }) {
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
   const [query, setQuery] = useState('');
 
@@ -321,7 +322,7 @@ function RecipePortions({ day, recipe, onAdded }: { day: string; recipe: Recipe;
   );
 }
 
-function MealSelect({ value, onChange }: { value: MealType; onChange: (m: MealType) => void }) {
+export function MealSelect({ value, onChange }: { value: MealType; onChange: (m: MealType) => void }) {
   return (
     <label className="block text-xs text-slate-400 space-y-1">
       <span>Repas</span>
@@ -336,7 +337,7 @@ function MealSelect({ value, onChange }: { value: MealType; onChange: (m: MealTy
   );
 }
 
-function MacroPreview({ m }: { m: { calories: number; proteins: number; carbs: number; fats: number } | null }) {
+export function MacroPreview({ m }: { m: { calories: number; proteins: number; carbs: number; fats: number } | null }) {
   const cells = [
     ['Calories', m ? `${fmt(m.calories)} kcal` : '—'],
     ['Protéines', m ? `${fmt(m.proteins, 1)} g` : '—'],

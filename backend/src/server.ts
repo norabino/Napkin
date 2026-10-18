@@ -1211,9 +1211,22 @@ app.post('/api/recipes/:id/log', requireAuth(), async (req, res) => {
   });
   if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
 
+  const items = await logRecipe(me.id, recipe, day, portions, mealType ?? 'LUNCH');
+  emitLogUpdated(me);
+  return res.status(201).json(items);
+});
+
+// Recette consommée : un LoggedRecipe + une ligne par ingrédient, au prorata des portions mangées
+async function logRecipe(
+  userId: string,
+  recipe: { id: string; name: string; servings: number; ingredients: { foodId: string; weightInGrams: number }[] },
+  day: Date,
+  portions: number,
+  mealType: (typeof MEAL_TYPES)[number]
+) {
   const log = await prisma.dailyLog.upsert({
-    where: { userId_date: { userId: me.id, date: day } },
-    create: { userId: me.id, date: day },
+    where: { userId_date: { userId, date: day } },
+    create: { userId, date: day },
     update: {},
   });
   const factor = portions / recipe.servings;
@@ -1223,21 +1236,20 @@ app.post('/api/recipes/:id/log', requireAuth(), async (req, res) => {
       recipeId: recipe.id,
       name: recipe.name,
       portions,
-      mealType: mealType ?? 'LUNCH',
+      mealType,
       items: {
         create: recipe.ingredients.map((ing) => ({
           dailyLogId: log.id,
           foodId: ing.foodId,
           weightInGrams: Math.round(ing.weightInGrams * factor * 10) / 10,
-          mealType: mealType ?? 'LUNCH',
+          mealType,
         })),
       },
     },
     include: { items: { include: mealItemInclude } },
   });
-  emitLogUpdated(me);
-  return res.status(201).json(logged.items);
-});
+  return logged.items;
+}
 
 // ---------------------------------------------------------------------------
 // Liste de courses : une ligne par aliment, quantités agrégées
@@ -1310,6 +1322,127 @@ app.delete('/api/shopping', requireAuth(), async (req, res) => {
   const onlyChecked = req.query.checked === 'true';
   await prisma.shoppingItem.deleteMany({ where: { userId: currentUser(req).id, ...(onlyChecked ? { checked: true } : {}) } });
   return res.json(await shoppingList(currentUser(req).id));
+});
+
+// ---------------------------------------------------------------------------
+// Planning alimentaire : menus de la semaine (recettes visibles ou aliments), liste de courses globale
+// ---------------------------------------------------------------------------
+const plannedInclude = { recipe: { include: recipeInclude }, food: true } satisfies Prisma.PlannedMealInclude;
+const DAY_MS = 24 * 3600 * 1000;
+
+// Semaine de 7 jours à partir de `from` (AAAA-MM-JJ, en général un lundi)
+function weekRange(from: unknown) {
+  const start = parseDay(from);
+  return start && { gte: start, lte: new Date(start.getTime() + 6 * DAY_MS) };
+}
+
+app.get('/api/planning', requireAuth(), async (req, res) => {
+  const range = weekRange(req.query.from);
+  if (!range) return res.status(400).json({ error: 'Semaine invalide (from=AAAA-MM-JJ).' });
+  return res.json(
+    await prisma.plannedMeal.findMany({
+      where: { userId: currentUser(req).id, date: range },
+      include: plannedInclude,
+      orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
+    })
+  );
+});
+
+// { date, mealType, recipeId, portions? } ou { date, mealType, foodId, grams }
+app.post('/api/planning', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const day = parseDay(req.body?.date);
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+  const mealType = req.body?.mealType;
+  if (!isOneOf(MEAL_TYPES, mealType)) return res.status(400).json({ error: 'Type de repas invalide.' });
+
+  let data: Prisma.PlannedMealUncheckedCreateInput;
+  if (req.body?.recipeId) {
+    const recipe = await prisma.recipe.findFirst({ where: visibleRecipe(me, String(req.body.recipeId)), select: { id: true, name: true } });
+    if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
+    const portions = req.body?.portions === undefined ? 1 : toNumber(req.body.portions);
+    if (!(portions > 0 && portions <= 20)) return res.status(400).json({ error: 'Nombre de portions invalide.' });
+    data = { userId: me.id, date: day, mealType, name: recipe.name, recipeId: recipe.id, portions };
+  } else {
+    const food = await prisma.food.findUnique({ where: { id: String(req.body?.foodId ?? '') }, select: { id: true, name: true } });
+    if (!food) return res.status(404).json({ error: 'Aliment introuvable.' });
+    const grams = toNumber(req.body?.grams);
+    if (!(grams > 0 && grams <= 5000)) return res.status(400).json({ error: 'Quantité invalide.' });
+    data = { userId: me.id, date: day, mealType, name: food.name, foodId: food.id, grams };
+  }
+  if ((await prisma.plannedMeal.count({ where: { userId: me.id, date: day } })) >= 30) {
+    return res.status(400).json({ error: '30 éléments maximum par jour.' });
+  }
+  return res.status(201).json(await prisma.plannedMeal.create({ data, include: plannedInclude }));
+});
+
+app.delete('/api/planning/:id', requireAuth(), async (req, res) => {
+  const result = await prisma.plannedMeal.deleteMany({ where: { id: param(req, 'id'), userId: currentUser(req).id } });
+  if (result.count === 0) return res.status(404).json({ error: 'Élément introuvable.' });
+  return res.status(204).end();
+});
+
+// Ajoute un élément prévu au journal de son jour (recette → encart, aliment → ligne) et le marque fait
+app.post('/api/planning/:id/log', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const planned = await prisma.plannedMeal.findFirst({
+    where: { id: param(req, 'id'), userId: me.id },
+    include: { recipe: { include: { ingredients: true } } },
+  });
+  if (!planned) return res.status(404).json({ error: 'Élément introuvable.' });
+  if (planned.loggedAt) return res.status(409).json({ error: 'Déjà ajouté au journal.' });
+
+  if (planned.recipe) {
+    await logRecipe(me.id, planned.recipe, planned.date, planned.portions ?? 1, planned.mealType);
+  } else if (planned.foodId && planned.grams) {
+    const log = await prisma.dailyLog.upsert({
+      where: { userId_date: { userId: me.id, date: planned.date } },
+      create: { userId: me.id, date: planned.date },
+      update: {},
+    });
+    await prisma.mealItem.create({ data: { dailyLogId: log.id, foodId: planned.foodId, weightInGrams: planned.grams, mealType: planned.mealType } });
+  } else {
+    return res.status(409).json({ error: 'La recette prévue a été supprimée.' });
+  }
+  const updated = await prisma.plannedMeal.update({ where: { id: planned.id }, data: { loggedAt: new Date() }, include: plannedInclude });
+  emitLogUpdated(me);
+  return res.json(updated);
+});
+
+// Recopie la semaine précédente (from - 7 jours) dans la semaine `from`, sans l'état « ajouté au journal »
+app.post('/api/planning/copy-previous', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const range = weekRange(req.body?.from);
+  if (!range) return res.status(400).json({ error: 'Semaine invalide.' });
+  const previous = await prisma.plannedMeal.findMany({
+    where: { userId: me.id, date: { gte: new Date(range.gte.getTime() - 7 * DAY_MS), lte: new Date(range.lte.getTime() - 7 * DAY_MS) } },
+  });
+  if (previous.length === 0) return res.status(400).json({ error: 'La semaine précédente est vide.' });
+  await prisma.plannedMeal.createMany({
+    data: previous.map(({ id: _id, createdAt: _c, loggedAt: _l, date, ...rest }) => ({ ...rest, date: new Date(date.getTime() + 7 * DAY_MS) })),
+  });
+  return res.status(201).json(await prisma.plannedMeal.findMany({ where: { userId: me.id, date: range }, include: plannedInclude, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] }));
+});
+
+// Liste de courses globale : tous les ingrédients de la semaine (recettes au prorata des portions + aliments)
+app.post('/api/planning/shopping', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const range = weekRange(req.body?.from);
+  if (!range) return res.status(400).json({ error: 'Semaine invalide.' });
+  const planned = await prisma.plannedMeal.findMany({
+    where: { userId: me.id, date: range },
+    include: { recipe: { include: { ingredients: true } } },
+  });
+  const entries = planned.flatMap((p) =>
+    p.recipe
+      ? p.recipe.ingredients.map((i) => ({ foodId: i.foodId, grams: Math.round(i.weightInGrams * ((p.portions ?? 1) / p.recipe!.servings) * 10) / 10 }))
+      : p.foodId && p.grams
+        ? [{ foodId: p.foodId, grams: p.grams }]
+        : []
+  );
+  if (entries.length === 0) return res.status(400).json({ error: 'Rien à ajouter : le planning de la semaine est vide.' });
+  await addToShopping(me.id, entries);
+  return res.status(201).json({ added: new Set(entries.map((e) => e.foodId)).size });
 });
 
 // ---------------------------------------------------------------------------
