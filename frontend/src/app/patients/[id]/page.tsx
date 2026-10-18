@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Archive, ArrowLeft, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Pencil, Save, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
+import { Archive, ArrowLeft, CalendarDays, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Pencil, Save, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
@@ -34,6 +34,7 @@ import HydrationCard from '@/components/HydrationCard';
 import TransitCard from '@/components/TransitCard';
 import GlucoseCard from '@/components/GlucoseCard';
 import HistoryView from '@/components/HistoryView';
+import { PatientPlanning } from '@/components/PlanningWeek';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -148,6 +149,7 @@ export default function PatientPage() {
             </h2>
             <HistoryView historyPath={`/api/users/${patient.id}/history`} logsPath={`/api/users/${patient.id}/logs`} targetCalories={patient.targetCalories} />
           </section>
+          <PlanningSection patientId={patient.id} />
           <WeightPanel title="Évolution du poids" weights={weights} deletePath={() => null} onChange={load} />
           <NotesSection patientId={patient.id} notes={notes} onChange={() => {}} readOnly />
         </>
@@ -174,6 +176,7 @@ export default function PatientPage() {
         </h2>
         <HistoryView historyPath={`/api/users/${patient.id}/history`} logsPath={`/api/users/${patient.id}/logs`} targetCalories={patient.targetCalories} />
       </section>
+      <PlanningSection patientId={patient.id} />
       <WeightPanel
         title="Évolution du poids"
         hint="Les pesées du cabinet recalculent MB / AET ; les pesées maison du patient sont affichées en lilas."
@@ -190,6 +193,17 @@ export default function PatientPage() {
         </>
       )}
     </div>
+  );
+}
+
+function PlanningSection({ patientId }: { patientId: string }) {
+  return (
+    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+      <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+        <CalendarDays className="w-5 h-5 text-emerald-400" /> Planning des repas
+      </h2>
+      <PatientPlanning patientId={patientId} />
+    </section>
   );
 }
 
