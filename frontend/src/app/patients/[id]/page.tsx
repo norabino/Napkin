@@ -23,6 +23,7 @@ import {
   type WeightEntry,
 } from '@/lib/types';
 import WeightPanel from '@/components/WeightPanel';
+import RenphoImport from '@/components/RenphoImport';
 import ActivitiesCard from '@/components/ActivitiesCard';
 import Avatar from '@/components/Avatar';
 import NutrientTracking from '@/components/NutrientTracking';
@@ -180,6 +181,7 @@ export default function PatientPage() {
         addPath={`/api/users/${patient.id}/weights`}
         deletePath={(w) => (w.source === 'CABINET' && weights.filter((x) => x.source === 'CABINET').length <= 1 ? null : `/api/users/${patient.id}/weights/${w.id}`)}
         onChange={load}
+        extra={<RenphoImport patientId={patient.id} onImported={load} />}
       />
       <ActivitiesCard activities={data.activities} />
       <ReminderPostIt patientId={patient.id} initial={patient.pinnedReminder} />

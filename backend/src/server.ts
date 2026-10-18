@@ -10,6 +10,7 @@ import { signToken, verifyToken } from './token';
 import { currentUser, requireAuth, requireRole, toPublicUser, type PublicUser } from './auth';
 import { FIBER_STANDARD, MACRO_STANDARD, baseMetabolismKcal, computeTargets, heightToMeters, macroSettings, recomputeProfile } from './nutrition';
 import { normalizeSearch, rankFoods, searchTokens } from './search';
+import { parseRenphoCsv } from './renpho';
 import { nutrientTargets, TAG_KEYS, tagCatalog, nutrientSettings, OVERRIDABLE_NUTRIENTS } from './tags';
 
 const app = express();
@@ -873,6 +874,39 @@ app.post('/api/users/:id/weights', requireAuth(), requireRole('DIETITIAN'), asyn
   const entry = await prisma.weightEntry.create({ data: { userId: patient.id, ...w, source: 'CABINET' }, select: weightSelect });
   await syncWeightFromHistory(patient.id);
   return res.status(201).json(entry);
+});
+
+// Import des pesées de la balance du cabinet (export CSV de l'appli Renpho Health, src/renpho.ts).
+// { csv, dryRun?: true } → aperçu ligne par ligne (erreurs, doublons) ; { csv, lines?: number[] } → importe
+// les lignes valides (toutes, ou seulement celles listées : l'export peut contenir plusieurs patients).
+app.post('/api/users/:id/weights/import', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  if (typeof req.body?.csv !== 'string') return res.status(400).json({ error: 'Fichier CSV attendu.' });
+
+  const parsed = parseRenphoCsv(req.body.csv);
+  if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+  if (parsed.rows.length > 5000) return res.status(400).json({ error: 'Fichier trop volumineux (5 000 mesures max).' });
+
+  // Doublon : une pesée existe déjà à la même minute avec le même poids (import relancé)
+  const existing = await prisma.weightEntry.findMany({ where: { userId: patient.id }, select: { date: true, weight: true } });
+  const rows = parsed.rows.map((r) => ({
+    ...r,
+    duplicate:
+      !r.error && existing.some((e) => Math.abs(e.date.getTime() - new Date(r.date!).getTime()) < 60_000 && Math.abs(e.weight - r.weight!) < 0.05),
+  }));
+
+  if (req.body.dryRun) return res.json({ rows, dateColumn: parsed.dateColumn, weightColumn: parsed.weightColumn });
+
+  const wanted = Array.isArray(req.body.lines) ? new Set(req.body.lines.map(Number)) : null;
+  const toImport = rows.filter((r) => !r.error && !r.duplicate && (!wanted || wanted.has(r.line)));
+  if (toImport.length === 0) return res.status(400).json({ error: 'Aucune nouvelle pesée à importer.' });
+
+  await prisma.weightEntry.createMany({
+    data: toImport.map((r) => ({ userId: patient.id, weight: r.weight!, date: new Date(r.date!), source: 'CABINET' as const })),
+  });
+  await syncWeightFromHistory(patient.id);
+  return res.status(201).json({ imported: toImport.length });
 });
 
 // Clara supprime une pesée (cabinet ou maison) ; la dernière pesée du cabinet est conservée

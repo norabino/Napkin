@@ -21,6 +21,7 @@ export default function WeightPanel({
   deletePath,
   onChange,
   hint,
+  extra,
 }: {
   title: string;
   weights: WeightEntry[];
@@ -28,6 +29,7 @@ export default function WeightPanel({
   deletePath: (entry: WeightEntry) => string | null;
   onChange: () => void;
   hint?: string;
+  extra?: React.ReactNode; // sous l'en-tête (fiche : import Renpho)
 }) {
   const [weight, setWeight] = useState('');
   const [date, setDate] = useState(() => todayKey());
@@ -92,6 +94,8 @@ export default function WeightPanel({
         </form>
         )}
       </div>
+
+      {extra}
 
       <WeightChart weights={weights} />
 
