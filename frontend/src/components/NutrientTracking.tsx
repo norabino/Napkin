@@ -2,6 +2,7 @@
 
 import { AlertTriangle, CheckCircle2, Microscope } from 'lucide-react';
 import { nutrientIntake, type MealItem, type NutrientTarget } from '@/lib/types';
+import { gaugeStyle, useGaugePop } from '@/lib/gauge';
 
 const fmt = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: n < 10 ? 1 : 0 });
 
@@ -55,23 +56,31 @@ function NutrientRow({ target: t, items }: { target: NutrientTarget; items: Meal
 
   const bar = { ok: 'bg-emerald-500', warn: 'bg-amber-500', bad: 'bg-rose-500' }[status.tone];
   const text = { ok: 'text-emerald-400', warn: 'text-amber-400', bad: 'text-rose-400' }[status.tone];
+  // Jauge remplie : la bulle prend toute sa couleur (« pop » au moment où elle se remplit)
+  const full = t.target > 0 && ratio >= 1;
+  const { pop, onAnimationEnd } = useGaugePop(full);
+  const ink = (normal: string, filled = 'text-slate-950') => (full ? filled : normal);
 
   return (
-    <li className="bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 space-y-2">
+    <li
+      style={gaugeStyle({ ok: 'emerald-500', warn: 'amber-500', bad: 'rose-500' }[status.tone])}
+      onAnimationEnd={onAnimationEnd}
+      className={`bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 space-y-2 ${full ? 'gauge-full' : ''} ${pop ? 'gauge-pop' : ''}`}
+    >
       <div className="flex justify-between items-baseline gap-2">
-        <span className="text-sm font-medium text-slate-200">{t.label}</span>
-        <span className="text-sm text-slate-100 font-semibold whitespace-nowrap">
-          {fmt(total)} <span className="text-xs font-normal text-slate-400">/ {t.kind === 'max' ? '≤' : '≥'} {fmt(t.target)} {t.unit}</span>
+        <span className={`text-sm font-medium ${ink('text-slate-200')}`}>{t.label}</span>
+        <span className={`text-sm font-semibold whitespace-nowrap ${ink('text-slate-100')}`}>
+          {fmt(total)} <span className={`text-xs font-normal ${ink('text-slate-400', 'text-slate-950/80')}`}>/ {t.kind === 'max' ? '≤' : '≥'} {fmt(t.target)} {t.unit}</span>
         </span>
       </div>
-      <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden" role="presentation">
-        <div className={`h-full rounded-full ${bar} transition-all duration-300`} style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
+      <div className={`w-full h-2 rounded-full overflow-hidden ${ink('bg-slate-800', 'bg-slate-950/25')}`} role="presentation">
+        <div className={`h-full rounded-full ${ink(bar, 'bg-slate-950/60')} transition-all duration-300`} style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
       </div>
-      <p className={`text-xs flex items-center gap-1 ${text}`}>
+      <p className={`text-xs flex items-center gap-1 ${ink(text, 'text-slate-950 font-semibold')}`}>
         {status.Icon && <status.Icon className="w-3.5 h-3.5" />} {status.text}
       </p>
-      <p className="text-[11px] text-slate-500" title={t.reference}>
-        {t.overridden && <span className="text-amber-400">Repère personnalisé · </span>}
+      <p className={`text-[11px] ${ink('text-slate-500', 'text-slate-950/70')}`} title={t.reference}>
+        {t.overridden && <span className={ink('text-amber-400', 'font-semibold')}>Repère personnalisé · </span>}
         {t.tags.join(' · ')}
         {missing > 0 && ` · ${missing} aliment${missing > 1 ? 's' : ''} sans donnée`}
       </p>

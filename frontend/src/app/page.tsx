@@ -14,6 +14,7 @@ import TransitCard from '@/components/TransitCard';
 import GlucoseCard from '@/components/GlucoseCard';
 import DayJournal from '@/components/DayJournal';
 import { sumMacros, todayKey, type DayLog, type GlucoseReading, type MealItem, type NutrientTarget, type User } from '@/lib/types';
+import { gaugeStyle, useGaugePop } from '@/lib/gauge';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -182,11 +183,11 @@ export default function Dashboard() {
 
       {/* Cards de Macros */}
       <section className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <MacroCard label="Calories" current={current.calories} target={targets.calories} unit="kcal" color="bg-emerald-500" />
-        <MacroCard label="Protéines" current={current.proteins} target={targets.proteins} unit="g" color="bg-blue-500" />
-        <MacroCard label="Glucides" current={current.carbs} target={targets.carbs} unit="g" color="bg-amber-500" />
-        <MacroCard label="Lipides" current={current.fats} target={targets.fats} unit="g" color="bg-rose-500" />
-        <MacroCard label="Fibres" current={current.fiber} target={targets.fiber} unit="g" color="bg-sky-500" />
+        <MacroCard label="Calories" current={current.calories} target={targets.calories} unit="kcal" color="emerald-500" />
+        <MacroCard label="Protéines" current={current.proteins} target={targets.proteins} unit="g" color="blue-500" />
+        <MacroCard label="Glucides" current={current.carbs} target={targets.carbs} unit="g" color="amber-500" />
+        <MacroCard label="Lipides" current={current.fats} target={targets.fats} unit="g" color="rose-500" />
+        <MacroCard label="Fibres" current={current.fiber} target={targets.fiber} unit="g" color="sky-500" />
       </section>
 
       {/* Section Camembert SVG */}
@@ -380,23 +381,32 @@ interface MacroCardProps {
   current: number;
   target: number;
   unit: string;
-  color: string;
+  color: keyof typeof BAR;
 }
 
+const BAR = { 'emerald-500': 'bg-emerald-500', 'blue-500': 'bg-blue-500', 'amber-500': 'bg-amber-500', 'rose-500': 'bg-rose-500', 'sky-500': 'bg-sky-500' };
+
+// Bulle d'objectif : se colore entièrement (avec un « pop ») quand la jauge est remplie
 function MacroCard({ label, current, target, unit, color }: MacroCardProps) {
   const percentage = target > 0 ? Math.min(Math.round((current / target) * 100), 100) : 0;
+  const full = target > 0 && current >= target;
+  const { pop, onAnimationEnd } = useGaugePop(full);
 
   return (
-    <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl space-y-3">
+    <div
+      style={gaugeStyle(color)}
+      onAnimationEnd={onAnimationEnd}
+      className={`bg-slate-900 border border-slate-800 p-4 rounded-xl space-y-3 ${full ? 'gauge-full' : ''} ${pop ? 'gauge-pop' : ''}`}
+    >
       <div className="flex justify-between items-baseline">
-        <span className="text-xs text-slate-400 font-medium">{label}</span>
-        <span className="text-xs text-slate-500">{percentage}%</span>
+        <span className={`text-xs font-medium ${full ? 'text-slate-950' : 'text-slate-400'}`}>{label}</span>
+        <span className={`text-xs ${full ? 'text-slate-950 font-semibold' : 'text-slate-500'}`}>{percentage}%</span>
       </div>
-      <div className="text-xl font-bold text-slate-100">
-        {current} <span className="text-xs font-normal text-slate-400">/ {Math.round(target)} {unit}</span>
+      <div className={`text-xl font-bold ${full ? 'text-slate-950' : 'text-slate-100'}`}>
+        {current} <span className={`text-xs font-normal ${full ? 'text-slate-950/80' : 'text-slate-400'}`}>/ {Math.round(target)} {unit}</span>
       </div>
-      <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden">
-        <div className={`h-full ${color} transition-all duration-300`} style={{ width: `${percentage}%` }} />
+      <div className={`w-full h-2 rounded-full overflow-hidden ${full ? 'bg-slate-950/25' : 'bg-slate-950'}`}>
+        <div className={`h-full ${full ? 'bg-slate-950/60' : BAR[color]} transition-all duration-300`} style={{ width: `${percentage}%` }} />
       </div>
     </div>
   );
