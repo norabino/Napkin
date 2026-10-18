@@ -25,9 +25,9 @@ input[type='number'] {
 }
 
 /* Jauge remplie (objectifs du jour, suivi spécifique) : la bulle prend toute la couleur de sa jauge.
-   `--gauge` = nom d'une variable du thème (ex. var(--emerald-500)). Spécificité gonflée : le thème
-   force le fond des petites cartes avec !important. */
-.gauge-full.gauge-full.gauge-full {
+   `--gauge` = nom d'une variable du thème (ex. var(--emerald-500)). Spécificité gonflée (6 classes) : le thème
+   force le fond des petites cartes avec !important, jusqu'à 4 classes (`.rounded-xl.border .rounded-lg.border`). */
+.gauge-full.gauge-full.gauge-full.gauge-full.gauge-full.gauge-full {
   background-color: rgb(var(--gauge)) !important;
   transition: background-color 300ms ease;
 }
