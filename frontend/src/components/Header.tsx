@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ChefHat, History, LayoutDashboard, LogOut, MessagesSquare, NotebookText, ShoppingCart, TrendingUp } from 'lucide-react';
+import { ChefHat, History, LayoutDashboard, LogOut, MessagesSquare, NotebookText, ShoppingCart, TrendingUp, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiFetch } from '@/lib/api';
 import { toSquareJpeg } from '@/lib/image';
@@ -43,11 +43,12 @@ export default function Header() {
   if (!user) return null;
 
   const home = user.role === 'DIETITIAN' ? '/diet-dashboard' : '/';
-  // Patient : Journal, Historique, Recettes, Liste de courses, Progression, Discussions ; Clara : Tableau de bord, Recettes, Discussions
+  // Patient : Journal, Historique, Recettes, Liste de courses, Progression, Discussions ; Clara : Tableau de bord, Patients, Recettes, Discussions
   const links: { href: string; label: string; Icon: typeof NotebookText; badge?: number }[] =
     user.role === 'DIETITIAN'
       ? [
           { href: home, label: 'Tableau de bord', Icon: LayoutDashboard },
+          { href: '/patients', label: 'Patients', Icon: Users },
           { href: '/recipes', label: 'Recettes', Icon: ChefHat },
           { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread },
         ]

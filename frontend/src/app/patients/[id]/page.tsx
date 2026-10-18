@@ -73,7 +73,7 @@ export default function PatientPage() {
   if (notFound) {
     return (
       <div className="max-w-4xl mx-auto p-6 text-slate-400">
-        Patient introuvable. <Link href="/diet-dashboard" className="text-emerald-400">Retour</Link>
+        Patient introuvable. <Link href="/patients" className="text-emerald-400">Retour aux patients</Link>
       </div>
     );
   }
@@ -92,8 +92,8 @@ export default function PatientPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6 p-6">
       <div>
-        <Link href="/diet-dashboard" className="text-sm text-slate-400 hover:text-emerald-400 inline-flex items-center gap-1 mb-3">
-          <ArrowLeft className="w-4 h-4" /> Espace diététicienne
+        <Link href="/patients" className="text-sm text-slate-400 hover:text-emerald-400 inline-flex items-center gap-1 mb-3">
+          <ArrowLeft className="w-4 h-4" /> Patients
         </Link>
         <div className="flex items-center gap-4">
           <Avatar user={patient} size="xl" />

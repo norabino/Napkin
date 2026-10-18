@@ -44,7 +44,8 @@ backend/
 frontend/src/
   app/page.tsx                 journal du jour du patient (/) : post-it, objectifs (5 cartes), camembert + anneau fibres, suivi spécifique, journal ; ajout par le bouton « + »
   app/login, app/register      authentification (register écoute la validation en temps réel)
-  app/diet-dashboard/page.tsx  espace diététicienne : notifications, patients en attente (NAP), liste des patients suivis → fiche
+  app/diet-dashboard/page.tsx  tableau de bord de Clara : notifications, emploi du temps des RDV (Aujourd'hui / Cette semaine / À venir), patients en attente (NAP)
+  app/patients/page.tsx        onglet Patients (Clara) : patients suivis, recherche (nom, email, étiquette, sans accents ni casse) → fiche
   app/patients/[id]/page.tsx   fiche patient (Clara) : stats (poids, IMC, MB, NAP, AET), journal du jour en direct (`log_updated`), hydratation, historique des journaux, ajustement NAP/AET, repères et macros, pesées + courbe, post-it, notes privées
   app/history/page.tsx         onglet Historique du patient (HistoryView)
   app/shopping/page.tsx        onglet Liste de courses du patient (à acheter / dans le panier, cocher, retirer, vider)
@@ -189,7 +190,7 @@ Clara peut « supprimer » un patient depuis sa fiche (avec confirmation). **Ce 
 ## 📅 Renseignements & Suivi Patient
 - [x] **Onglet RDV** : panneau dans l'onglet Discussions et sur la fiche patient, « Rendez-vous à venir » sur le tableau de bord.
   - [x] RDV patient uniquement dans Discussions (retirés de l'accueil)
-  - [ ] Encart « Emploi du temps » sur le tableau de bord de Clara : Aujourd'hui / Cette semaine / À venir
+  - [x] Encart « Emploi du temps » sur le tableau de bord de Clara : Aujourd'hui / Cette semaine / À venir
 - [x] **Discussions privées** patient ↔ Clara (onglet Discussions, non lus en temps réel).
 - [x] **Accueil & Rappels** : Intégration des conseils / rappels de Clara (post-it unique par patient).
 - [x] **Espace Notes** : Prise de notes individuelle par fiche patient.
@@ -205,7 +206,7 @@ Clara peut « supprimer » un patient depuis sa fiche (avec confirmation). **Ce 
   - [ ] Relevé de glycémie (spécifique diabète)
 - [x] **Onglet Progression** : courbe de poids, pesées maison (autre couleur) vs cabinet
 - [ ] **Balance Renpho Health** : import des pesées cabinet (CSV en priorité)
-- [ ] **Onglet Patients** (Clara) : liste complète, barre de recherche, fiches
+- [x] **Onglet Patients** (Clara) : liste complète, barre de recherche, fiches (« Clients archivés » : avec l'archivage)
 - [ ] **Fin de prise en charge** : archivage du patient, dossier « Clients archivés »
 
 ## 🥗 Nutrition & Planning

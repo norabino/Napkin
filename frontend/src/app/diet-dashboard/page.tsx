@@ -3,21 +3,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Users, UserCheck, Loader2, Activity, Bell, Check, ChevronRight, StickyNote, CalendarClock } from 'lucide-react';
+import { Users, UserCheck, Loader2, Activity, Bell, Check, CalendarClock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import Avatar from '@/components/Avatar';
 import { useSocketEvent } from '@/lib/socket';
-import { bmi, formatAppointmentDate, type Appointment, type Notification, type TagInfo, type User } from '@/lib/types';
+import { formatAppointmentDate, type Appointment, type Notification, type User } from '@/lib/types';
 
 export default function DietDashboard() {
   const router = useRouter();
   const { session, ready } = useSession();
   const [pendingPatients, setPendingPatients] = useState<User[]>([]);
-  const [patients, setPatients] = useState<User[]>([]);
-  const [tagLabels, setTagLabels] = useState<Record<string, string>>({});
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [validatingId, setValidatingId] = useState<string | null>(null);
@@ -43,14 +41,6 @@ export default function DietDashboard() {
     }
   }, []);
 
-  const fetchPatients = useCallback(async () => {
-    try {
-      setPatients(await apiFetch<User[]>('/api/users/patients'));
-    } catch (err) {
-      console.error(err);
-    }
-  }, []);
-
   const fetchNotifications = useCallback(async () => {
     try {
       setNotifications(await apiFetch<Notification[]>('/api/notifications?unread=true'));
@@ -62,11 +52,7 @@ export default function DietDashboard() {
   useEffect(() => {
     if (!isDietitian || !token) return;
     fetchPending();
-    fetchPatients();
     fetchNotifications();
-    apiFetch<TagInfo[]>('/api/tags')
-      .then((catalog) => setTagLabels(Object.fromEntries(catalog.map((t) => [t.key, t.label]))))
-      .catch(console.error);
 
     const socket = connectSocket(token);
     socket.on('new_patient', ({ patient }: { patient: User }) => {
@@ -79,7 +65,7 @@ export default function DietDashboard() {
     return () => {
       socket.disconnect();
     };
-  }, [isDietitian, token, fetchPending, fetchPatients, fetchNotifications]);
+  }, [isDietitian, token, fetchPending, fetchNotifications]);
 
   const handleValidate = async (patientId: string) => {
     const nap = parseFloat((naps[patientId] || '').replace(',', '.'));
@@ -99,7 +85,6 @@ export default function DietDashboard() {
         duration: 6000,
       });
       setPendingPatients((prev) => prev.filter((p) => p.id !== patientId));
-      fetchPatients();
       fetchNotifications();
     } catch (err: any) {
       toast.error(err.message);
@@ -137,12 +122,6 @@ export default function DietDashboard() {
           <Activity className="w-6 h-6 text-emerald-400" />
           Espace Diététicienne
         </h1>
-        <Link
-          href="/recipes"
-          className="text-sm font-medium bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 px-4 py-2 rounded-lg border border-emerald-500/20"
-        >
-          Mes recettes
-        </Link>
       </div>
 
       {/* Notifications non lues */}
@@ -185,7 +164,7 @@ export default function DietDashboard() {
         )}
       </section>
 
-      {session && <UpcomingAppointments meId={session.user.id} />}
+      {session && <Schedule meId={session.user.id} />}
 
       {/* Patients en attente */}
       <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
@@ -250,55 +229,12 @@ export default function DietDashboard() {
         )}
       </section>
 
-      {/* Patients suivis : accès à la fiche de chacun */}
-      <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
-        <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-          <Users className="w-5 h-5 text-emerald-400" />
-          Patients suivis
-        </h2>
-
-        {patients.length === 0 ? (
-          <p className="text-slate-500 text-sm">Aucun patient validé pour le moment.</p>
-        ) : (
-          <ul className="space-y-2">
-            {patients.map((p) => (
-              <li key={p.id}>
-                <Link
-                  href={`/patients/${p.id}`}
-                  className="bg-slate-950 p-4 rounded-lg border border-slate-800 hover:border-emerald-500/50 flex items-center gap-4 transition-colors"
-                >
-                  <Avatar user={p} size="lg" />
-                  <div className="flex-1">
-                    <h3 className="font-bold text-slate-100 flex items-center gap-2">
-                      {p.firstName} {p.lastName}
-                      {p.pinnedReminder && <StickyNote className="w-3.5 h-3.5 text-amber-300" aria-label="Post-it actif" />}
-                    </h3>
-                    <p className="text-xs text-slate-400 mt-1">
-                      {p.weight} kg · IMC {bmi(p.weight, p.height).toFixed(1)} · NAP {p.nap ? p.nap.toFixed(2) : '—'} · {p.targetCalories} kcal
-                    </p>
-                    {p.tags.length > 0 && (
-                      <p className="flex flex-wrap gap-1 mt-1.5">
-                        {p.tags.map((t) => (
-                          <span key={t} className="text-[11px] px-1.5 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/30">
-                            {tagLabels[t] ?? t}
-                          </span>
-                        ))}
-                      </p>
-                    )}
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-slate-500" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }
 
-// Rendez-vous à venir de tous les patients : propositions en attente puis confirmés
-function UpcomingAppointments({ meId }: { meId: string }) {
+// Emploi du temps : rendez-vous à venir (confirmés et propositions) en trois périodes
+function Schedule({ meId }: { meId: string }) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
 
   const load = useCallback(() => {
@@ -309,7 +245,18 @@ function UpcomingAppointments({ meId }: { meId: string }) {
   useEffect(load, [load]);
   useSocketEvent('appointment_updated', load);
 
-  const upcoming = appointments.filter((a) => (a.status === 'PROPOSED' || a.status === 'CONFIRMED') && new Date(a.date).getTime() > Date.now());
+  const now = new Date();
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  // Fin de semaine : dimanche soir (semaine du lundi au dimanche)
+  const endOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (7 - ((now.getDay() + 6) % 7))).getTime();
+  const upcoming = appointments
+    .filter((a) => (a.status === 'PROPOSED' || a.status === 'CONFIRMED') && new Date(a.date).getTime() > now.getTime())
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const groups = [
+    { title: 'Aujourd’hui', items: upcoming.filter((a) => new Date(a.date).getTime() < endOfToday) },
+    { title: 'Cette semaine', items: upcoming.filter((a) => new Date(a.date).getTime() >= endOfToday && new Date(a.date).getTime() < endOfWeek) },
+    { title: 'À venir', items: upcoming.filter((a) => new Date(a.date).getTime() >= endOfWeek) },
+  ];
   const status = (a: Appointment) =>
     a.status === 'CONFIRMED'
       ? { text: 'Confirmé', className: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' }
@@ -320,31 +267,38 @@ function UpcomingAppointments({ meId }: { meId: string }) {
   return (
     <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
       <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-        <CalendarClock className="w-5 h-5 text-emerald-400" /> Rendez-vous à venir
+        <CalendarClock className="w-5 h-5 text-emerald-400" /> Emploi du temps
       </h2>
-      {upcoming.length === 0 ? (
-        <p className="text-sm text-slate-500">Aucun rendez-vous prévu.</p>
-      ) : (
-        <ul className="divide-y divide-slate-800">
-          {upcoming.map((a) => {
-            const s = status(a);
-            return (
-              <li key={a.id}>
-                <Link href={`/messages?with=${a.patientId}`} className="flex items-center gap-3 py-2.5 hover:bg-slate-800/40 rounded-lg px-2 -mx-2">
-                  <Avatar user={a.patient} size="sm" />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm text-slate-100 truncate">
-                      {a.patient.firstName} {a.patient.lastName}
-                    </span>
-                    <span className="block text-xs text-slate-400 first-letter:uppercase">{formatAppointmentDate(a.date)}</span>
-                  </span>
-                  <span className={`text-[11px] px-2 py-0.5 rounded-full border whitespace-nowrap ${s.className}`}>{s.text}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {groups.map((g) => (
+        <div key={g.title}>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1">
+            {g.title} <span className="text-slate-600">({g.items.length})</span>
+          </h3>
+          {g.items.length === 0 ? (
+            <p className="text-sm text-slate-500 py-1">Aucun rendez-vous.</p>
+          ) : (
+            <ul className="divide-y divide-slate-800">
+              {g.items.map((a) => {
+                const s = status(a);
+                return (
+                  <li key={a.id}>
+                    <Link href={`/messages?with=${a.patientId}`} className="flex items-center gap-3 py-2.5 hover:bg-slate-800/40 rounded-lg px-2 -mx-2">
+                      <Avatar user={a.patient} size="sm" />
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm text-slate-100 truncate">
+                          {a.patient.firstName} {a.patient.lastName}
+                        </span>
+                        <span className="block text-xs text-slate-400 first-letter:uppercase">{formatAppointmentDate(a.date)}</span>
+                      </span>
+                      <span className={`text-[11px] px-2 py-0.5 rounded-full border whitespace-nowrap ${s.className}`}>{s.text}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      ))}
     </section>
   );
 }
