@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, ChefHat, Loader2, Plus, Search, Utensils, X } from 'lucide-react';
+import { ArrowLeft, ChefHat, Clock, CornerDownLeft, Loader2, Plus, Search, SearchX, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import Empty from './Empty';
 import {
   MEAL_LABELS,
   RECIPE_CATEGORY_LABELS,
@@ -36,6 +37,19 @@ export default function AddToJournal({ day, onAdded }: { day: string; onAdded: (
   // Rendu dans document.body (portail) : hors du flux et des marges de la page
   useEffect(() => setMounted(true), []);
 
+  // Ctrl/⌘ + K : ouvre directement la recherche d'aliments
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      setTab('foods');
+      setPicked(null);
+      setOpen(true);
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (picked ? setPicked(null) : setOpen(false));
@@ -57,7 +71,8 @@ export default function AddToJournal({ day, onAdded }: { day: string; onAdded: (
         onClick={() => setOpen(true)}
         className="fixed bottom-6 right-6 z-40 w-14 h-14 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg flex items-center justify-center transition-transform hover:scale-105"
         aria-label="Ajouter au journal alimentaire"
-        title="Ajouter au journal alimentaire"
+        aria-keyshortcuts="Control+K Meta+K"
+        title="Ajouter au journal alimentaire (Ctrl + K)"
       >
         <Plus className="w-7 h-7" />
       </button>
@@ -125,13 +140,80 @@ export default function AddToJournal({ day, onAdded }: { day: string; onAdded: (
 }
 
 // Recherche d'aliments et liste de recettes : réutilisées par le planning (app/planning)
+// Aliments choisis récemment (par navigateur), proposés avant toute saisie
+const RECENT_KEY = 'nutriapp_recent_foods';
+const RECENT_MAX = 8;
+function readRecent(): Food[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+function pushRecent(food: Food) {
+  try {
+    const list = [food, ...readRecent().filter((f) => f.id !== food.id)].slice(0, RECENT_MAX);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    // stockage indisponible (navigation privée…) : pas de récents
+  }
+}
+
+type FoodGroup = { label: string; foods: Food[] };
+function groupFoods(results: Food[]): FoodGroup[] {
+  const groups: FoodGroup[] = [
+    { label: 'Aliments génériques (CIQUAL)', foods: results.filter((f) => f.source !== 'OPEN_FOOD_FACTS') },
+    { label: 'Produits du commerce (Open Food Facts)', foods: results.filter((f) => f.source === 'OPEN_FOOD_FACTS') },
+  ];
+  return groups.filter((g) => g.foods.length > 0);
+}
+
+// Palette de recherche d'aliments (façon ⌘K) : flèches pour naviguer, Entrée pour choisir,
+// résultats groupés par source, aliments récents tant que rien n'est tapé.
 export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Food[]>([]);
+  const [recent, setRecent] = useState<Food[]>([]);
   const [loading, setLoading] = useState(false);
+  const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
 
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    input.current?.focus();
+    setRecent(readRecent());
+  }, []);
+
+  const searching = query.trim().length >= 2;
+  const groups = searching ? groupFoods(results) : recent.length > 0 ? [{ label: 'Récents', foods: recent }] : [];
+  const flat = groups.flatMap((g) => g.foods);
+
+  useEffect(() => setActive(0), [results, searching]);
+
+  // Garde l'option active visible pendant la navigation au clavier
+  useEffect(() => {
+    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+
+  const choose = (food: Food) => {
+    pushRecent(food);
+    onPick(food);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (flat.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive((i) => (i + 1) % flat.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((i) => (i - 1 + flat.length) % flat.length);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      choose(flat[Math.min(active, flat.length - 1)]);
+    }
+  };
 
   useEffect(() => {
     if (query.trim().length < 2) {
@@ -158,37 +240,82 @@ export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
         <input
           ref={input}
           type="text"
+          role="combobox"
+          aria-expanded={flat.length > 0}
+          aria-controls="food-search-list"
+          aria-activedescendant={flat.length > 0 ? `food-option-${active}` : undefined}
           placeholder="Chercher un aliment (ex : poulet, riz, yaourt)…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={onKeyDown}
           className={`${field} pl-9 pr-9`}
         />
         {loading && <Loader2 className="absolute right-6 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-400 animate-spin" />}
       </div>
-      <div className="flex-1 overflow-y-auto px-3 pb-3 divide-y divide-slate-800">
-        {query.trim().length < 2 ? (
-          <p className="text-sm text-slate-500 text-center py-6">Tapez au moins 2 lettres.</p>
-        ) : !loading && results.length === 0 ? (
-          <p className="text-sm text-slate-500 text-center py-6">Aucun aliment trouvé.</p>
+      <div ref={list} id="food-search-list" role="listbox" aria-label="Aliments" className="flex-1 overflow-y-auto px-3 pb-3">
+        {searching && !loading && results.length === 0 ? (
+          <Empty icon={SearchX} title="Aucun aliment trouvé" compact>
+            Essayez un mot plus court ou sans marque (ex : « yaourt » plutôt que « yaourt nature bio »).
+          </Empty>
+        ) : !searching && flat.length === 0 ? (
+          <Empty icon={Search} title="Que voulez-vous ajouter ?" compact>
+            Tapez au moins 2 lettres. Les aliments choisis récemment apparaîtront ici.
+          </Empty>
         ) : (
-          results.map((food) => (
-            <button key={food.id} onClick={() => onPick(food)} className="w-full text-left py-2.5 px-1 hover:bg-slate-800/50 rounded-lg flex items-center gap-3 group">
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm text-slate-100 group-hover:text-emerald-400 truncate">
-                  {food.name}
-                  {food.brand && <span className="text-xs text-slate-500"> · {food.brand}</span>}
-                </span>
-                <span className="block text-xs text-slate-400">
-                  {food.calories} kcal · P {food.proteins} · G {food.carbs} · L {food.fats} (100 g)
-                </span>
-              </span>
-              <Plus className="w-4 h-4 text-emerald-400 shrink-0" />
-            </button>
+          groups.map((group) => (
+            <div key={group.label} role="group" aria-label={group.label} className="pb-2">
+              <p className="sticky top-0 z-10 bg-slate-900 px-1 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
+                {group.label === 'Récents' && <Clock className="w-3 h-3" />} {group.label}
+              </p>
+              {group.foods.map((food) => {
+                const index = flat.indexOf(food);
+                const selected = index === active;
+                return (
+                  <button
+                    key={food.id}
+                    id={`food-option-${index}`}
+                    data-index={index}
+                    role="option"
+                    aria-selected={selected}
+                    tabIndex={-1}
+                    onClick={() => choose(food)}
+                    onMouseMove={() => setActive(index)}
+                    className={`w-full text-left py-2.5 px-2 rounded-lg flex items-center gap-3 ${selected ? 'bg-slate-800' : ''}`}
+                  >
+                    <span className="flex-1 min-w-0">
+                      <span className={`block text-sm truncate ${selected ? 'text-emerald-400' : 'text-slate-100'}`}>
+                        {food.name}
+                        {food.brand && <span className="text-xs text-slate-500"> · {food.brand}</span>}
+                      </span>
+                      <span className="block text-xs text-slate-400">
+                        {food.calories} kcal · P {food.proteins} · G {food.carbs} · L {food.fats} (100 g)
+                      </span>
+                    </span>
+                    {selected ? <CornerDownLeft className="w-4 h-4 text-emerald-400 shrink-0" /> : <Plus className="w-4 h-4 text-slate-600 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
           ))
         )}
       </div>
+      <div className="hidden sm:flex items-center gap-3 px-4 py-2 border-t border-slate-800 text-[11px] text-slate-500">
+        <span>
+          <Kbd>↑</Kbd> <Kbd>↓</Kbd> naviguer
+        </span>
+        <span>
+          <Kbd>Entrée</Kbd> choisir
+        </span>
+        <span>
+          <Kbd>Échap</Kbd> fermer
+        </span>
+      </div>
     </div>
   );
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return <kbd className="inline-block min-w-[1.25rem] text-center rounded border border-slate-700 bg-slate-800 px-1 font-sans text-[10px] text-slate-300">{children}</kbd>;
 }
 
 function FoodQuantity({ day, food, onAdded }: { day: string; food: Food; onAdded: (item: MealItem) => void }) {

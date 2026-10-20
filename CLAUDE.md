@@ -75,7 +75,7 @@ frontend/src/
   components/TransitCard.tsx    transit du jour (échelle de Bristol, 0 = pas de selles) ; éditable sur le journal, lecture seule sur la fiche
   components/GlucoseCard.tsx    relevés de glycémie du jour (g/L, moment, heure ; repères indicatifs `glucoseLevel`) ; journal si étiquette Diabète, fiche, détail de l'historique
   components/PlanningWeek.tsx  WeekNav, WeekGrid (7 jours × 4 repas ; sans callbacks : lecture seule), PatientPlanning (fiche de Clara), helpers mondayOf / addDays
-  components/AddToJournal.tsx  journal : bouton flottant « + » → panneau (portail) Aliments / Recettes, quantité ou portions + repas ; exporte FoodSearch, RecipeList, MealSelect, MacroPreview (réutilisés par le planning)
+  components/AddToJournal.tsx  journal : bouton flottant « + » → panneau (portail) Aliments / Recettes, quantité ou portions + repas ; Ctrl/⌘+K l'ouvre sur les aliments ; exporte FoodSearch (palette : ↑/↓ + Entrée, groupes CIQUAL / Open Food Facts, « Récents » en localStorage `nutriapp_recent_foods`), RecipeList, MealSelect, MacroPreview (réutilisés par le planning)
   components/RecipeCard.tsx    carte recette des Discussions (lien « Voir ») ; exporte CategoryBadge et LogRecipeForm (« Ajouter à mon journal alimentaire »)
   components/AddToShopping.tsx AddRecipeToShopping (portions) / AddIngredientsToShopping (éditeur)
   components/RecipePhoto.tsx   photo de recette (ou aplat à la toque)
