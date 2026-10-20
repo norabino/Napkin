@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Check, Loader2, ShoppingCart, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, ChefHat, Loader2, ShoppingCart, Trash2, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import Empty from '@/components/Empty';
 import { formatGrams, type ShoppingItem } from '@/lib/types';
 
 // Onglet Liste de courses (patient) : alimentée par les recettes (« Ajouter à ma liste de courses »),
@@ -87,15 +88,24 @@ export default function ShoppingPage() {
       </div>
 
       {items.length === 0 ? (
-        <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 text-sm text-slate-400 space-y-2">
-          <p>Votre liste est vide.</p>
-          <p>
-            Ouvrez une recette dans l&apos;onglet{' '}
-            <Link href="/recipes" className="text-emerald-400 hover:underline">
-              Recettes
-            </Link>{' '}
-            et touchez « Ajouter à ma liste de courses » : ses ingrédients s&apos;ajoutent ici, regroupés par aliment.
-          </p>
+        <section className="bg-slate-900 rounded-xl border border-slate-800">
+          <Empty
+            icon={ShoppingCart}
+            title="Votre liste est vide"
+            action={
+              <>
+                <Link href="/recipes" className="text-sm font-medium bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
+                  <ChefHat className="w-4 h-4" /> Voir les recettes
+                </Link>
+                <Link href="/planning" className="text-sm text-slate-300 border border-slate-700 hover:bg-slate-800 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
+                  <CalendarDays className="w-4 h-4" /> Ouvrir le planning
+                </Link>
+              </>
+            }
+          >
+            Touchez « Ajouter à ma liste de courses » sur une recette, ou envoyez les repas de la semaine depuis le planning : les ingrédients s&apos;ajoutent ici,
+            regroupés par aliment.
+          </Empty>
         </section>
       ) : (
         <>

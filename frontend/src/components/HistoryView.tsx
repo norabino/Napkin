@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChevronDown, Droplet, Loader2 } from 'lucide-react';
+import { ChevronDown, Droplet, History, Loader2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { TRANSIT_LEVELS, hydrationLevel, todayKey, type DayLog, type HistoryDay } from '@/lib/types';
 import DayJournal from './DayJournal';
 import GlucoseCard from './GlucoseCard';
+import Empty from './Empty';
 
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 const parseKey = (key: string) => new Date(`${key}T12:00:00`);
@@ -48,7 +49,12 @@ export default function HistoryView({
   }, [historyPath]);
 
   if (!days) return <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />;
-  if (days.length === 0) return <p className="text-sm text-slate-500">Aucun journal pour le moment.</p>;
+  if (days.length === 0)
+    return (
+      <Empty icon={History} title="Aucun journal pour le moment" compact>
+        Chaque journée renseignée (aliments, hydratation, transit) apparaîtra ici, regroupée par semaine.
+      </Empty>
+    );
 
   const weeks: { monday: string; days: HistoryDay[] }[] = [];
   for (const day of days) {

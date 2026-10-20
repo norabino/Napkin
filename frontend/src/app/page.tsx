@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Loader2, RotateCcw, PieChart, Lightbulb } from 'lucide-react';
+import { Loader2, RotateCcw, PieChart, Lightbulb, Utensils } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSession, updateSessionUser, useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
@@ -13,6 +13,7 @@ import HydrationCard from '@/components/HydrationCard';
 import TransitCard from '@/components/TransitCard';
 import GlucoseCard from '@/components/GlucoseCard';
 import DayJournal from '@/components/DayJournal';
+import Empty from '@/components/Empty';
 import { sumMacros, todayKey, type DayLog, type GlucoseReading, type MealItem, type NutrientTarget, type User } from '@/lib/types';
 import { gaugeStyle, useGaugePop } from '@/lib/gauge';
 
@@ -212,7 +213,9 @@ export default function Dashboard() {
             <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
           </div>
         ) : items.length === 0 ? (
-          <p className="text-sm text-slate-500 py-4 text-center">Rien de saisi pour l&apos;instant : touchez « + » pour ajouter un aliment ou une recette.</p>
+          <Empty icon={Utensils} title="Rien de saisi pour l’instant" compact>
+            Touchez « + » en bas à droite pour ajouter un aliment ou une recette.
+          </Empty>
         ) : (
           <DayJournal items={items} onRemoveItem={handleRemoveItem} onRemoveRecipe={handleRemoveRecipe} />
         )}

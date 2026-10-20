@@ -9,6 +9,7 @@ import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { bmi, type TagInfo, type User } from '@/lib/types';
 import Avatar from '@/components/Avatar';
+import Empty from '@/components/Empty';
 
 // Sans accents ni casse, pour la recherche
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -83,9 +84,13 @@ export default function PatientsPage() {
           Patients suivis ({q ? `${shown.length} / ${patients.length}` : patients.length})
         </h2>
         {patients.length === 0 ? (
-          <p className="text-slate-500 text-sm">Aucun patient validé pour le moment.</p>
+          <Empty icon={Users} title="Aucun patient validé pour le moment" compact>
+            Les nouveaux inscrits attendent leur NAP sur le tableau de bord.
+          </Empty>
         ) : shown.length === 0 ? (
-          <p className="text-slate-500 text-sm">Aucun patient ne correspond à « {query} ».</p>
+          <Empty icon={Search} title="Aucun patient trouvé" compact>
+            Aucun nom, email ni étiquette ne correspond à « {query} ».
+          </Empty>
         ) : (
           <ul className="space-y-2">
             {shown.map((p) => (

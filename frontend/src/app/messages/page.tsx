@@ -12,6 +12,7 @@ import type { Conversation, Message, Person, Recipe, User } from '@/lib/types';
 import Avatar from '@/components/Avatar';
 import AppointmentsPanel from '@/components/AppointmentsPanel';
 import RecipeCard from '@/components/RecipeCard';
+import Empty from '@/components/Empty';
 
 // Discussions privées patient ↔ Clara, avec les rendez-vous à côté du fil.
 // Clara : liste de ses patients à gauche (?with=<id> pour en ouvrir un) ; patient : directement sa discussion avec Clara.
@@ -238,7 +239,9 @@ function ChatThread({ me, other }: { me: User; other: Person }) {
         {!messages ? (
           <Loader2 className="w-5 h-5 animate-spin text-emerald-400 mx-auto mt-6" />
         ) : messages.length === 0 ? (
-          <p className="text-sm text-slate-500 text-center mt-6">Aucun message. Écrivez le premier !</p>
+          <Empty icon={MessagesSquare} title="Aucun message" compact>
+            Écrivez le premier !
+          </Empty>
         ) : (
           messages.map((m, i) => {
             const mine = m.senderId === me.id;

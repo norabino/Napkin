@@ -9,6 +9,7 @@ import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { RECIPE_CATEGORY_LABELS, recipeTotals, type Recipe, type RecipeCategory } from '@/lib/types';
 import RecipePhoto from '@/components/RecipePhoto';
+import Empty from '@/components/Empty';
 
 // Onglet Recettes.
 // - Clara : ses recettes, à partager aux patients depuis l'onglet Discussions ;
@@ -68,15 +69,15 @@ export default function RecipesPage() {
             Touchez une recette pour la voir en détail. Partagez-la depuis l&apos;onglet Discussions (bouton toque sous le fil) : le patient la retrouve dans
             ses recettes.
           </p>
-          <RecipeGrid recipes={recipes} filter={filter} empty="Aucune recette pour le moment." />
+          <RecipeGrid recipes={recipes} filter={filter} empty="Aucune recette pour le moment" />
         </>
       ) : (
         <>
           <RecipeSection title="Envoyées par Clara" Icon={Send}>
-            <RecipeGrid recipes={recipes.filter((r) => r.creatorId !== meId)} filter={filter} empty="Clara ne vous a pas encore envoyé de recette." />
+            <RecipeGrid recipes={recipes.filter((r) => r.creatorId !== meId)} filter={filter} empty="Clara ne vous a pas encore envoyé de recette" />
           </RecipeSection>
           <RecipeSection title="Mes recettes" Icon={UserRound}>
-            <RecipeGrid recipes={recipes.filter((r) => r.creatorId === meId)} filter={filter} empty="Vous n'avez pas encore créé de recette." />
+            <RecipeGrid recipes={recipes.filter((r) => r.creatorId === meId)} filter={filter} empty="Vous n’avez pas encore créé de recette" />
           </RecipeSection>
         </>
       )}
@@ -132,9 +133,9 @@ function FilterBar({ recipes, value, onChange }: { recipes: Recipe[]; value: Fil
 }
 
 function RecipeGrid({ recipes, filter, empty }: { recipes: Recipe[]; filter: Filter; empty: string }) {
-  if (recipes.length === 0) return <p className="text-sm text-slate-500">{empty}</p>;
+  if (recipes.length === 0) return <Empty icon={ChefHat} title={empty} compact />;
   const shown = filter === 'ALL' ? recipes : recipes.filter((r) => r.category === filter);
-  if (shown.length === 0) return <p className="text-sm text-slate-500">Aucune recette dans cette catégorie.</p>;
+  if (shown.length === 0) return <Empty icon={UtensilsCrossed} title="Aucune recette dans cette catégorie" compact />;
   return (
     <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
       {shown.map((r) => (

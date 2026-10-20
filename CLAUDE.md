@@ -60,6 +60,7 @@ frontend/src/
   lib/image.ts     toSquareJpeg (avatar 256×256) et toCoverJpeg (photo de recette 4:3, 800×600) avant envoi
   lib/authImage.ts useAuthImage(path, version) : images protégées chargées en blob avec le token (avatars, photos de recette), cache par version
   lib/gauge.ts     useGaugePop(full) + gaugeStyle(couleur) : bulle de jauge remplie (classes `.gauge-full` / `.gauge-pop` de globals.css)
+  lib/cn.ts        cn(...) = twMerge(clsx(...))
   lib/types.ts     types partagés, MEAL_LABELS, portionMacros, sumMacros, todayKey, bmi/bmiCategory
   components/Header.tsx
   components/WeightChart.tsx   courbe de poids SVG (cabinet en vert, maison en lilas pointillé ; réticule + infobulle)
@@ -80,6 +81,7 @@ frontend/src/
   components/RecipePhoto.tsx   photo de recette (ou aplat à la toque)
   components/DayJournal.tsx    journal du jour regroupé par repas ; recette consommée = encart (total, barre P/G/L, ingrédients dépliables) ; `compact` : version allégée de la fiche patient (lignes simples, recette = ligne à la toque dépliable)
   components/Avatar.tsx        photo de profil chargée en blob avec le token (cache par id + avatarUpdatedAt), initiales sinon
+  components/Empty.tsx         état vide (icône sur tuiles en éventail, titre, aide, actions ; `compact` dans une carte) — inspiré de 21st.dev ; journal, historique, recettes, courses, discussions, patients
 ```
 
 ## Conventions à respecter
