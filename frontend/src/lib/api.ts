@@ -12,11 +12,13 @@ export const socketUrl = API_BASE_URL;
 export class ApiError extends Error {
   status: number;
   code?: string;
+  data?: any; // corps JSON de la réponse (ex. `field` du champ en erreur)
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, data?: any) {
     super(message);
     this.status = status;
     this.code = code;
+    this.data = data;
   }
 }
 
@@ -50,7 +52,7 @@ export async function apiFetch<T = any>(path: string, options: ApiFetchOptions =
       clearSession();
       if (window.location.pathname !== '/login') window.location.href = '/login';
     }
-    throw new ApiError(data?.error || `Erreur HTTP ${res.status}`, res.status, data?.code);
+    throw new ApiError(data?.error || `Erreur HTTP ${res.status}`, res.status, data?.code, data);
   }
 
   return data as T;

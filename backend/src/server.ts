@@ -75,12 +75,22 @@ function parseDay(value: unknown): Date | null {
 
 const param = (req: Request, name: string) => String(req.params[name] ?? '');
 
-// Mapping d'un produit Open Food Facts vers un Food (null si pas de valeur énergétique)
+// Nom de remplacement posé par les modérateurs d'Open Food Facts sur les fiches obsolètes ou douteuses
+// (ex. « Code-barres inexistant et/ou fiche incomplète, obsolète ou en doublon »)
+const OFF_PLACEHOLDER = /code-barres inexistant|fiche incompl|obsol[eè]te|en doublon/i;
+const OFF_NAME_FIELDS = ['product_name_fr', 'product_name', 'abbreviated_product_name_fr', 'product_name_en', 'abbreviated_product_name'];
+const OFF_SEARCH_FIELDS = ['code', 'brands', 'nutriments', 'obsolete', ...OFF_NAME_FIELDS].join(',');
+
+// Mapping d'un produit Open Food Facts vers un Food (null si pas de valeur énergétique ni de nom utilisable).
+// Fiche obsolète : on garde un autre nom de la fiche que le texte des modérateurs, et `obsolete` le signale.
 function offProductToFood(p: any, barcode: string): Prisma.FoodCreateInput | null {
   const n = p?.nutriments ?? {};
   const kcal = Number(n['energy-kcal_100g']);
   if (!Number.isFinite(kcal)) return null;
-  const name = String(p.product_name_fr || p.product_name || 'Produit inconnu');
+  const names = OFF_NAME_FIELDS.map((f) => (typeof p?.[f] === 'string' ? p[f].trim() : '')).filter(Boolean);
+  const name = names.find((x) => !OFF_PLACEHOLDER.test(x));
+  if (!name) return null;
+  const obsolete = p.obsolete === 'on' || p.obsolete === true || names.some((x) => OFF_PLACEHOLDER.test(x));
   // brands : chaîne "a, b" (API produit) ou tableau (API de recherche)
   const brand = Array.isArray(p.brands) ? p.brands.join(', ') || null : p.brands ? String(p.brands) : null;
   return {
@@ -89,6 +99,7 @@ function offProductToFood(p: any, barcode: string): Prisma.FoodCreateInput | nul
     brand,
     searchName: normalizeSearch(`${name} ${brand ?? ''}`),
     source: 'OPEN_FOOD_FACTS',
+    obsolete,
     calories: kcal,
     proteins: Number(n.proteins_100g) || 0,
     carbs: Number(n.carbohydrates_100g) || 0,
@@ -334,11 +345,11 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
     try {
       // API de recherche Open Food Facts (search-a-licious) : l'ancien /cgi/search.pl répond 503
       const data = await fetchJson(
-        `https://search.openfoodfacts.org/search?q=${encodeURIComponent(query)}&langs=fr&page_size=10&fields=code,product_name,product_name_fr,brands,nutriments`
+        `https://search.openfoodfacts.org/search?q=${encodeURIComponent(query)}&langs=fr&page_size=10&fields=${OFF_SEARCH_FIELDS}`
       );
       const knownIds = new Set(foods.map((f) => f.id));
       for (const p of data.hits ?? []) {
-        if (!p.code || !p.product_name) continue;
+        if (!p.code) continue;
         let food = await prisma.food.findUnique({ where: { barcode: String(p.code) } });
         if (!food) {
           const foodData = offProductToFood(p, String(p.code));
@@ -357,6 +368,63 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
   }
 
   return res.json(foods.slice(0, 20));
+});
+
+// Produit saisi à la main depuis l'emballage (code-barres introuvable en base et sur Open Food Facts).
+// Valeurs pour 100 g de l'étiquette nutritionnelle ; partagé avec les autres utilisateurs (prochains scans du même code).
+app.post('/api/foods', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const body = req.body ?? {};
+  const barcode = typeof body.barcode === 'string' ? body.barcode.replace(/\s/g, '') : '';
+  const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
+  const brand = typeof body.brand === 'string' && body.brand.trim() ? body.brand.trim().slice(0, 80) : null;
+  if (!/^\d{8,14}$/.test(barcode)) return res.status(400).json({ error: 'Code-barres invalide (8 à 14 chiffres).' });
+  if (!name) return res.status(400).json({ error: 'Le nom du produit est obligatoire.' });
+
+  // Nombre ≥ 0 et ≤ max ; null si facultatif et vide
+  const num = (key: string, max: number, optional = false) => {
+    const v = body[key];
+    if (optional && (v === null || v === undefined || v === '')) return null;
+    const x = Number(v);
+    return Number.isFinite(x) && x >= 0 && x <= max ? x : undefined;
+  };
+  const values = {
+    calories: num('calories', 900),
+    proteins: num('proteins', 100),
+    carbs: num('carbs', 100),
+    fats: num('fats', 100),
+    fiber: num('fiber', 100, true),
+    saturatedFat: num('saturatedFat', 100, true),
+    sugars: num('sugars', 100, true),
+    salt: num('salt', 100, true),
+  };
+  const invalid = Object.entries(values).find(([, v]) => v === undefined);
+  if (invalid) return res.status(400).json({ error: 'Valeur nutritionnelle invalide.', field: invalid[0] });
+  const v = values as { [K in keyof typeof values]: number | null };
+  if (v.proteins! + v.carbs! + v.fats! + (v.fiber ?? 0) > 100.5) return res.status(400).json({ error: 'Protéines + glucides + lipides + fibres dépassent 100 g pour 100 g.' });
+  if (v.saturatedFat !== null && v.saturatedFat > v.fats!) return res.status(400).json({ error: 'Les acides gras saturés ne peuvent pas dépasser les lipides.', field: 'saturatedFat' });
+  if (v.sugars !== null && v.sugars > v.carbs!) return res.status(400).json({ error: 'Les sucres ne peuvent pas dépasser les glucides.', field: 'sugars' });
+
+  if (await prisma.food.findUnique({ where: { barcode } })) return res.status(409).json({ error: 'Ce code-barres est déjà connu : relancez le scan.' });
+  const food = await prisma.food.create({
+    data: {
+      barcode,
+      name,
+      brand,
+      searchName: normalizeSearch(`${name} ${brand ?? ''}`),
+      source: 'CUSTOM',
+      createdBy: { connect: { id: me.id } },
+      calories: v.calories!,
+      proteins: v.proteins!,
+      carbs: v.carbs!,
+      fats: v.fats!,
+      fiber: v.fiber ?? 0,
+      saturatedFat: v.saturatedFat,
+      sugars: v.sugars,
+      salt: v.salt,
+    },
+  });
+  return res.status(201).json(food);
 });
 
 // ---------------------------------------------------------------------------
@@ -1789,6 +1857,23 @@ async function backfillSearchNames() {
   if (foods.length) console.log(`searchName calculé pour ${foods.length} aliments.`);
 }
 backfillSearchNames().catch((e) => console.error('Backfill searchName :', e));
+
+// Produits Open Food Facts mis en cache avec le nom de remplacement des modérateurs (avant `obsolete`) :
+// on relit la fiche pour retrouver un vrai nom et marquer le produit obsolète.
+async function repairPlaceholderFoods() {
+  const foods = await prisma.food.findMany({ where: { source: 'OPEN_FOOD_FACTS', obsolete: false }, select: { id: true, name: true, barcode: true } });
+  let repaired = 0;
+  for (const f of foods.filter((x) => OFF_PLACEHOLDER.test(x.name) && x.barcode)) {
+    const data = await fetchJson(`https://fr.openfoodfacts.org/api/v2/product/${encodeURIComponent(f.barcode!)}.json`).catch(() => null);
+    const foodData = data?.status === 1 ? offProductToFood(data.product, f.barcode!) : null;
+    if (!foodData) continue;
+    const { barcode: _barcode, ...update } = foodData;
+    await prisma.food.update({ where: { id: f.id }, data: update });
+    repaired++;
+  }
+  if (repaired) console.log(`${repaired} produit(s) Open Food Facts obsolète(s) renommé(s).`);
+}
+repairPlaceholderFoods().catch((e) => console.error('Réparation des fiches Open Food Facts :', e));
 
 const PORT = Number(process.env.PORT) || 4000;
 httpServer.listen(PORT, () => {

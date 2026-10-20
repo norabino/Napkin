@@ -1,13 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CameraOff, Keyboard, Loader2, PackageSearch, RotateCcw, Search } from 'lucide-react';
+import { CameraOff, Keyboard, Loader2, PackageSearch, PencilLine, RotateCcw, Search, WifiOff } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { ScanError, isBarcode, startBarcodeScan, type ScanErrorCode } from '@/lib/barcode';
 import type { Food } from '@/lib/types';
 import Empty from './Empty';
 
-type Status = { kind: 'starting' | 'scanning' } | { kind: 'looking'; code: string } | { kind: 'notfound'; code: string } | { kind: 'error'; code: ScanErrorCode };
+type Status =
+  | { kind: 'starting' | 'scanning' }
+  | { kind: 'looking'; code: string }
+  | { kind: 'notfound' | 'create' | 'offline'; code: string }
+  | { kind: 'error'; code: ScanErrorCode };
+
+const secondary = 'text-sm text-slate-300 border border-slate-700 hover:bg-slate-800 rounded-lg px-3 py-1.5 flex items-center gap-1.5';
 
 const ERRORS: Record<ScanErrorCode, string> = {
   insecure: 'La caméra n’est accessible qu’en HTTPS (ou sur localhost). Saisissez le code à la main.',
@@ -38,7 +44,8 @@ export default function BarcodeScanner({ onFound, onCancel }: { onFound: (food: 
       if (food) onFound(food);
       else setStatus({ kind: 'notfound', code });
     } catch {
-      setStatus({ kind: 'notfound', code });
+      // Panne réseau / serveur : ce n'est pas un produit introuvable, pas de création à la main
+      setStatus({ kind: 'offline', code });
     }
   };
 
@@ -108,20 +115,40 @@ export default function BarcodeScanner({ onFound, onCancel }: { onFound: (food: 
           action={
             <>
               <button
-                onClick={() => setAttempt((n) => n + 1)}
+                onClick={() => setStatus({ kind: 'create', code: status.code })}
                 className="text-sm font-medium bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg px-3 py-1.5 flex items-center gap-1.5"
               >
-                <RotateCcw className="w-4 h-4" /> Scanner un autre produit
+                <PencilLine className="w-4 h-4" /> Créer le produit
               </button>
-              <button onClick={onCancel} className="text-sm text-slate-300 border border-slate-700 hover:bg-slate-800 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
+              <button onClick={() => setAttempt((n) => n + 1)} className={secondary}>
+                <RotateCcw className="w-4 h-4" /> Scanner un autre
+              </button>
+              <button onClick={onCancel} className={secondary}>
                 <Search className="w-4 h-4" /> Chercher par nom
               </button>
             </>
           }
         >
-          Le code {status.code} n’est ni dans la base ni sur Open Food Facts.
+          Le code {status.code} n’est ni dans la base ni sur Open Food Facts. Vous pouvez le créer à partir de l’étiquette nutritionnelle de l’emballage.
         </Empty>
       )}
+
+      {status.kind === 'offline' && (
+        <Empty
+          icon={WifiOff}
+          title="Recherche impossible"
+          compact
+          action={
+            <button onClick={() => lookUp(status.code)} className={secondary}>
+              <RotateCcw className="w-4 h-4" /> Réessayer
+            </button>
+          }
+        >
+          Le serveur ou Open Food Facts ne répond pas pour le code {status.code}.
+        </Empty>
+      )}
+
+      {status.kind === 'create' && <CustomFoodForm barcode={status.code} onCreated={onFound} onCancel={() => setStatus({ kind: 'notfound', code: status.code })} />}
 
       {status.kind === 'error' && (
         <Empty icon={CameraOff} title="Caméra indisponible" compact>
@@ -129,7 +156,7 @@ export default function BarcodeScanner({ onFound, onCancel }: { onFound: (food: 
         </Empty>
       )}
 
-      {status.kind !== 'looking' && (
+      {status.kind !== 'looking' && status.kind !== 'create' && (
         <form onSubmit={submitManual} className="flex gap-2 mt-auto">
           <div className="relative flex-1">
             <Keyboard className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
@@ -149,5 +176,97 @@ export default function BarcodeScanner({ onFound, onCancel }: { onFound: (food: 
         </form>
       )}
     </div>
+  );
+}
+
+// Champs de l'étiquette nutritionnelle européenne, dans son ordre (valeurs pour 100 g)
+const LABEL_FIELDS = [
+  { key: 'calories', label: 'Énergie', unit: 'kcal', required: true },
+  { key: 'fats', label: 'Matières grasses', unit: 'g', required: true },
+  { key: 'saturatedFat', label: 'dont acides gras saturés', unit: 'g', sub: true },
+  { key: 'carbs', label: 'Glucides', unit: 'g', required: true },
+  { key: 'sugars', label: 'dont sucres', unit: 'g', sub: true },
+  { key: 'fiber', label: 'Fibres alimentaires', unit: 'g' },
+  { key: 'proteins', label: 'Protéines', unit: 'g', required: true },
+  { key: 'salt', label: 'Sel', unit: 'g' },
+] as const;
+type LabelKey = (typeof LABEL_FIELDS)[number]['key'];
+
+const inputClass = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500';
+
+// Produit introuvable : saisie depuis l'emballage (POST /api/foods), mémorisé avec son code-barres
+export function CustomFoodForm({ barcode, onCreated, onCancel }: { barcode: string; onCreated: (food: Food) => void; onCancel: () => void }) {
+  const [name, setName] = useState('');
+  const [brand, setBrand] = useState('');
+  const [values, setValues] = useState<Record<LabelKey, string>>({ calories: '', fats: '', saturatedFat: '', carbs: '', sugars: '', fiber: '', proteins: '', salt: '' });
+  const [error, setError] = useState<{ message: string; field?: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const numbers = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim() === '' ? null : Number(v.replace(',', '.'))]));
+      onCreated(await apiFetch<Food>('/api/foods', { method: 'POST', body: { barcode, name, brand, ...numbers } }));
+    } catch (err: any) {
+      setError({ message: err.message, field: err.data?.field });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <div>
+        <h3 className="font-semibold text-slate-100">Nouveau produit</h3>
+        <p className="text-xs text-slate-400">Code-barres {barcode} · recopiez l’étiquette nutritionnelle de l’emballage (pour 100 g).</p>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <label className="block text-xs text-slate-400 space-y-1">
+          <span>Nom du produit *</span>
+          <input required autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="ex : Barre céréales chocolat" className={inputClass} />
+        </label>
+        <label className="block text-xs text-slate-400 space-y-1">
+          <span>Marque</span>
+          <input maxLength={80} value={brand} onChange={(e) => setBrand(e.target.value)} className={inputClass} />
+        </label>
+      </div>
+
+      <fieldset className="rounded-lg border border-slate-800 divide-y divide-slate-800">
+        <legend className="sr-only">Valeurs nutritionnelles pour 100 g</legend>
+        {LABEL_FIELDS.map((f) => (
+          <label key={f.key} className={`flex items-center justify-between gap-3 px-3 py-1.5 text-sm ${'sub' in f ? 'pl-7 text-slate-400' : 'text-slate-200'}`}>
+            <span>
+              {f.label}
+              {'required' in f && <span className="text-emerald-400"> *</span>}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <input
+                inputMode="decimal"
+                required={'required' in f}
+                aria-invalid={error?.field === f.key}
+                value={values[f.key]}
+                onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                className={`w-20 bg-slate-950 border rounded-lg px-2 py-1 text-right tabular-nums text-slate-100 focus:outline-none focus:border-emerald-500 ${
+                  error?.field === f.key ? 'border-rose-500' : 'border-slate-800'
+                }`}
+              />
+              <span className="w-8 text-xs text-slate-500">{f.unit}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+
+      {error && <p className="text-xs text-rose-400">{error.message}</p>}
+      <div className="flex gap-2">
+        <button disabled={saving} className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg py-2 text-sm flex items-center justify-center gap-1.5 disabled:opacity-50">
+          {saving && <Loader2 className="w-4 h-4 animate-spin" />} Enregistrer le produit
+        </button>
+        <button type="button" onClick={onCancel} className="text-sm text-slate-400 px-3">
+          Annuler
+        </button>
+      </div>
+    </form>
   );
 }

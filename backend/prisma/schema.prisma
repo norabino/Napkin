@@ -137,6 +137,8 @@ model Food {
   searchName  String     @default("")
   brand       String?
   source      FoodSource @default(CIQUAL)
+  // Fiche Open Food Facts marquée obsolète (produit retiré de la vente) : valeurs à vérifier sur l'emballage
+  obsolete    Boolean    @default(false)
 
   calories    Float
   proteins    Float      @default(0)

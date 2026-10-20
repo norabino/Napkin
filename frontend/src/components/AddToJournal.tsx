@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, ChefHat, Clock, CornerDownLeft, Loader2, Plus, ScanBarcode, Search, SearchX, Utensils, X } from 'lucide-react';
+import { ArrowLeft, ChefHat, Clock, CornerDownLeft, Loader2, PackageSearch, PencilLine, Plus, ScanBarcode, Search, SearchX, TriangleAlert, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { isBarcode } from '@/lib/barcode';
-import BarcodeScanner from './BarcodeScanner';
+import BarcodeScanner, { CustomFoodForm } from './BarcodeScanner';
 import Empty from './Empty';
 import {
   MEAL_LABELS,
@@ -165,8 +165,9 @@ function pushRecent(food: Food) {
 type FoodGroup = { label: string; foods: Food[] };
 function groupFoods(results: Food[]): FoodGroup[] {
   const groups: FoodGroup[] = [
-    { label: 'Aliments génériques (CIQUAL)', foods: results.filter((f) => f.source !== 'OPEN_FOOD_FACTS') },
+    { label: 'Aliments génériques (CIQUAL)', foods: results.filter((f) => f.source !== 'OPEN_FOOD_FACTS' && f.source !== 'CUSTOM') },
     { label: 'Produits du commerce (Open Food Facts)', foods: results.filter((f) => f.source === 'OPEN_FOOD_FACTS') },
+    { label: 'Produits saisis à la main', foods: results.filter((f) => f.source === 'CUSTOM') },
   ];
   return groups.filter((g) => g.foods.length > 0);
 }
@@ -180,6 +181,7 @@ export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useState(0);
   const [scanning, setScanning] = useState(false);
+  const [creating, setCreating] = useState<string | null>(null); // code-barres tapé, introuvable : saisie à la main
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
@@ -255,6 +257,7 @@ export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
             onChange={(e) => {
               setQuery(e.target.value);
               setScanning(false);
+              setCreating(null);
             }}
             onKeyDown={onKeyDown}
             className={`${field} pl-9 pr-9`}
@@ -263,7 +266,10 @@ export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
         </div>
         <button
           type="button"
-          onClick={() => setScanning((v) => !v)}
+          onClick={() => {
+            setScanning((v) => !v);
+            setCreating(null);
+          }}
           aria-pressed={scanning}
           aria-label="Scanner un code-barres"
           title="Scanner un code-barres"
@@ -274,7 +280,11 @@ export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
           <ScanBarcode className="w-5 h-5" />
         </button>
       </div>
-      {scanning ? (
+      {creating ? (
+        <div className="flex-1 overflow-y-auto p-3">
+          <CustomFoodForm barcode={creating} onCreated={choose} onCancel={() => setCreating(null)} />
+        </div>
+      ) : scanning ? (
         <BarcodeScanner
           onFound={choose}
           onCancel={() => {
@@ -285,7 +295,23 @@ export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
       ) : (
         <>
           <div ref={list} id="food-search-list" role="listbox" aria-label="Aliments" className="flex-1 overflow-y-auto px-3 pb-3">
-            {searching && !loading && results.length === 0 ? (
+            {searching && !loading && results.length === 0 && isBarcode(query.trim()) ? (
+              <Empty
+                icon={PackageSearch}
+                title="Produit introuvable"
+                compact
+                action={
+                  <button
+                    onClick={() => setCreating(query.replace(/\s/g, ''))}
+                    className="text-sm font-medium bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-lg px-3 py-1.5 flex items-center gap-1.5"
+                  >
+                    <PencilLine className="w-4 h-4" /> Créer le produit
+                  </button>
+                }
+              >
+                Ce code-barres n’est ni dans la base ni sur Open Food Facts. Vous pouvez le créer à partir de l’étiquette nutritionnelle de l’emballage.
+              </Empty>
+            ) : searching && !loading && results.length === 0 ? (
               <Empty icon={SearchX} title="Aucun aliment trouvé" compact>
                 Essayez un mot plus court ou sans marque (ex : « yaourt » plutôt que « yaourt nature bio »).
               </Empty>
@@ -318,6 +344,7 @@ export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
                           <span className={`block text-sm truncate ${selected ? 'text-emerald-400' : 'text-slate-100'}`}>
                             {food.name}
                             {food.brand && <span className="text-xs text-slate-500"> · {food.brand}</span>}
+                            {food.obsolete && <span className="ml-1.5 text-[10px] uppercase tracking-wide text-amber-400">obsolète</span>}
                           </span>
                           <span className="block text-xs text-slate-400">
                             {food.calories} kcal · P {food.proteins} · G {food.carbs} · L {food.fats} (100 g)
@@ -345,6 +372,19 @@ export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
         </>
       )}
     </div>
+  );
+}
+
+// Avertissement sur la fiche d'un aliment : fiche Open Food Facts obsolète, ou produit saisi à la main
+export function FoodNotice({ food }: { food: Food }) {
+  if (!food.obsolete && food.source !== 'CUSTOM') return null;
+  return (
+    <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 flex gap-2">
+      <TriangleAlert className="w-4 h-4 shrink-0" />
+      {food.obsolete
+        ? 'Fiche marquée obsolète sur Open Food Facts (produit retiré de la vente ou recette modifiée) : vérifiez les valeurs sur l’emballage.'
+        : 'Produit saisi à la main depuis son emballage : valeurs non vérifiées.'}
+    </p>
   );
 }
 
@@ -380,6 +420,7 @@ function FoodQuantity({ day, food, onAdded }: { day: string; food: Food; onAdded
         <h3 className="font-semibold text-slate-100">{food.name}</h3>
         <p className="text-xs text-slate-400">{food.calories} kcal pour 100 g</p>
       </div>
+      <FoodNotice food={food} />
       <label className="block text-xs text-slate-400 space-y-1">
         <span>Quantité (g)</span>
         <input autoFocus inputMode="decimal" value={grams} onChange={(e) => setGrams(e.target.value)} className={field} />

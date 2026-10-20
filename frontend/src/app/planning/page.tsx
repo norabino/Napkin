@@ -8,7 +8,7 @@ import { ArrowLeft, CalendarDays, ChefHat, Copy, Loader2, ShoppingCart, Utensils
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { MEAL_LABELS, portionMacros, recipeTotals, todayKey, type Food, type MealType, type PlannedMeal, type Recipe } from '@/lib/types';
-import { FoodSearch, MacroPreview, RecipeList } from '@/components/AddToJournal';
+import { FoodNotice, FoodSearch, MacroPreview, RecipeList } from '@/components/AddToJournal';
 import { WeekGrid, WeekNav, mondayOf, parseKey } from '@/components/PlanningWeek';
 
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -196,6 +196,7 @@ function AddPlanned({ slot, onClose, onAdded }: { slot: Slot; onClose: () => voi
               <h3 className="font-semibold text-slate-100">{picked.kind === 'food' ? picked.food.name : picked.recipe.name}</h3>
               <p className="text-xs text-slate-400 first-letter:uppercase">{title}</p>
             </div>
+            {picked.kind === 'food' && <FoodNotice food={picked.food} />}
             <label className="block text-xs text-slate-400 space-y-1">
               <span>{picked.kind === 'food' ? 'Quantité (g)' : `Portions (la recette en fait ${picked.recipe.servings})`}</span>
               <input autoFocus inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={field} />

@@ -132,7 +132,8 @@ export interface Food {
   carbs: number;
   fats: number;
   fiber?: number | null; // g/100 g (0 si inconnu)
-  source: string;
+  source: string; // CIQUAL | OPEN_FOOD_FACTS | CUSTOM (saisi à la main depuis l'emballage)
+  obsolete?: boolean; // fiche Open Food Facts obsolète : valeurs à vérifier
   saturatedFat?: number | null;
   sugars?: number | null;
   salt?: number | null;
