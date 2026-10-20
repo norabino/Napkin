@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, ChefHat, Clock, CornerDownLeft, Loader2, PackageSearch, PencilLine, Plus, ScanBarcode, Search, SearchX, TriangleAlert, Utensils, X } from 'lucide-react';
+import { ArrowLeft, ChefHat, GlassWater, Clock, CornerDownLeft, Loader2, PackageSearch, PencilLine, Plus, ScanBarcode, Search, SearchX, TriangleAlert, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { isBarcode } from '@/lib/barcode';
 import BarcodeScanner, { CustomFoodForm } from './BarcodeScanner';
 import Empty from './Empty';
+import HydrationCard from './HydrationCard';
 import {
   MEAL_LABELS,
   RECIPE_CATEGORY_LABELS,
@@ -21,7 +22,7 @@ import {
   type Recipe,
 } from '@/lib/types';
 
-type Tab = 'foods' | 'recipes';
+type Tab = 'foods' | 'recipes' | 'water';
 type Picked = { kind: 'food'; food: Food } | { kind: 'recipe'; recipe: Recipe };
 
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -29,8 +30,19 @@ const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFracti
 const field = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500';
 
 // Journal du patient : bouton flottant « + » qui ouvre la recherche d'aliments et de recettes
-// à ajouter au journal du jour. Le panneau reste ouvert après un ajout (plusieurs saisies d'affilée).
-export default function AddToJournal({ day, onAdded }: { day: string; onAdded: (items: MealItem[]) => void }) {
+// à ajouter au journal du jour, et la saisie de l'hydratation. Le panneau reste ouvert après un ajout
+// (plusieurs saisies d'affilée).
+export default function AddToJournal({
+  day,
+  onAdded,
+  water,
+  onWaterChange,
+}: {
+  day: string;
+  onAdded: (items: MealItem[]) => void;
+  water: number | null;
+  onWaterChange: (liters: number | null) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('foods');
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -111,6 +123,7 @@ export default function AddToJournal({ day, onAdded }: { day: string; onAdded: (
                     [
                       ['foods', 'Aliments', Utensils],
                       ['recipes', 'Recettes', ChefHat],
+                      ['water', 'Hydratation', GlassWater],
                     ] as const
                   ).map(([key, label, Icon]) => (
                     <button
@@ -128,8 +141,12 @@ export default function AddToJournal({ day, onAdded }: { day: string; onAdded: (
                 </div>
                 {tab === 'foods' ? (
                   <FoodSearch onPick={(food) => setPicked({ kind: 'food', food })} />
-                ) : (
+                ) : tab === 'recipes' ? (
                   <RecipeList onPick={(recipe) => setPicked({ kind: 'recipe', recipe })} />
+                ) : (
+                  <div className="flex-1 overflow-y-auto">
+                    <HydrationCard liters={water} day={day} onChange={onWaterChange} className="bg-transparent border-0 rounded-none p-4" />
+                  </div>
                 )}
               </>
             )}

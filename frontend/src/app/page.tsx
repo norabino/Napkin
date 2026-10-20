@@ -3,13 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Loader2, RotateCcw, PieChart, Lightbulb, Utensils } from 'lucide-react';
+import { Flame, Loader2, RotateCcw, PieChart, Lightbulb, Utensils } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { getSession, updateSessionUser, useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import NutrientTracking from '@/components/NutrientTracking';
 import AddToJournal from '@/components/AddToJournal';
-import HydrationCard from '@/components/HydrationCard';
 import TransitCard from '@/components/TransitCard';
 import GlucoseCard from '@/components/GlucoseCard';
 import DayJournal from '@/components/DayJournal';
@@ -182,19 +181,20 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Cards de Macros */}
-      <section className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <MacroCard label="Calories" current={current.calories} target={targets.calories} unit="kcal" color="emerald-500" />
-        <MacroCard label="Protéines" current={current.proteins} target={targets.proteins} unit="g" color="blue-500" />
-        <MacroCard label="Glucides" current={current.carbs} target={targets.carbs} unit="g" color="amber-500" />
-        <MacroCard label="Lipides" current={current.fats} target={targets.fats} unit="g" color="rose-500" />
-        <MacroCard label="Fibres" current={current.fiber} target={targets.fiber} unit="g" color="sky-500" />
+      {/* Objectifs : les calories en bandeau (macro principale), puis les 4 macros */}
+      <section className="space-y-4">
+        <CaloriesCard current={current.calories} target={targets.calories} />
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <MacroCard label="Protéines" current={current.proteins} target={targets.proteins} unit="g" color="blue-500" />
+          <MacroCard label="Glucides" current={current.carbs} target={targets.carbs} unit="g" color="amber-500" />
+          <MacroCard label="Lipides" current={current.fats} target={targets.fats} unit="g" color="rose-500" />
+          <MacroCard label="Fibres" current={current.fiber} target={targets.fiber} unit="g" color="sky-500" />
+        </div>
       </section>
 
       {/* Section Camembert SVG */}
       <MacroPieSection current={current} targetCalories={targets.calories} targetFiber={targets.fiber} />
 
-      <HydrationCard liters={water} day={day} onChange={setWater} />
       <div className={`grid gap-6 ${user.tags.includes('DIABETES') ? 'lg:grid-cols-2' : ''}`}>
         <TransitCard transit={transit} day={day} onChange={setTransit} />
         {/* Relevé de glycémie : suivi du diabète (étiquette posée par Clara) */}
@@ -221,8 +221,8 @@ export default function Dashboard() {
         )}
       </section>
 
-      {/* Ajout d'aliments et de recettes : bouton flottant « + » */}
-      <AddToJournal day={day} onAdded={(added) => setItems((prev) => [...added, ...prev])} />
+      {/* Ajout d'aliments, de recettes et de l'hydratation : bouton flottant « + » */}
+      <AddToJournal day={day} onAdded={(added) => setItems((prev) => [...added, ...prev])} water={water} onWaterChange={setWater} />
     </div>
   );
 }
@@ -239,28 +239,34 @@ function MacroPieSection({
   const p = current?.proteins || 0;
   const c = current?.carbs || 0;
   const f = current?.fats || 0;
+  const fiber = current?.fiber || 0;
 
+  // Apport énergétique : 4 kcal/g (protéines, glucides), 9 kcal/g (lipides), 2 kcal/g (fibres, règlement UE 1169/2011)
   const pKcal = p * 4;
   const cKcal = c * 4;
   const fKcal = f * 9;
-  const consumedKcal = pKcal + cKcal + fKcal;
+  const fiberKcal = fiber * 2;
+  const consumedKcal = pKcal + cKcal + fKcal + fiberKcal;
   const target = targetCalories > 0 ? targetCalories : 2000;
 
   let pRatio = pKcal / target;
   let cRatio = cKcal / target;
   let fRatio = fKcal / target;
+  let fiberRatio = fiberKcal / target;
 
-  const totalRatio = pRatio + cRatio + fRatio;
+  const totalRatio = pRatio + cRatio + fRatio + fiberRatio;
   if (totalRatio > 1) {
     pRatio = pRatio / totalRatio;
     cRatio = cRatio / totalRatio;
     fRatio = fRatio / totalRatio;
+    fiberRatio = fiberRatio / totalRatio;
   }
 
   const pPct = Math.round(pRatio * 100);
   const cPct = Math.round(cRatio * 100);
   const fPct = Math.round(fRatio * 100);
-  const remainingPct = Math.max(0, 100 - (pPct + cPct + fPct));
+  const fiberPct = Math.round(fiberRatio * 100);
+  const remainingPct = Math.max(0, 100 - (pPct + cPct + fPct + fiberPct));
 
   const getSlicePath = (startAngle: number, endAngle: number) => {
     if (endAngle - startAngle >= 360) {
@@ -282,12 +288,7 @@ function MacroPieSection({
   const a1 = pRatio * 360;
   const a2 = a1 + cRatio * 360;
   const a3 = a2 + fRatio * 360;
-
-  // Anneau extérieur : fibres consommées / objectif (les fibres se comptent en grammes, pas en part de kcal)
-  const fiber = current?.fiber || 0;
-  const fiberRatio = targetFiber > 0 ? Math.min(fiber / targetFiber, 1) : 0;
-  const RING_R = 108;
-  const ringLength = 2 * Math.PI * RING_R;
+  const a4 = a3 + fiberRatio * 360;
 
   return (
     <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
@@ -297,25 +298,12 @@ function MacroPieSection({
 
       <div className="flex flex-col sm:flex-row items-center justify-around gap-6 pt-2">
         <div className="relative w-48 h-48 flex-shrink-0 flex items-center justify-center">
-          <svg viewBox="-12 -12 224 224" className="w-full h-full rounded-full overflow-hidden" aria-label="Répartition calorique et fibres">
-            <circle cx="100" cy="100" r={RING_R} fill="none" strokeWidth="6" className="stroke-slate-800" />
-            {fiberRatio > 0 && (
-              <circle
-                cx="100"
-                cy="100"
-                r={RING_R}
-                fill="none"
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeDasharray={`${ringLength * fiberRatio} ${ringLength}`}
-                transform="rotate(-90 100 100)"
-                className="stroke-sky-500"
-              />
-            )}
+          <svg viewBox="0 0 200 200" className="w-full h-full rounded-full overflow-hidden" aria-label="Répartition calorique : protéines, glucides, lipides et fibres">
             <circle cx="100" cy="100" r="100" className="fill-slate-800" />
             {pRatio > 0 && <path d={getSlicePath(0, a1)} className="fill-blue-500" />}
             {cRatio > 0 && <path d={getSlicePath(a1, a2)} className="fill-amber-500" />}
             {fRatio > 0 && <path d={getSlicePath(a2, a3)} className="fill-rose-500" />}
+            {fiberRatio > 0 && <path d={getSlicePath(a3, a4)} className="fill-sky-500" />}
           </svg>
 
           {consumedKcal === 0 && (
@@ -355,23 +343,24 @@ function MacroPieSection({
 
           <div className="p-3 bg-slate-950/60 rounded-lg border border-slate-800/80">
             <div className="flex items-center gap-2 mb-1">
-              <span className="w-3 h-3 rounded-full bg-slate-800 inline-block border border-slate-600" />
-              <span className="text-xs text-slate-400 font-medium">Restant</span>
+              <span className="w-3 h-3 rounded-full bg-sky-500 inline-block" />
+              <span className="text-xs text-slate-400 font-medium">Fibres</span>
             </div>
-            <span className="text-base font-bold text-slate-100">{remainingPct}%</span>
-            <span className="text-xs text-slate-500 block">{Math.max(0, target - Math.round(consumedKcal))} kcal</span>
+            <span className="text-base font-bold text-slate-100">{fiberPct}%</span>
+            <span className="text-xs text-slate-500 block">
+              {Math.round(fiberKcal)} kcal · {fiber.toLocaleString('fr-FR')} / {targetFiber} g
+            </span>
           </div>
 
           <div className="col-span-2 p-3 bg-slate-950/60 rounded-lg border border-slate-800/80 flex items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="w-3 h-3 rounded-full bg-sky-500 inline-block" />
-                <span className="text-xs text-slate-400 font-medium">Fibres (anneau)</span>
-              </div>
-              <span className="text-base font-bold text-slate-100">{fiber.toLocaleString('fr-FR')} g</span>
-              <span className="text-xs text-slate-500"> / {targetFiber} g</span>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-slate-800 inline-block border border-slate-600" />
+              <span className="text-xs text-slate-400 font-medium">Restant</span>
             </div>
-            <span className="text-xs text-slate-500">{Math.round(fiberRatio * 100)} % de l&apos;objectif</span>
+            <span>
+              <span className="text-base font-bold text-slate-100">{remainingPct}%</span>
+              <span className="text-xs text-slate-500"> · {Math.max(0, target - Math.round(consumedKcal))} kcal</span>
+            </span>
           </div>
         </div>
       </div>
@@ -388,6 +377,41 @@ interface MacroCardProps {
 }
 
 const BAR = { 'emerald-500': 'bg-emerald-500', 'blue-500': 'bg-blue-500', 'amber-500': 'bg-amber-500', 'rose-500': 'bg-rose-500', 'sky-500': 'bg-sky-500' };
+
+// Calories : macro principale, en bandeau pleine largeur au-dessus des 4 macros
+function CaloriesCard({ current, target }: { current: number; target: number }) {
+  const percentage = target > 0 ? Math.min(Math.round((current / target) * 100), 100) : 0;
+  const full = target > 0 && current >= target;
+  const { pop, onAnimationEnd } = useGaugePop(full);
+  const left = Math.round(target - current);
+
+  return (
+    <div
+      style={gaugeStyle('emerald-500')}
+      onAnimationEnd={onAnimationEnd}
+      className={`bg-slate-900 border border-slate-800 p-5 rounded-xl space-y-3 ${full ? 'gauge-full' : ''} ${pop ? 'gauge-pop' : ''}`}
+    >
+      <div className="flex flex-wrap justify-between items-end gap-x-6 gap-y-1">
+        <div>
+          <span className={`flex items-center gap-1.5 text-sm font-medium ${full ? 'text-slate-950' : 'text-slate-400'}`}>
+            <Flame className="w-4 h-4" /> Calories
+          </span>
+          <div className={`text-3xl font-bold tabular-nums ${full ? 'text-slate-950' : 'text-slate-100'}`}>
+            {current.toLocaleString('fr-FR')}{' '}
+            <span className={`text-sm font-normal ${full ? 'text-slate-950/80' : 'text-slate-400'}`}>/ {Math.round(target).toLocaleString('fr-FR')} kcal</span>
+          </div>
+        </div>
+        <div className={`text-right text-sm ${full ? 'text-slate-950' : 'text-slate-400'}`}>
+          <span className="font-semibold">{percentage}%</span>
+          <span className="block text-xs">{left >= 0 ? `reste ${left.toLocaleString('fr-FR')} kcal` : `${(-left).toLocaleString('fr-FR')} kcal au-delà de l’objectif`}</span>
+        </div>
+      </div>
+      <div className={`w-full h-3 rounded-full overflow-hidden ${full ? 'bg-slate-950/25' : 'bg-slate-950'}`}>
+        <div className={`h-full rounded-full ${full ? 'bg-slate-950/60' : 'bg-emerald-500'} transition-all duration-300`} style={{ width: `${percentage}%` }} />
+      </div>
+    </div>
+  );
+}
 
 // Bulle d'objectif : se colore entièrement (avec un « pop ») quand la jauge est remplie
 function MacroCard({ label, current, target, unit, color }: MacroCardProps) {

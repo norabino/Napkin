@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { GlassWater, Loader2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { hydrationLevel } from '@/lib/types';
 
 const SCALE = 2; // litres affichés sur la jauge (repères à 1 L et 1,5 L)
@@ -17,7 +18,18 @@ const TONE = {
 
 // Hydratation du jour. `day` fourni : le patient la saisit (pensé pour la fin de journée, modifiable) ;
 // sans `day` : lecture seule (fiche de Clara).
-export default function HydrationCard({ liters, day, onChange }: { liters: number | null; day?: string; onChange?: (l: number | null) => void }) {
+// `className` : surcharge de l'habillage (ex. sans carte dans le panneau « + » du journal).
+export default function HydrationCard({
+  liters,
+  day,
+  onChange,
+  className,
+}: {
+  liters: number | null;
+  day?: string;
+  onChange?: (l: number | null) => void;
+  className?: string;
+}) {
   const [draft, setDraft] = useState(toInput(liters));
   const [saving, setSaving] = useState(false);
   const level = hydrationLevel(liters);
@@ -49,7 +61,7 @@ export default function HydrationCard({ liters, day, onChange }: { liters: numbe
   const fill = Math.min((liters ?? 0) / SCALE, 1) * 100;
 
   return (
-    <section className="bg-slate-900 p-5 rounded-xl border border-slate-800">
+    <section className={cn('bg-slate-900 p-5 rounded-xl border border-slate-800', className)}>
       <div className="flex flex-wrap items-center gap-5">
         {/* Verre qui se remplit, repères à 1 L et 1,5 L */}
         <div className="relative w-12 h-20 rounded-b-xl rounded-t-sm border-2 border-sky-300/60 overflow-hidden shrink-0" aria-hidden>
