@@ -60,6 +60,7 @@ frontend/src/
   lib/image.ts     toSquareJpeg (avatar 256×256) et toCoverJpeg (photo de recette 4:3, 800×600) avant envoi
   lib/authImage.ts useAuthImage(path, version) : images protégées chargées en blob avec le token (avatars, photos de recette), cache par version
   lib/gauge.ts     useGaugePop(full) + gaugeStyle(couleur) : bulle de jauge remplie (classes `.gauge-full` / `.gauge-pop` de globals.css)
+  lib/barcode.ts   startBarcodeScan(video, onCode) → stop : BarcodeDetector natif, sinon @zxing/browser (chargé à la demande) ; à remplacer par @capacitor-mlkit/barcode-scanning dans l'appli mobile. Caméra : HTTPS ou localhost uniquement
   lib/cn.ts        cn(...) = twMerge(clsx(...))
   lib/types.ts     types partagés, MEAL_LABELS, portionMacros, sumMacros, todayKey, bmi/bmiCategory
   components/Header.tsx
@@ -70,13 +71,14 @@ frontend/src/
   components/NutrientTracking.tsx  jauges des nutriments suivis (plafond « max » / objectif « min »), patient et Clara
   components/NutritionSettingsPanel.tsx  fiche : répartition des macros, fibres, repères (surcharges par patient)
   components/AppointmentsPanel.tsx  RDV à double accord (proposer, accepter, refuser, autre date, annuler ; objectifs édités par Clara) ; dates choisies avec SlotPicker
+  components/BarcodeScanner.tsx  scan caméra d'un code-barres → `GET /api/foods/search?barcode=` (produit introuvable : réessayer / chercher par nom ; saisie manuelle du code en secours)
   components/SlotPicker.tsx    sélecteur de créneaux (inspiré de 21st.dev) : semaine → jour → créneau de 30 min, lun–ven 9 h–19 h (constantes `CABINET_*`, à valider avec Clara), créneaux pris barrés (`/api/appointments/busy`), « Autre horaire… » = saisie libre
   components/HistoryView.tsx   historique regroupé par semaine (moyennes kcal / eau), détail d'un jour au clic ; patient et fiche de Clara
   components/HydrationCard.tsx  carte hydratation (verre, appréciation) ; éditable sur le journal, lecture seule sur la fiche
   components/TransitCard.tsx    transit du jour (échelle de Bristol, 0 = pas de selles) ; éditable sur le journal, lecture seule sur la fiche
   components/GlucoseCard.tsx    relevés de glycémie du jour (g/L, moment, heure ; repères indicatifs `glucoseLevel`) ; journal si étiquette Diabète, fiche, détail de l'historique
   components/PlanningWeek.tsx  WeekNav, WeekGrid (7 jours × 4 repas ; sans callbacks : lecture seule), PatientPlanning (fiche de Clara), helpers mondayOf / addDays
-  components/AddToJournal.tsx  journal : bouton flottant « + » → panneau (portail) Aliments / Recettes, quantité ou portions + repas ; Ctrl/⌘+K l'ouvre sur les aliments ; exporte FoodSearch (palette : ↑/↓ + Entrée, groupes CIQUAL / Open Food Facts, « Récents » en localStorage `nutriapp_recent_foods`), RecipeList, MealSelect, MacroPreview (réutilisés par le planning)
+  components/AddToJournal.tsx  journal : bouton flottant « + » → panneau (portail) Aliments / Recettes, quantité ou portions + repas ; Ctrl/⌘+K l'ouvre sur les aliments ; exporte FoodSearch (palette : ↑/↓ + Entrée, groupes CIQUAL / Open Food Facts, « Récents » en localStorage `nutriapp_recent_foods`, bouton de scan de code-barres, code tapé = recherche `?barcode=`), RecipeList, MealSelect, MacroPreview (réutilisés par le planning)
   components/RecipeCard.tsx    carte recette des Discussions (lien « Voir ») ; exporte CategoryBadge et LogRecipeForm (« Ajouter à mon journal alimentaire »)
   components/AddToShopping.tsx AddRecipeToShopping (portions) / AddIngredientsToShopping (éditeur)
   components/RecipePhoto.tsx   photo de recette (ou aplat à la toque)

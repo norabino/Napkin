@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, ChefHat, Clock, CornerDownLeft, Loader2, Plus, Search, SearchX, Utensils, X } from 'lucide-react';
+import { ArrowLeft, ChefHat, Clock, CornerDownLeft, Loader2, Plus, ScanBarcode, Search, SearchX, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { isBarcode } from '@/lib/barcode';
+import BarcodeScanner from './BarcodeScanner';
 import Empty from './Empty';
 import {
   MEAL_LABELS,
@@ -177,6 +179,7 @@ export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
   const [recent, setRecent] = useState<Food[]>([]);
   const [loading, setLoading] = useState(false);
   const [active, setActive] = useState(0);
+  const [scanning, setScanning] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
@@ -223,7 +226,9 @@ export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        setResults(await apiFetch<Food[]>(`/api/foods/search?q=${encodeURIComponent(query.trim())}`));
+        // Un code-barres tapé (ou collé) est cherché comme tel
+        const q = query.trim();
+        setResults(await apiFetch<Food[]>(isBarcode(q) ? `/api/foods/search?barcode=${q.replace(/\s/g, '')}` : `/api/foods/search?q=${encodeURIComponent(q)}`));
       } catch (err: any) {
         toast.error(err.message);
       } finally {
@@ -235,81 +240,110 @@ export function FoodSearch({ onPick }: { onPick: (food: Food) => void }) {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="relative p-3">
-        <Search className="absolute left-6 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-        <input
-          ref={input}
-          type="text"
-          role="combobox"
-          aria-expanded={flat.length > 0}
-          aria-controls="food-search-list"
-          aria-activedescendant={flat.length > 0 ? `food-option-${active}` : undefined}
-          placeholder="Chercher un aliment (ex : poulet, riz, yaourt)…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={onKeyDown}
-          className={`${field} pl-9 pr-9`}
+      <div className="flex gap-2 p-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <input
+            ref={input}
+            type="text"
+            role="combobox"
+            aria-expanded={flat.length > 0}
+            aria-controls="food-search-list"
+            aria-activedescendant={flat.length > 0 ? `food-option-${active}` : undefined}
+            placeholder="Chercher un aliment (ex : poulet, riz, yaourt)…"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setScanning(false);
+            }}
+            onKeyDown={onKeyDown}
+            className={`${field} pl-9 pr-9`}
+          />
+          {loading && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-400 animate-spin" />}
+        </div>
+        <button
+          type="button"
+          onClick={() => setScanning((v) => !v)}
+          aria-pressed={scanning}
+          aria-label="Scanner un code-barres"
+          title="Scanner un code-barres"
+          className={`shrink-0 w-10 rounded-lg border flex items-center justify-center transition-colors ${
+            scanning ? 'border-emerald-500 bg-emerald-500 text-slate-950' : 'border-slate-800 bg-slate-950 text-emerald-400 hover:border-emerald-500'
+          }`}
+        >
+          <ScanBarcode className="w-5 h-5" />
+        </button>
+      </div>
+      {scanning ? (
+        <BarcodeScanner
+          onFound={choose}
+          onCancel={() => {
+            setScanning(false);
+            input.current?.focus();
+          }}
         />
-        {loading && <Loader2 className="absolute right-6 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-400 animate-spin" />}
-      </div>
-      <div ref={list} id="food-search-list" role="listbox" aria-label="Aliments" className="flex-1 overflow-y-auto px-3 pb-3">
-        {searching && !loading && results.length === 0 ? (
-          <Empty icon={SearchX} title="Aucun aliment trouvé" compact>
-            Essayez un mot plus court ou sans marque (ex : « yaourt » plutôt que « yaourt nature bio »).
-          </Empty>
-        ) : !searching && flat.length === 0 ? (
-          <Empty icon={Search} title="Que voulez-vous ajouter ?" compact>
-            Tapez au moins 2 lettres. Les aliments choisis récemment apparaîtront ici.
-          </Empty>
-        ) : (
-          groups.map((group) => (
-            <div key={group.label} role="group" aria-label={group.label} className="pb-2">
-              <p className="sticky top-0 z-10 bg-slate-900 px-1 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
-                {group.label === 'Récents' && <Clock className="w-3 h-3" />} {group.label}
-              </p>
-              {group.foods.map((food) => {
-                const index = flat.indexOf(food);
-                const selected = index === active;
-                return (
-                  <button
-                    key={food.id}
-                    id={`food-option-${index}`}
-                    data-index={index}
-                    role="option"
-                    aria-selected={selected}
-                    tabIndex={-1}
-                    onClick={() => choose(food)}
-                    onMouseMove={() => setActive(index)}
-                    className={`w-full text-left py-2.5 px-2 rounded-lg flex items-center gap-3 ${selected ? 'bg-slate-800' : ''}`}
-                  >
-                    <span className="flex-1 min-w-0">
-                      <span className={`block text-sm truncate ${selected ? 'text-emerald-400' : 'text-slate-100'}`}>
-                        {food.name}
-                        {food.brand && <span className="text-xs text-slate-500"> · {food.brand}</span>}
-                      </span>
-                      <span className="block text-xs text-slate-400">
-                        {food.calories} kcal · P {food.proteins} · G {food.carbs} · L {food.fats} (100 g)
-                      </span>
-                    </span>
-                    {selected ? <CornerDownLeft className="w-4 h-4 text-emerald-400 shrink-0" /> : <Plus className="w-4 h-4 text-slate-600 shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          ))
-        )}
-      </div>
-      <div className="hidden sm:flex items-center gap-3 px-4 py-2 border-t border-slate-800 text-[11px] text-slate-500">
-        <span>
-          <Kbd>↑</Kbd> <Kbd>↓</Kbd> naviguer
-        </span>
-        <span>
-          <Kbd>Entrée</Kbd> choisir
-        </span>
-        <span>
-          <Kbd>Échap</Kbd> fermer
-        </span>
-      </div>
+      ) : (
+        <>
+          <div ref={list} id="food-search-list" role="listbox" aria-label="Aliments" className="flex-1 overflow-y-auto px-3 pb-3">
+            {searching && !loading && results.length === 0 ? (
+              <Empty icon={SearchX} title="Aucun aliment trouvé" compact>
+                Essayez un mot plus court ou sans marque (ex : « yaourt » plutôt que « yaourt nature bio »).
+              </Empty>
+            ) : !searching && flat.length === 0 ? (
+              <Empty icon={Search} title="Que voulez-vous ajouter ?" compact>
+                Tapez au moins 2 lettres. Les aliments choisis récemment apparaîtront ici.
+              </Empty>
+            ) : (
+              groups.map((group) => (
+                <div key={group.label} role="group" aria-label={group.label} className="pb-2">
+                  <p className="sticky top-0 z-10 bg-slate-900 px-1 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
+                    {group.label === 'Récents' && <Clock className="w-3 h-3" />} {group.label}
+                  </p>
+                  {group.foods.map((food) => {
+                    const index = flat.indexOf(food);
+                    const selected = index === active;
+                    return (
+                      <button
+                        key={food.id}
+                        id={`food-option-${index}`}
+                        data-index={index}
+                        role="option"
+                        aria-selected={selected}
+                        tabIndex={-1}
+                        onClick={() => choose(food)}
+                        onMouseMove={() => setActive(index)}
+                        className={`w-full text-left py-2.5 px-2 rounded-lg flex items-center gap-3 ${selected ? 'bg-slate-800' : ''}`}
+                      >
+                        <span className="flex-1 min-w-0">
+                          <span className={`block text-sm truncate ${selected ? 'text-emerald-400' : 'text-slate-100'}`}>
+                            {food.name}
+                            {food.brand && <span className="text-xs text-slate-500"> · {food.brand}</span>}
+                          </span>
+                          <span className="block text-xs text-slate-400">
+                            {food.calories} kcal · P {food.proteins} · G {food.carbs} · L {food.fats} (100 g)
+                          </span>
+                        </span>
+                        {selected ? <CornerDownLeft className="w-4 h-4 text-emerald-400 shrink-0" /> : <Plus className="w-4 h-4 text-slate-600 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))
+            )}
+          </div>
+          <div className="hidden sm:flex items-center gap-3 px-4 py-2 border-t border-slate-800 text-[11px] text-slate-500">
+            <span>
+              <Kbd>↑</Kbd> <Kbd>↓</Kbd> naviguer
+            </span>
+            <span>
+              <Kbd>Entrée</Kbd> choisir
+            </span>
+            <span>
+              <Kbd>Échap</Kbd> fermer
+            </span>
+          </div>
+        </>
+      )}
     </div>
   );
 }
