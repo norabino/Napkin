@@ -81,6 +81,13 @@ const OFF_PLACEHOLDER = /code-barres inexistant|fiche incompl|obsol[eè]te|en do
 const OFF_NAME_FIELDS = ['product_name_fr', 'product_name', 'abbreviated_product_name_fr', 'product_name_en', 'abbreviated_product_name'];
 const OFF_SEARCH_FIELDS = ['code', 'brands', 'nutriments', 'obsolete', ...OFF_NAME_FIELDS].join(',');
 
+// Aliments visibles par un utilisateur : toute la base publique, plus ses propres produits saisis à la main
+const visibleFoodWhere = (me: PublicUser): Prisma.FoodWhereInput => ({ OR: [{ source: { not: 'CUSTOM' } }, { createdById: me.id }] });
+
+// Aliment utilisable par `me` (ajout au journal, à une recette, au planning, à la liste de courses), sinon null
+const findVisibleFood = (me: PublicUser, id: unknown) =>
+  typeof id === 'string' ? prisma.food.findFirst({ where: { id, ...visibleFoodWhere(me) } }) : Promise.resolve(null);
+
 // Mapping d'un produit Open Food Facts vers un Food (null si pas de valeur énergétique ni de nom utilisable).
 // Fiche obsolète : on garde un autre nom de la fiche que le texte des modérateurs, et `obsolete` le signale.
 function offProductToFood(p: any, barcode: string): Prisma.FoodCreateInput | null {
@@ -301,12 +308,15 @@ app.get('/api/users/:id/avatar', requireAuth(), async (req, res) => {
 // Aliments (CIQUAL + Open Food Facts)
 // ---------------------------------------------------------------------------
 app.get('/api/foods/search', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const barcode = typeof req.query.barcode === 'string' ? req.query.barcode.trim() : '';
 
-  // 1. Recherche par code-barres
+  // 1. Recherche par code-barres : produit saisi à la main par l'utilisateur, puis base publique, puis Open Food Facts
   if (barcode) {
-    let food = await prisma.food.findUnique({ where: { barcode } });
+    let food =
+      (await prisma.food.findUnique({ where: { createdById_customBarcode: { createdById: me.id, customBarcode: barcode } } })) ??
+      (await prisma.food.findUnique({ where: { barcode } }));
     if (!food) {
       try {
         const data = await fetchJson(`https://fr.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json`);
@@ -327,15 +337,16 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
   // "Riz blanc, cuit"), puis seulement les sous-chaînes ("pasteurized") pour compléter.
   const tokens = searchTokens(query);
   if (tokens.length === 0) return res.json([]);
+  const visible = visibleFoodWhere(me);
   const wordStart = await prisma.food.findMany({
-    where: { AND: tokens.map((t) => ({ searchName: { contains: ' ' + t } })) },
+    where: { AND: [visible, ...tokens.map((t) => ({ searchName: { contains: ' ' + t } }))] },
     take: 200,
   });
   const substring =
     wordStart.length >= 20
       ? []
       : await prisma.food.findMany({
-          where: { AND: tokens.map((t) => ({ searchName: { contains: t } })), id: { notIn: wordStart.map((f) => f.id) } },
+          where: { AND: [visible, ...tokens.map((t) => ({ searchName: { contains: t } }))], id: { notIn: wordStart.map((f) => f.id) } },
           take: 20,
         });
   const foods = rankFoods([...wordStart, ...substring], query).slice(0, 20);
@@ -371,7 +382,7 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
 });
 
 // Produit saisi à la main depuis l'emballage (code-barres introuvable en base et sur Open Food Facts).
-// Valeurs pour 100 g de l'étiquette nutritionnelle ; partagé avec les autres utilisateurs (prochains scans du même code).
+// Valeurs pour 100 g de l'étiquette nutritionnelle ; privé : retrouvé par son auteur seul (recherche, prochains scans).
 app.post('/api/foods', requireAuth(), async (req, res) => {
   const me = currentUser(req);
   const body = req.body ?? {};
@@ -405,10 +416,13 @@ app.post('/api/foods', requireAuth(), async (req, res) => {
   if (v.saturatedFat !== null && v.saturatedFat > v.fats!) return res.status(400).json({ error: 'Les acides gras saturés ne peuvent pas dépasser les lipides.', field: 'saturatedFat' });
   if (v.sugars !== null && v.sugars > v.carbs!) return res.status(400).json({ error: 'Les sucres ne peuvent pas dépasser les glucides.', field: 'sugars' });
 
-  if (await prisma.food.findUnique({ where: { barcode } })) return res.status(409).json({ error: 'Ce code-barres est déjà connu : relancez le scan.' });
+  const existing =
+    (await prisma.food.findUnique({ where: { barcode } })) ??
+    (await prisma.food.findUnique({ where: { createdById_customBarcode: { createdById: me.id, customBarcode: barcode } } }));
+  if (existing) return res.status(409).json({ error: 'Ce code-barres est déjà connu : relancez le scan.' });
   const food = await prisma.food.create({
     data: {
-      barcode,
+      customBarcode: barcode,
       name,
       brand,
       searchName: normalizeSearch(`${name} ${brand ?? ''}`),
@@ -563,7 +577,7 @@ app.post('/api/logs/:date/items', requireAuth(), async (req, res) => {
     return res.status(400).json({ error: 'Type de repas invalide.' });
   }
 
-  const food = await prisma.food.findUnique({ where: { id: foodId }, select: { id: true } });
+  const food = await findVisibleFood(currentUser(req), foodId);
   if (!food) return res.status(404).json({ error: 'Aliment introuvable.' });
 
   const userId = currentUser(req).id;
@@ -1185,7 +1199,7 @@ app.post('/api/recipes', requireAuth(), async (req, res) => {
   const photo = req.body?.photo ? parseImage(req.body.photo) : null;
   if (req.body?.photo && !photo) return res.status(400).json({ error: 'Photo invalide (JPEG, PNG ou WebP, 500 Ko max).' });
 
-  const foundCount = await prisma.food.count({ where: { id: { in: parsed.map((i) => i.foodId) } } });
+  const foundCount = await prisma.food.count({ where: { id: { in: parsed.map((i) => i.foodId) }, ...visibleFoodWhere(currentUser(req)) } });
   if (foundCount !== new Set(parsed.map((i) => i.foodId)).size) {
     return res.status(400).json({ error: 'Un des ingrédients est introuvable.' });
   }
@@ -1365,7 +1379,7 @@ app.post('/api/shopping', requireAuth(), async (req, res) => {
   if (!Array.isArray(items) || items.length === 0 || items.length > 100) return res.status(400).json({ error: 'Articles invalides.' });
   const parsed = items.map((i: any) => ({ foodId: String(i?.foodId ?? ''), grams: toNumber(i?.grams) }));
   if (parsed.some((i) => !i.foodId || !(i.grams > 0 && i.grams <= 50000))) return res.status(400).json({ error: 'Chaque article doit avoir un aliment et une quantité > 0 g.' });
-  const found = await prisma.food.count({ where: { id: { in: parsed.map((i) => i.foodId) } } });
+  const found = await prisma.food.count({ where: { id: { in: parsed.map((i) => i.foodId) }, ...visibleFoodWhere(currentUser(req)) } });
   if (found !== new Set(parsed.map((i) => i.foodId)).size) return res.status(400).json({ error: 'Un des aliments est introuvable.' });
 
   await addToShopping(currentUser(req).id, parsed);
@@ -1447,7 +1461,7 @@ app.post('/api/planning', requireAuth(), async (req, res) => {
     if (!(portions > 0 && portions <= 20)) return res.status(400).json({ error: 'Nombre de portions invalide.' });
     data = { userId: me.id, date: day, mealType, name: recipe.name, recipeId: recipe.id, portions };
   } else {
-    const food = await prisma.food.findUnique({ where: { id: String(req.body?.foodId ?? '') }, select: { id: true, name: true } });
+    const food = await findVisibleFood(me, req.body?.foodId);
     if (!food) return res.status(404).json({ error: 'Aliment introuvable.' });
     const grams = toNumber(req.body?.grams);
     if (!(grams > 0 && grams <= 5000)) return res.status(400).json({ error: 'Quantité invalide.' });

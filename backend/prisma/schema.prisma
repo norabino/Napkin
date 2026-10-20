@@ -157,8 +157,11 @@ model Food {
   vitaminD     Float?    // µg
   calcium      Float?    // mg
 
-  createdById String?
-  createdBy   User?      @relation("UserCustomFoods", fields: [createdById], references: [id], onDelete: SetNull)
+  // Produit saisi à la main (source CUSTOM) : privé, visible par son seul auteur. Son code-barres est dans
+  // customBarcode (unique par auteur) et non dans barcode, réservé aux fiches publiques (CIQUAL, Open Food Facts).
+  createdById   String?
+  createdBy     User?      @relation("UserCustomFoods", fields: [createdById], references: [id], onDelete: SetNull)
+  customBarcode String?
 
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
@@ -170,6 +173,7 @@ model Food {
 
   @@index([name])
   @@index([barcode])
+  @@unique([createdById, customBarcode])
   @@map("foods")
 }
 
