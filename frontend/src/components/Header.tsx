@@ -11,6 +11,7 @@ import { clearSession, updateSessionUser, useSession } from '@/lib/session';
 import { disconnectSharedSocket, useSocketEvent } from '@/lib/socket';
 import type { User } from '@/lib/types';
 import Avatar from './Avatar';
+import NavMenu, { type NavMenuItem } from './NavMenu';
 
 export default function Header() {
   const router = useRouter();
@@ -53,24 +54,49 @@ export default function Header() {
   if (!user) return null;
 
   const home = user.role === 'DIETITIAN' ? '/diet-dashboard' : '/';
-  // Patient : Journal, Historique, Planning, Recettes, Liste de courses, Progression, Discussions ; Clara : Tableau de bord, Patients, Recettes, Discussions
-  const links: { href: string; label: string; Icon: typeof NotebookText; badge?: number }[] =
+  // Clara : Tableau de bord, Patients, Recettes, Discussions.
+  // Patient : Journal, menu déroulant « Mon suivi » (Historique, Planning, Recettes, Courses, Progression), Discussions.
+  type NavLink = { href: string; label: string; Icon: typeof NotebookText; badge?: number };
+  const discussions: NavLink = { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread };
+  const links: NavLink[] =
     user.role === 'DIETITIAN'
       ? [
           { href: home, label: 'Tableau de bord', Icon: LayoutDashboard },
           { href: '/patients', label: 'Patients', Icon: Users },
           { href: '/recipes', label: 'Recettes', Icon: ChefHat },
-          { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread },
+          discussions,
         ]
-      : [
-          { href: home, label: 'Journal', Icon: NotebookText },
-          { href: '/history', label: 'Historique', Icon: History },
-          { href: '/planning', label: 'Planning', Icon: CalendarDays },
-          { href: '/recipes', label: 'Recettes', Icon: ChefHat },
-          { href: '/shopping', label: 'Courses', Icon: ShoppingCart },
-          { href: '/progress', label: 'Progression', Icon: TrendingUp },
-          ...(archived ? [] : [{ href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread }]),
-        ];
+      : [{ href: home, label: 'Journal', Icon: NotebookText }];
+  const trailing: NavLink[] = user.role === 'PATIENT' && !archived ? [discussions] : [];
+  const patientMenu: NavMenuItem[] = [
+    { href: '/history', label: 'Historique', description: 'Vos journaux des jours passés', Icon: History },
+    { href: '/planning', label: 'Planning', description: 'Menus de la semaine', Icon: CalendarDays },
+    { href: '/recipes', label: 'Recettes', description: 'Les vôtres et celles de Clara', Icon: ChefHat },
+    { href: '/shopping', label: 'Liste de courses', description: 'À acheter et dans le panier', Icon: ShoppingCart },
+    { href: '/progress', label: 'Progression', description: 'Poids, pesées et activité', Icon: TrendingUp },
+  ];
+
+  const navLink = ({ href, label, Icon, badge }: NavLink) => {
+    const active = href === home ? pathname === href : pathname.startsWith(href);
+    return (
+      <Link
+        key={href}
+        href={href}
+        aria-current={active ? 'page' : undefined}
+        className={`relative flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg transition-colors ${
+          active ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+        }`}
+      >
+        <Icon className="w-4 h-4" />
+        <span className="hidden sm:inline">{label}</span>
+        {badge ? (
+          <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold rounded-full min-w-4 h-4 px-1 flex items-center justify-center" aria-label={`${badge} message(s) non lu(s)`}>
+            {badge}
+          </span>
+        ) : null}
+      </Link>
+    );
+  };
 
   // Le patient change sa photo en cliquant sur son avatar
   const changePhoto = async (file: File | undefined) => {
@@ -98,28 +124,10 @@ export default function Header() {
           NutriApp
         </Link>
         {loggedIn && (
-          <nav className="flex gap-1" aria-label="Navigation principale">
-            {links.map(({ href, label, Icon, badge }) => {
-              const active = href === home ? pathname === href : pathname.startsWith(href);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-current={active ? 'page' : undefined}
-                  className={`relative flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg transition-colors ${
-                    active ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span className="hidden sm:inline">{label}</span>
-                  {badge ? (
-                    <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold rounded-full min-w-4 h-4 px-1 flex items-center justify-center" aria-label={`${badge} message(s) non lu(s)`}>
-                      {badge}
-                    </span>
-                  ) : null}
-                </Link>
-              );
-            })}
+          <nav className="flex items-center gap-1" aria-label="Navigation principale">
+            {links.map(navLink)}
+            {user.role === 'PATIENT' && <NavMenu label="Mon suivi" items={patientMenu} />}
+            {trailing.map(navLink)}
           </nav>
         )}
       </div>
