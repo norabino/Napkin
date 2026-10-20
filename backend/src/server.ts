@@ -1664,6 +1664,29 @@ app.get('/api/appointments', requireAuth(), async (req, res) => {
   return res.json(appointments);
 });
 
+// Créneaux déjà pris dans l'agenda de Clara sur 7 jours à partir de `from` (ISO), pour le sélecteur de créneaux.
+// Anonyme : seulement la date et `own` (RDV du patient concerné : soi-même, ou `patientId` pour Clara).
+app.get('/api/appointments/busy', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const dietitian = me.role === 'DIETITIAN' ? me : await resolveCorrespondent(me, null);
+  const from = new Date(String(req.query.from ?? ''));
+  if (!dietitian) return res.json([]);
+  if (Number.isNaN(from.getTime())) return res.status(400).json({ error: 'Paramètre from invalide.' });
+
+  const ownId = me.role === 'PATIENT' ? me.id : typeof req.query.patientId === 'string' ? req.query.patientId : null;
+  const appointments = await prisma.appointment.findMany({
+    where: {
+      dietitianId: dietitian.id,
+      status: { in: ['PROPOSED', 'CONFIRMED'] },
+      patient: { status: 'ACTIVE' },
+      date: { gte: from, lt: new Date(from.getTime() + 7 * 24 * 3600 * 1000) },
+    },
+    select: { date: true, patientId: true },
+    orderBy: { date: 'asc' },
+  });
+  return res.json(appointments.map((a) => ({ date: a.date, own: a.patientId === ownId })));
+});
+
 // Nouvelle proposition : le patient propose à Clara, Clara propose à un patient (patientId)
 app.post('/api/appointments', requireAuth(), async (req, res) => {
   const me = currentUser(req);

@@ -6,12 +6,8 @@ import { CalendarCheck, CalendarClock, CalendarPlus, Check, Loader2, Repeat, Sav
 import { apiFetch } from '@/lib/api';
 import { useSocketEvent } from '@/lib/socket';
 import { formatAppointmentDate, type Appointment, type User } from '@/lib/types';
+import SlotPicker from './SlotPicker';
 
-// datetime-local attend "AAAA-MM-JJTHH:MM" en heure locale
-const localInputValue = (d: Date) => {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
 const isFuture = (a: Appointment) => new Date(a.date).getTime() > Date.now();
 const inputClass =
   'bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 outline-none [color-scheme:dark]';
@@ -208,7 +204,7 @@ function PendingCard({ appt, meId, otherName, onChange }: { appt: Appointment; m
     if (action === 'counter' && !date) return toast.error('Choisissez une date.');
     setBusy(true);
     try {
-      const body = action === 'counter' ? { action, date: new Date(date).toISOString(), notes } : { action };
+      const body = action === 'counter' ? { action, date, notes } : { action };
       onChange(await apiFetch<Appointment>(`/api/appointments/${appt.id}/respond`, { method: 'POST', body }));
       setCountering(false);
       toast.success(action === 'accept' ? 'Rendez-vous confirmé' : action === 'decline' ? 'Proposition refusée' : 'Nouvelle date proposée');
@@ -231,7 +227,7 @@ function PendingCard({ appt, meId, otherName, onChange }: { appt: Appointment; m
         <CancelButton appt={appt} onChange={onChange} label="Retirer ma proposition" />
       ) : countering ? (
         <div className="space-y-2">
-          <input type="datetime-local" value={date} min={localInputValue(new Date())} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+          <SlotPicker value={date} onChange={setDate} patientId={appt.patientId} />
           <input
             type="text"
             maxLength={1000}
@@ -279,7 +275,7 @@ function ProposeForm({ patientId, onCreated }: { patientId?: string; onCreated: 
     try {
       const appt = await apiFetch<Appointment>('/api/appointments', {
         method: 'POST',
-        body: { date: new Date(date).toISOString(), notes, patientId },
+        body: { date, notes, patientId },
       });
       onCreated(appt);
       setOpen(false);
@@ -306,10 +302,7 @@ function ProposeForm({ patientId, onCreated }: { patientId?: string; onCreated: 
 
   return (
     <form onSubmit={submit} className="space-y-2 bg-slate-950/60 border border-slate-800 rounded-lg p-3">
-      <label className="text-xs text-slate-400 block">
-        Date et heure
-        <input type="datetime-local" required value={date} min={localInputValue(new Date())} onChange={(e) => setDate(e.target.value)} className={`${inputClass} block mt-1`} />
-      </label>
+      <SlotPicker value={date} onChange={setDate} patientId={patientId} />
       <input
         type="text"
         maxLength={1000}
