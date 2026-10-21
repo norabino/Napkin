@@ -43,7 +43,8 @@ backend/
   seed.ts                comptes de test
   prisma/schema.prisma   modèles User (+ tags PatientTag[]), Activity, GlucoseReading, PlannedMeal, Food, DailyLog, MealItem, LoggedRecipe, Recipe, RecipeShare, ShoppingItem, RecipeIngredient, Message, Appointment, Notification, WeightEntry, PatientNote
 frontend/src/
-  app/page.tsx                 journal du jour du patient (/) : post-it, objectifs (bandeau Calories pleine largeur + 4 cartes protéines / glucides / lipides / fibres), camembert (P/G/L + fibres), transit, glycémie, suivi spécifique, journal ; ajout (aliments, recettes, hydratation) par le bouton « + »
+  app/page.tsx                 page d'accueil publique (/) : ScrollExpand plein écran (image de fond provisoire Unsplash), boutons « Créer un compte » / « Se connecter » (connecté : « Accéder à mon espace ») ; pas de header
+  app/journal/page.tsx         journal du jour du patient (/journal) : post-it, objectifs (bandeau Calories pleine largeur + 4 cartes protéines / glucides / lipides / fibres), camembert (P/G/L + fibres), transit, glycémie, suivi spécifique, journal ; ajout (aliments, recettes, hydratation) par le bouton « + »
   app/login, app/register      authentification (register écoute la validation en temps réel)
   app/diet-dashboard/page.tsx  tableau de bord de Clara : notifications, emploi du temps des RDV (Aujourd'hui / Cette semaine / À venir), patients en attente (NAP)
   app/patients/page.tsx        onglet Patients (Clara) : patients suivis, recherche (nom, email, étiquette, sans accents ni casse) → fiche ; dossier « Clients archivés » (dépliable)
@@ -85,6 +86,7 @@ frontend/src/
   components/RecipePhoto.tsx   photo de recette (ou aplat à la toque)
   components/DayJournal.tsx    journal du jour regroupé par repas ; recette consommée = encart (total, barre P/G/L, ingrédients dépliables) ; `compact` : version allégée de la fiche patient (lignes simples, recette = ligne à la toque dépliable)
   components/Avatar.tsx        photo de profil chargée en blob avec le token (cache par id + avatarUpdatedAt), initiales sinon
+  components/ScrollExpand.tsx  composant React Bits (@react-bits/ScrollExpand-JS-CSS) converti en TSX + ScrollExpand.css : cadre arrondi qui s'agrandit au défilement, encart (children) révélé à la fin
   components/Empty.tsx         état vide (icône sur tuiles en éventail, titre, aide, actions ; `compact` dans une carte) — inspiré de 21st.dev ; journal, historique, recettes, courses, discussions, patients
 ```
 
@@ -175,7 +177,7 @@ Ces points **priment sur l'état actuel** décrit plus haut. Cocher la Roadmap a
 
 Onglets : **Journal**, **Historique**, **Planning**, **Recettes**, **Liste de courses**, **Progression**, **Discussions** (masqué pour un patient archivé). Dans le header : Journal, menu déroulant « Mon suivi » (Historique → Progression), Discussions.
 
-- **Journal** (`/`) : fait (journal du jour, bouton « + », hydratation, RDV retirés de l'accueil).
+- **Accueil** (`/`) : page publique d'arrivée. **Journal** (`/journal`, accueil du patient connecté) : fait (journal du jour, bouton « + », hydratation, RDV retirés de l'accueil).
 - **Historique** : fait (onglet patient + section de la fiche).
 - **Recettes** et **Liste de courses** : faits.
 - **Progression** : faite.

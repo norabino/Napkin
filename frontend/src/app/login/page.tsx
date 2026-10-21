@@ -8,7 +8,7 @@ import { apiFetch } from '@/lib/api';
 import { setSession, useSession } from '@/lib/session';
 import type { User } from '@/lib/types';
 
-const homeFor = (user: User) => (user.role === 'DIETITIAN' ? '/diet-dashboard' : '/');
+const homeFor = (user: User) => (user.role === 'DIETITIAN' ? '/diet-dashboard' : '/journal');
 
 export default function LoginPage() {
   const router = useRouter();

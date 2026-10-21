@@ -52,7 +52,7 @@ export default function PatientPage() {
   useEffect(() => {
     if (!ready) return;
     if (!session) router.replace('/login');
-    else if (session.user.role !== 'DIETITIAN') router.replace('/');
+    else if (session.user.role !== 'DIETITIAN') router.replace('/journal');
   }, [ready, session, router]);
 
   const load = useCallback(async () => {

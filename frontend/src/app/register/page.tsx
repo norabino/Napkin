@@ -81,7 +81,7 @@ export default function RegisterPage() {
     try {
       const { user } = await apiFetch<{ user: User }>('/api/auth/me', { token: successData.token });
       setSession({ user, token: successData.token });
-      router.push('/');
+      router.push('/journal');
     } catch {
       router.push('/login');
     }

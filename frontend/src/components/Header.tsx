@@ -48,12 +48,13 @@ export default function Header() {
     updateSessionUser(fresh);
     setUnread(0);
     toast('Votre suivi diététique est terminé. Vous gardez votre journal, votre historique et vos recettes.', { icon: '🌿', duration: 10000 });
-    if (pathname.startsWith('/messages')) router.replace('/');
+    if (pathname.startsWith('/messages')) router.replace('/journal');
   });
 
-  if (!user) return null;
+  // La page d'accueil (/) est plein écran, sans navigation
+  if (!user || pathname === '/') return null;
 
-  const home = user.role === 'DIETITIAN' ? '/diet-dashboard' : '/';
+  const home = user.role === 'DIETITIAN' ? '/diet-dashboard' : '/journal';
   // Clara : Tableau de bord, Patients, Recettes, Discussions.
   // Patient : Journal, menu déroulant « Mon suivi » (Historique, Planning, Recettes, Courses, Progression), Discussions.
   type NavLink = { href: string; label: string; Icon: typeof NotebookText; badge?: number };
