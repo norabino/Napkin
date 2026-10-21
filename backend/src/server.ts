@@ -1265,6 +1265,24 @@ app.put('/api/recipes/:id/photo', requireAuth(), async (req, res) => {
   return res.json(await prisma.recipe.findUnique({ where: { id: param(req, 'id') }, include: recipeInclude }));
 });
 
+// « Apprendre la recette » (patient) : une recette que Clara lui a envoyée dans les Discussions
+// rejoint ses recettes (RecipeShare), indépendamment des messages ensuite. Idempotent.
+app.post('/api/recipes/:id/learn', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  const recipeId = param(req, 'id');
+  const sent = await prisma.message.findFirst({
+    where: { recipeId, receiverId: me.id, sender: { role: 'DIETITIAN' } },
+    select: { id: true },
+  });
+  if (!sent) return res.status(404).json({ error: 'Recette introuvable.' });
+  await prisma.recipeShare.upsert({
+    where: { recipeId_patientId: { recipeId, patientId: me.id } },
+    create: { recipeId, patientId: me.id },
+    update: {},
+  });
+  return res.json(await prisma.recipe.findUnique({ where: { id: recipeId }, include: recipeInclude }));
+});
+
 // Catégorie et/ou étiquettes (par son auteur seulement) : { category?, tags? }
 app.patch('/api/recipes/:id', requireAuth(), async (req, res) => {
   const data: Prisma.RecipeUpdateManyMutationInput = {};
@@ -1671,14 +1689,7 @@ app.post('/api/messages', requireAuth(), async (req, res) => {
     data: { senderId: me.id, receiverId: other.id, content, recipeId },
     include: messageInclude,
   });
-  // Le patient garde la recette reçue, indépendamment des messages
-  if (recipeId) {
-    await prisma.recipeShare.upsert({
-      where: { recipeId_patientId: { recipeId, patientId: other.id } },
-      create: { recipeId, patientId: other.id },
-      update: {},
-    });
-  }
+  // La recette n'entre dans les recettes du patient que s'il l'« apprend » (POST /api/recipes/:id/learn)
   // Aussi vers l'expéditeur : ses autres onglets restent à jour
   io.to(userRoom(other.id)).to(userRoom(me.id)).emit('new_message', message);
   return res.status(201).json(message);

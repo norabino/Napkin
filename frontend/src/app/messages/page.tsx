@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, CheckCheck, ChefHat, Loader2, MessagesSquare, Send, UserRound, X } from 'lucide-react';
+import { ArrowLeft, BookOpenCheck, CheckCheck, ChefHat, ExternalLink, Loader2, MessagesSquare, Send, UserRound, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
@@ -157,6 +157,15 @@ function ChatThread({ me, other }: { me: User; other: Person }) {
   const bottom = useRef<HTMLDivElement>(null);
   const isDietitian = me.role === 'DIETITIAN';
   const withParam = isDietitian ? `?with=${other.id}` : '';
+  // Patient : recettes déjà apprises (« Voir la recette » au lieu d'« Apprendre la recette »)
+  const [learned, setLearned] = useState<Set<string> | null>(null);
+
+  useEffect(() => {
+    if (isDietitian) return;
+    apiFetch<Recipe[]>('/api/recipes')
+      .then((recipes) => setLearned(new Set(recipes.map((r) => r.id))))
+      .catch(() => setLearned(new Set()));
+  }, [isDietitian]);
 
   const markRead = useCallback(() => {
     apiFetch('/api/messages/read', { method: 'POST', body: isDietitian ? { with: other.id } : {} }).catch(() => {});
@@ -257,7 +266,12 @@ function ChatThread({ me, other }: { me: User; other: Person }) {
                     }`}
                   >
                     {m.recipe ? (
-                      <RecipeCard recipe={m.recipe} canLog={!isDietitian} />
+                      <RecipeCard
+                        recipe={m.recipe}
+                        // Patient : la recette n'est consultable qu'une fois apprise
+                        actions={isDietitian ? undefined : <></>}
+                        footer={isDietitian ? undefined : <LearnRecipeButton recipe={m.recipe} learned={learned?.has(m.recipe.id) ?? false} />}
+                      />
                     ) : (
                       m.recipeId && <p className="text-xs italic opacity-80">Recette supprimée par Clara.</p>
                     )}
@@ -367,5 +381,39 @@ function RecipePicker({ disabled, onPick, onClose }: { disabled: boolean; onPick
         </ul>
       )}
     </div>
+  );
+}
+
+// « Apprendre la recette » : la recette envoyée par Clara rejoint l'onglet Recettes du patient,
+// puis sa vue détaillée s'ouvre. Déjà apprise : simple lien vers la vue détaillée.
+function LearnRecipeButton({ recipe, learned }: { recipe: Recipe; learned: boolean }) {
+  const router = useRouter();
+  const [saving, setSaving] = useState(false);
+  const cls = 'w-full text-sm font-semibold rounded-lg px-3 py-2 flex items-center justify-center gap-1.5';
+
+  if (learned) {
+    return (
+      <Link href={`/recipes/${recipe.id}`} className={`${cls} text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10`}>
+        <ExternalLink className="w-4 h-4" /> Voir la recette
+      </Link>
+    );
+  }
+
+  const learn = async () => {
+    setSaving(true);
+    try {
+      await apiFetch(`/api/recipes/${recipe.id}/learn`, { method: 'POST' });
+      toast.success('Recette ajoutée à vos recettes');
+      router.push(`/recipes/${recipe.id}`);
+    } catch (err: any) {
+      toast.error(err.message);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <button onClick={learn} disabled={saving} className={`${cls} bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60`}>
+      {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <BookOpenCheck className="w-4 h-4" />} Apprendre la recette
+    </button>
   );
 }

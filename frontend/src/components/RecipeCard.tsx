@@ -22,17 +22,17 @@ import {
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 
 // Carte d'une recette : ingrédients, valeurs totales et par portion.
-// Carte complète affichée dans les Discussions ; « Voir la recette » ouvre la vue détaillée.
-// `canLog` (patient) : bouton « Ajouter à mon journal alimentaire » (portions + repas, journal du jour).
+// Carte complète affichée dans les Discussions ; « Voir » ouvre la vue détaillée (remplacé par `actions`).
+// `footer` : contenu sous la carte (patient : bouton « Apprendre la recette »).
 // `onCategoryChange` (auteur de la recette) : la catégorie devient un sélecteur.
 export default function RecipeCard({
   recipe,
-  canLog = false,
+  footer,
   actions,
   onCategoryChange,
 }: {
   recipe: Recipe;
-  canLog?: boolean;
+  footer?: React.ReactNode;
   actions?: React.ReactNode;
   onCategoryChange?: (recipe: Recipe) => void;
 }) {
@@ -106,7 +106,7 @@ export default function RecipeCard({
         </details>
       )}
 
-      {canLog && <LogRecipeForm recipe={recipe} />}
+      {footer}
     </div>
   );
 }

@@ -78,7 +78,7 @@ export default function RecipesPage() {
       ) : (
         <>
           <RecipeSection title="Envoyées par Clara" Icon={Send}>
-            <RecipeGrid recipes={recipes.filter((r) => r.creatorId !== meId)} filter={filter} empty="Clara ne vous a pas encore envoyé de recette" />
+            <RecipeGrid recipes={recipes.filter((r) => r.creatorId !== meId)} filter={filter} empty="Aucune recette de Clara pour le moment : « Apprendre la recette » dans les Discussions l’ajoute ici" />
           </RecipeSection>
           <RecipeSection title="Mes recettes" Icon={UserRound}>
             <RecipeGrid recipes={recipes.filter((r) => r.creatorId === meId)} filter={filter} empty="Vous n’avez pas encore créé de recette" />
