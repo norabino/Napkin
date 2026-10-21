@@ -5,8 +5,8 @@ import { ChevronDown } from 'lucide-react';
 import ScrollExpand from '@/components/ScrollExpand';
 import { useSession } from '@/lib/session';
 
-// Image de fond provisoire (Unsplash) en attendant un visuel définitif
-const BACKGROUND = 'https://images.unsplash.com/photo-1768396002986-eecb928ec676?q=80&w=686&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D';
+// Porridge aux framboises posé dans l'herbe — photo Sheelah Brennan (Unsplash, licence Unsplash), 3840 px en WebP
+const BACKGROUND = '/accueil-framboise.webp';
 
 // Page d'accueil publique (/) : le cadre s'agrandit au défilement et révèle les boutons d'accès
 export default function Landing() {
@@ -19,10 +19,11 @@ export default function Landing() {
     <ScrollExpand
       className="!fixed inset-0 z-50 bg-slate-950"
       src={BACKGROUND}
-      alt="Bol de légumes frais"
+      alt="Bol de porridge aux framboises dans l'herbe"
       // Pas de défilement au-delà de l'agrandissement complet
       holdDistance={0}
-      title="NutriApp"
+      // Ombre renforcée : le titre passe sur le porridge, clair
+      title={<span style={{ textShadow: '0 2px 28px rgba(0,0,0,.85), 0 1px 4px rgba(0,0,0,.7)' }}>NutriApp</span>}
       scrollHint={
         <span className="inline-flex flex-col items-center gap-1">
           Faites défiler
@@ -30,7 +31,8 @@ export default function Landing() {
         </span>
       }
     >
-      <div className="flex max-w-xl flex-col items-center gap-6 text-white">
+      {/* Panneau sombre flouté : l'encart passe sur le bol, clair et texturé */}
+      <div className="flex max-w-xl flex-col items-center gap-6 rounded-3xl bg-black/50 px-6 py-8 text-white shadow-lg backdrop-blur-md sm:px-10">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-framboise.png" alt="" className="h-20 w-20 drop-shadow-lg" />
         <p className="text-4xl font-bold tracking-tight sm:text-5xl">NutriApp</p>

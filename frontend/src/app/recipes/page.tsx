@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
@@ -10,17 +10,20 @@ import { useSession } from '@/lib/session';
 import { RECIPE_CATEGORY_LABELS, recipeTotals, type Recipe, type RecipeCategory } from '@/lib/types';
 import RecipePhoto from '@/components/RecipePhoto';
 import Empty from '@/components/Empty';
+import RecipeCarousel, { useWebGL2 } from '@/components/RecipeCarousel';
 
 // Onglet Recettes.
 // - Clara : ses recettes, à partager aux patients depuis l'onglet Discussions ;
-// - patient : ses recettes et celles envoyées par Clara.
-// Liste allégée (vignettes) ; un clic ouvre la vue détaillée /recipes/[id].
+// - patient : ses recettes et celles envoyées par Clara, en galerie circulaire plein écran (RecipeCarousel),
+//   filtrables par origine et par catégorie ; vignettes si le navigateur n'a pas WebGL2.
+// Vignettes pour Clara ; un clic ouvre la vue détaillée /recipes/[id].
 export default function RecipesPage() {
   const router = useRouter();
   const { session, ready } = useSession();
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
   const [filter, setFilter] = useState<Filter>('ALL');
   const isDietitian = session?.user.role === 'DIETITIAN';
+  const webgl = useWebGL2();
 
   useEffect(() => {
     if (ready && !session) router.replace('/login');
@@ -48,52 +51,123 @@ export default function RecipesPage() {
     );
   }
 
+  const heading = (
+    <div className="flex flex-wrap justify-between items-center gap-3">
+      <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
+        <ChefHat className="w-6 h-6 text-emerald-400" /> {isDietitian ? 'Mes recettes' : 'Recettes'}
+      </h1>
+      <Link
+        href="/recipes/create"
+        className="text-sm font-medium bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 px-4 py-2 rounded-lg border border-emerald-500/20 flex items-center gap-1.5"
+      >
+        <Plus className="w-4 h-4" /> Créer une recette
+      </Link>
+    </div>
+  );
+
+  if (!isDietitian && meId) {
+    return (
+      <PatientRecipes recipes={recipes} meId={meId} filter={filter} onFilter={setFilter} webgl={webgl}>
+        {heading}
+      </PatientRecipes>
+    );
+  }
+
   return (
     <div className="max-w-5xl mx-auto px-4 pb-10 space-y-5">
-      <div className="flex flex-wrap justify-between items-center gap-3">
-        <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-          <ChefHat className="w-6 h-6 text-emerald-400" /> {isDietitian ? 'Mes recettes' : 'Recettes'}
-        </h1>
-        <Link
-          href="/recipes/create"
-          className="text-sm font-medium bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 px-4 py-2 rounded-lg border border-emerald-500/20 flex items-center gap-1.5"
-        >
-          <Plus className="w-4 h-4" /> Créer une recette
-        </Link>
-      </div>
+      {heading}
       <FilterBar recipes={recipes} value={filter} onChange={setFilter} />
-
-      {isDietitian ? (
-        <>
-          <p className="text-sm text-slate-400">
-            Touchez une recette pour la voir en détail. Partagez-la depuis l&apos;onglet Discussions (bouton toque sous le fil) : le patient la retrouve dans
-            ses recettes.
-          </p>
-          <RecipeGrid recipes={recipes} filter={filter} empty="Aucune recette pour le moment" />
-        </>
-      ) : (
-        <>
-          <RecipeSection title="Envoyées par Clara" Icon={Send}>
-            <RecipeGrid recipes={recipes.filter((r) => r.creatorId !== meId)} filter={filter} empty="Clara ne vous a pas encore envoyé de recette" />
-          </RecipeSection>
-          <RecipeSection title="Mes recettes" Icon={UserRound}>
-            <RecipeGrid recipes={recipes.filter((r) => r.creatorId === meId)} filter={filter} empty="Vous n’avez pas encore créé de recette" />
-          </RecipeSection>
-        </>
-      )}
+      <p className="text-sm text-slate-400">
+        Touchez une recette pour la voir en détail. Partagez-la depuis l&apos;onglet Discussions (bouton toque sous le fil) : le patient la retrouve dans
+        ses recettes.
+      </p>
+      <RecipeGrid recipes={recipes} filter={filter} empty="Aucune recette pour le moment" />
     </div>
   );
 }
 
-function RecipeSection({ title, Icon, children }: { title: string; Icon: LucideIcon; children: React.ReactNode }) {
+type Origin = 'ALL' | 'CLARA' | 'MINE';
+
+// Patient : la galerie occupe toute la largeur et le reste de la hauteur de l'écran ; elle est remontée à
+// chaque filtre pour repartir de la première recette
+function PatientRecipes({
+  recipes,
+  meId,
+  filter,
+  onFilter,
+  webgl,
+  children,
+}: {
+  recipes: Recipe[];
+  meId: string;
+  filter: Filter;
+  onFilter: (f: Filter) => void;
+  webgl: boolean | null;
+  children: ReactNode;
+}) {
+  const [origin, setOrigin] = useState<Origin>('ALL');
+  const ref = useRef<HTMLDivElement>(null);
+  const height = useFillHeight(ref);
+  const mine = recipes.filter((r) => r.creatorId === meId);
+  const fromClara = recipes.filter((r) => r.creatorId !== meId);
+  const byOrigin = origin === 'ALL' ? recipes : origin === 'MINE' ? mine : fromClara;
+  const shown = filter === 'ALL' ? byOrigin : byOrigin.filter((r) => r.category === filter);
+  const label = origin === 'MINE' ? 'Mes recettes' : origin === 'CLARA' ? 'Recettes envoyées par Clara' : 'Recettes';
+
+  let body: ReactNode;
+  if (byOrigin.length === 0) {
+    const title =
+      origin === 'MINE' ? 'Vous n’avez pas encore créé de recette' : origin === 'CLARA' ? 'Clara ne vous a pas encore envoyé de recette' : 'Aucune recette pour le moment';
+    body = <Empty icon={ChefHat} title={title} compact />;
+  } else if (shown.length === 0) {
+    body = <Empty icon={UtensilsCrossed} title="Aucune recette dans cette catégorie" compact />;
+  } else if (webgl === false) {
+    body = <RecipeGrid recipes={byOrigin} filter={filter} empty="" />;
+  } else if (webgl) {
+    body = (
+      <div className="h-full w-screen ml-[calc(50%-50vw)]">
+        <RecipeCarousel key={`${origin}-${filter}`} recipes={shown} meId={meId} label={label} />
+      </div>
+    );
+  }
+
   return (
-    <section className="space-y-3">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400 flex items-center gap-2">
-        <Icon className="w-4 h-4 text-emerald-400" /> {title}
-      </h2>
-      {children}
-    </section>
+    <div ref={ref} style={height ? { height } : undefined} className="flex flex-col">
+      <div className="px-4 pb-2 space-y-3">
+        {children}
+        <PillGroup<Origin>
+          label="Filtrer par origine"
+          value={origin}
+          onChange={setOrigin}
+          options={[
+            { value: 'ALL', label: 'Toutes', Icon: ChefHat, count: recipes.length },
+            { value: 'CLARA', label: 'Envoyées par Clara', Icon: Send, count: fromClara.length },
+            { value: 'MINE', label: 'Mes recettes', Icon: UserRound, count: mine.length },
+          ]}
+        />
+        {/* « Toutes » une seule fois à l'écran : la 2e rangée dit « Toutes catégories » */}
+        <FilterBar recipes={byOrigin} value={filter} onChange={onFilter} allLabel="Toutes catégories" />
+      </div>
+      <div className={`min-h-0 flex-1 ${webgl === false ? 'overflow-y-auto px-4 pb-6' : ''}`}>{body}</div>
+    </div>
   );
+}
+
+// Hauteur restante entre le haut de l'élément et le bas de la fenêtre (420 px au minimum)
+function useFillHeight(ref: RefObject<HTMLElement>) {
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const update = () => {
+      const el = ref.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      setHeight(Math.max(420, window.innerHeight - top));
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [ref]);
+  return height;
 }
 
 type Filter = 'ALL' | RecipeCategory;
@@ -106,11 +180,35 @@ const FILTERS: { value: Filter; label: string; Icon: LucideIcon }[] = [
 ];
 
 // Pastilles de filtre par catégorie, avec le nombre de recettes de chacune
-function FilterBar({ recipes, value, onChange }: { recipes: Recipe[]; value: Filter; onChange: (f: Filter) => void }) {
+function FilterBar({ recipes, value, onChange, allLabel }: { recipes: Recipe[]; value: Filter; onChange: (f: Filter) => void; allLabel?: string }) {
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrer par catégorie">
-      {FILTERS.map(({ value: v, label, Icon }) => {
-        const count = v === 'ALL' ? recipes.length : recipes.filter((r) => r.category === v).length;
+    <PillGroup
+      label="Filtrer par catégorie"
+      value={value}
+      onChange={onChange}
+      options={FILTERS.map((f) => ({
+        ...f,
+        label: f.value === 'ALL' && allLabel ? allLabel : f.label,
+        count: f.value === 'ALL' ? recipes.length : recipes.filter((r) => r.category === f.value).length,
+      }))}
+    />
+  );
+}
+
+function PillGroup<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string; Icon: LucideIcon; count: number }[];
+}) {
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+      {options.map(({ value: v, label, Icon, count }) => {
         const active = value === v;
         return (
           <button

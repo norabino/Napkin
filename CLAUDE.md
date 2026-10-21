@@ -43,7 +43,7 @@ backend/
   seed.ts                comptes de test
   prisma/schema.prisma   modèles User (+ tags PatientTag[]), Activity, GlucoseReading, PlannedMeal, Food, DailyLog, MealItem, LoggedRecipe, Recipe, RecipeShare, ShoppingItem, RecipeIngredient, Message, Appointment, Notification, WeightEntry, PatientNote
 frontend/src/
-  app/page.tsx                 page d'accueil publique (/) : ScrollExpand plein écran (image de fond provisoire Unsplash), boutons « Créer un compte » / « Se connecter » (connecté : « Accéder à mon espace ») ; pas de header
+  app/page.tsx                 page d'accueil publique (/) : ScrollExpand plein écran (fond `public/accueil-framboise.webp` : porridge aux framboises dans l’herbe, photo Sheelah Brennan sur Unsplash, 3840 px), boutons « Créer un compte » / « Se connecter » (connecté : « Accéder à mon espace ») ; pas de header
   app/journal/page.tsx         journal du jour du patient (/journal) : post-it, objectifs (bandeau Calories pleine largeur + 4 cartes protéines / glucides / lipides / fibres), camembert (P/G/L + fibres), transit, glycémie, suivi spécifique, journal ; ajout (aliments, recettes, hydratation) par le bouton « + »
   app/login, app/register      authentification (register écoute la validation en temps réel)
   app/diet-dashboard/page.tsx  tableau de bord de Clara : notifications, emploi du temps des RDV (Aujourd'hui / Cette semaine / À venir), patients en attente (NAP)
@@ -54,12 +54,12 @@ frontend/src/
   app/shopping/page.tsx        onglet Liste de courses du patient (à acheter / dans le panier, cocher, retirer, vider)
   app/progress/page.tsx        onglet Progression du patient (stats, WeightPanel, pesées maison, activité sportive)
   app/messages/page.tsx        onglet Discussions : fil privé patient ↔ Clara (Clara : liste des patients, ?with=<id>) + panneau des rendez-vous
-  app/recipes/page.tsx         onglet Recettes (vignettes + filtre) — Clara : ses recettes ; patient : « Envoyées par Clara » + « Mes recettes » ; app/recipes/[id] : vue détaillée (photo, valeurs par portion, ingrédients, préparation, ajout au journal ; auteur : photo, catégorie, suppression) ; app/recipes/create : création (tous, photo facultative)
+  app/recipes/page.tsx         onglet Recettes (filtre par catégorie) — Clara : ses recettes en vignettes ; patient : galerie circulaire plein écran (RecipeCarousel ; vignettes sans WebGL2), filtres par origine (Toutes / Envoyées par Clara / Mes recettes) et par catégorie ; app/recipes/[id] : vue détaillée (photo, valeurs par portion, ingrédients, préparation, ajout au journal ; auteur : photo, catégorie, suppression) ; app/recipes/create : création (tous, photo facultative)
   lib/api.ts       apiUrl + apiFetch (TOUS les appels backend passent par là)
   lib/session.ts   session {user, token} dans localStorage + hook useSession()
   lib/socket.ts    connectSocket(token) ; useSocketEvent(event, handler) sur une connexion partagée (header, discussions, RDV), disconnectSharedSocket() à la déconnexion
   lib/image.ts     toSquareJpeg (avatar 256×256) et toCoverJpeg (photo de recette 4:3, 800×600) avant envoi
-  lib/authImage.ts useAuthImage(path, version) : images protégées chargées en blob avec le token (avatars, photos de recette), cache par version
+  lib/authImage.ts useAuthImage(path, version) : images protégées chargées en blob avec le token (avatars, photos de recette), cache par version ; loadAuthImage (même cache, hors React)
   lib/gauge.ts     useGaugePop(full) + gaugeStyle(couleur) : bulle de jauge remplie (classes `.gauge-full` / `.gauge-pop` de globals.css)
   lib/barcode.ts   startBarcodeScan(video, onCode) → stop : BarcodeDetector natif, sinon @zxing/browser (chargé à la demande) ; à remplacer par @capacitor-mlkit/barcode-scanning dans l'appli mobile. Caméra : HTTPS ou localhost uniquement
   lib/cn.ts        cn(...) = twMerge(clsx(...))
@@ -86,6 +86,8 @@ frontend/src/
   components/RecipePhoto.tsx   photo de recette (ou aplat à la toque)
   components/DayJournal.tsx    journal du jour regroupé par repas ; recette consommée = encart (total, barre P/G/L, ingrédients dépliables) ; `compact` : version allégée de la fiche patient (lignes simples, recette = ligne à la toque dépliable)
   components/Avatar.tsx        photo de profil chargée en blob avec le token (cache par id + avatarUpdatedAt), initiales sinon
+  components/CircularGallery.tsx  composant React Bits (WebGL2, sans dépendance) + CircularGallery.css : cartes en arc, glisser / flèches ; adapté : `loop={false}` (liste finie, chaque élément une fois), `startIndex`, `openOnClick={false}` = clic sur une carte → centrée, clic sur la carte centrale → onItemClick ; titres à la largeur de la carte (2 lignes) ; molette verticale laissée à la page ; pas de loseContext au démontage (StrictMode) ; libellés FR
+  components/RecipeCarousel.tsx   galerie des recettes du patient (remplit son parent, démarre sur la recette du milieu) : photos en blob (ou vignette à la toque aux couleurs du thème), clic sur la recette centrale → /recipes/[id], bandeau de la recette centrale (origine, catégorie, kcal / portion, « Voir la recette ») ; exporte useWebGL2
   components/ScrollExpand.tsx  composant React Bits (@react-bits/ScrollExpand-JS-CSS) converti en TSX + ScrollExpand.css : cadre arrondi qui s'agrandit au défilement, encart (children) révélé à la fin
   components/Empty.tsx         état vide (icône sur tuiles en éventail, titre, aide, actions ; `compact` dans une carte) — inspiré de 21st.dev ; journal, historique, recettes, courses, discussions, patients
 ```
@@ -160,7 +162,7 @@ frontend/src/
 
 ## Thème visuel
 
-- Branche `design/framboise` : thème **Framboise** (papiers découpés sur fond lie-de-vin) — `slate` teinté framboise, `emerald` = vert feuille (accent, boutons), `rose` = framboise (alertes, lipides), bandeau framboise (`--paper-band`), logo `public/logo-framboise.png` (recadré depuis `logo/Layered Raspberry Icon.png` ; favicon `app/icon.png`, aussi posé sur les feuilles du décor), buissons de framboisier en décor. `main` utilise encore le thème **Paper cutout** (sombre). Les couleurs Tailwind utilisées dans le JSX (`slate` = neutres, `emerald` = accent, `rose`, `amber`, `sky`, `blue`), les arrondis, l'ombre `lg` et les polices passent par des variables CSS : `frontend/src/app/theme.css` (variables), `theme-style.css` (couche décorative chargée après les utilitaires : feuilles de papier, bandeau déchiré, ruban adhésif…), `theme-fonts.ts` (Google Fonts). Écrire le JSX avec ces palettes Tailwind habituelles : le thème s'applique tout seul.
+- Branche `design/framboise` : thème **Framboise** (papiers découpés sur fond lie-de-vin) — `slate` teinté framboise, `emerald` = vert feuille (accent, boutons), `rose` = framboise (alertes, lipides), bandeau framboise (`--paper-band`), logo `public/logo-framboise.png` (détouré depuis `logo/Minimal Raspberry Berry Icon.png` de la branche `main`, fond lie-de-vin retiré ; favicon `app/icon.png`, aussi posé sur les feuilles du décor), buissons de framboisier en décor. `main` utilise encore le thème **Paper cutout** (sombre). Les couleurs Tailwind utilisées dans le JSX (`slate` = neutres, `emerald` = accent, `rose`, `amber`, `sky`, `blue`), les arrondis, l'ombre `lg` et les polices passent par des variables CSS : `frontend/src/app/theme.css` (variables), `theme-style.css` (couche décorative chargée après les utilitaires : feuilles de papier, bandeau déchiré, ruban adhésif…), `theme-fonts.ts` (Google Fonts). Écrire le JSX avec ces palettes Tailwind habituelles : le thème s'applique tout seul.
 - Autres thèmes en suspens sur `design/bauhaus-shapes`, `design/clay-3d` (vert pâle), `design/pixel-art` (écarté), `design/risograph-print` — aperçu dans le README de chaque branche.
 
 ## Pas encore fait / pistes

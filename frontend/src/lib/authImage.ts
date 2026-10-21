@@ -8,7 +8,7 @@ import { getSession } from './session';
 // <img src> ne peut pas l'envoyer, on les charge donc en blob. Cache par (chemin, version).
 const cache = new Map<string, Promise<string | null>>();
 
-function loadAuthImage(path: string, version: string): Promise<string | null> {
+export function loadAuthImage(path: string, version: string): Promise<string | null> {
   const key = `${path}:${version}`;
   let promise = cache.get(key);
   if (!promise) {
