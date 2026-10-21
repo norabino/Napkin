@@ -40,8 +40,9 @@ enum RecipeTag {
   QUICK
   PROTEIN
   LIGHT
+  LOW_GI
+  HIGH_FIBER
   VEGETARIAN
-  VEGAN
   GLUTEN_FREE
 }
 

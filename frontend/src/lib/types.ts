@@ -375,8 +375,9 @@ export type RecipeTag =
   | 'QUICK'
   | 'PROTEIN'
   | 'LIGHT'
+  | 'LOW_GI'
+  | 'HIGH_FIBER'
   | 'VEGETARIAN'
-  | 'VEGAN'
   | 'GLUTEN_FREE';
 
 export const RECIPE_TAG_LABELS: Record<RecipeTag, string> = {
@@ -387,8 +388,9 @@ export const RECIPE_TAG_LABELS: Record<RecipeTag, string> = {
   QUICK: 'Rapide',
   PROTEIN: 'Protéinée',
   LIGHT: 'Légère',
+  LOW_GI: 'Index glycémique bas',
+  HIGH_FIBER: 'Riche en fibres',
   VEGETARIAN: 'Végétarienne',
-  VEGAN: 'Végane',
   GLUTEN_FREE: 'Sans gluten',
 };
 
