@@ -9,7 +9,9 @@ import { isBarcode } from '@/lib/barcode';
 import BarcodeScanner, { CustomFoodForm } from './BarcodeScanner';
 import Empty from './Empty';
 import HydrationCard from './HydrationCard';
+import LiquidFill from './LiquidFill';
 import {
+  HYDRATION_GOAL,
   MEAL_LABELS,
   RECIPE_CATEGORY_LABELS,
   defaultMealType,
@@ -97,9 +99,11 @@ export default function AddToJournal({
             role="dialog"
             aria-label="Ajouter au journal alimentaire"
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md h-full bg-slate-900 border-l border-slate-800 flex flex-col"
+            className="relative overflow-hidden w-full sm:max-w-md h-full bg-slate-900 border-l border-slate-800 flex flex-col"
           >
-            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
+            {/* Onglet Hydratation : tout le panneau se remplit d'eau (100 % = objectif) */}
+            {!picked && tab === 'water' && <LiquidFill level={(water ?? 0) / HYDRATION_GOAL} />}
+            <div className="relative flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
               {picked ? (
                 <button onClick={() => setPicked(null)} className="text-sm text-slate-400 hover:text-slate-100 flex items-center gap-1.5">
                   <ArrowLeft className="w-4 h-4" /> Retour
@@ -118,7 +122,7 @@ export default function AddToJournal({
               <RecipePortions day={day} recipe={picked.recipe} onAdded={(items) => added(items, picked.recipe.name)} />
             ) : (
               <>
-                <div className="flex gap-1 p-2 border-b border-slate-800" role="tablist">
+                <div className="relative flex gap-1 p-2 border-b border-slate-800" role="tablist">
                   {(
                     [
                       ['foods', 'Aliments', Utensils],
@@ -144,8 +148,8 @@ export default function AddToJournal({
                 ) : tab === 'recipes' ? (
                   <RecipeList onPick={(recipe) => setPicked({ kind: 'recipe', recipe })} />
                 ) : (
-                  <div className="flex-1 overflow-y-auto">
-                    <HydrationCard liters={water} day={day} onChange={onWaterChange} className="bg-transparent border-0 rounded-none p-4" />
+                  <div className="relative flex-1 overflow-y-auto">
+                    <HydrationCard liters={water} day={day} onChange={onWaterChange} immersive className="bg-transparent border-0 rounded-none p-4" />
                   </div>
                 )}
               </>

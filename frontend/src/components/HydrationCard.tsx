@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { GlassWater, Loader2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { hydrationLevel } from '@/lib/types';
+import { HYDRATION_GOAL, hydrationLevel } from '@/lib/types';
 
 const SCALE = 2; // litres affichés sur la jauge (repères à 1 L et 1,5 L)
 const toInput = (l: number | null) => (l === null ? '' : String(l).replace('.', ','));
@@ -19,21 +19,27 @@ const TONE = {
 // Hydratation du jour. `day` fourni : le patient la saisit (pensé pour la fin de journée, modifiable) ;
 // sans `day` : lecture seule (fiche de Clara).
 // `className` : surcharge de l'habillage (ex. sans carte dans le panneau « + » du journal).
+// `immersive` : panneau « + » rempli d'eau (LiquidFill) : pas de verre, pourcentage de l'objectif en grand.
 export default function HydrationCard({
   liters,
   day,
   onChange,
   className,
+  immersive,
 }: {
   liters: number | null;
   day?: string;
   onChange?: (l: number | null) => void;
   className?: string;
+  immersive?: boolean;
 }) {
   const [draft, setDraft] = useState(toInput(liters));
   const [saving, setSaving] = useState(false);
   const level = hydrationLevel(liters);
   const editable = Boolean(day && onChange);
+  // Textes secondaires : gris sur la carte, presque blancs (ombrés) sur l'eau du panneau « + »
+  const muted = immersive ? 'text-slate-50 drop-shadow' : 'text-slate-500';
+  const soft = immersive ? 'text-slate-50 drop-shadow' : 'text-slate-400';
 
   useEffect(() => setDraft(toInput(liters)), [liters]);
 
@@ -59,16 +65,28 @@ export default function HydrationCard({
   };
 
   const fill = Math.min((liters ?? 0) / SCALE, 1) * 100;
+  const percent = Math.round(((liters ?? 0) / HYDRATION_GOAL) * 100);
+  const missing = Math.round((HYDRATION_GOAL - (liters ?? 0)) * 100) / 100;
 
   return (
     <section className={cn('bg-slate-900 p-5 rounded-xl border border-slate-800', className)}>
+      {immersive && (
+        <div className="text-center pt-6 pb-8" aria-live="polite">
+          <p className="text-6xl font-bold text-slate-100 tabular-nums drop-shadow">{percent} %</p>
+          <p className="text-sm text-slate-50 drop-shadow mt-2">
+            {missing > 0 ? `de l’objectif de ${fmtL(HYDRATION_GOAL)} · encore ${fmtL(missing)}` : `Objectif de ${fmtL(HYDRATION_GOAL)} atteint`}
+          </p>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-5">
         {/* Verre qui se remplit, repères à 1 L et 1,5 L */}
-        <div className="relative w-12 h-20 rounded-b-xl rounded-t-sm border-2 border-sky-300/60 overflow-hidden shrink-0" aria-hidden>
-          <div className="absolute inset-x-0 bottom-0 bg-blue-500/70 transition-all duration-500" style={{ height: `${fill}%` }} />
-          <div className="absolute inset-x-0 border-t border-dashed border-slate-300/50" style={{ bottom: `${(1 / SCALE) * 100}%` }} />
-          <div className="absolute inset-x-0 border-t border-dashed border-slate-300/50" style={{ bottom: `${(1.5 / SCALE) * 100}%` }} />
-        </div>
+        {!immersive && (
+          <div className="relative w-12 h-20 rounded-b-xl rounded-t-sm border-2 border-sky-300/60 overflow-hidden shrink-0" aria-hidden>
+            <div className="absolute inset-x-0 bottom-0 bg-blue-500/70 transition-all duration-500" style={{ height: `${fill}%` }} />
+            <div className="absolute inset-x-0 border-t border-dashed border-slate-300/50" style={{ bottom: `${(1 / SCALE) * 100}%` }} />
+            <div className="absolute inset-x-0 border-t border-dashed border-slate-300/50" style={{ bottom: `${(1.5 / SCALE) * 100}%` }} />
+          </div>
+        )}
 
         <div className="flex-1 min-w-[10rem]">
           <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
@@ -78,9 +96,9 @@ export default function HydrationCard({
           {level ? (
             <span className={`inline-block text-xs font-semibold border rounded-full px-2.5 py-0.5 mt-1 ${TONE[level.tone]}`}>{level.label}</span>
           ) : (
-            <p className="text-xs text-slate-500 mt-1">{editable ? 'Pas encore renseignée aujourd’hui.' : 'Non renseignée.'}</p>
+            <p className={cn('text-xs mt-1', muted)}>{editable ? 'Pas encore renseignée aujourd’hui.' : 'Non renseignée.'}</p>
           )}
-          <p className="text-[11px] text-slate-500 mt-1">Repères : &lt; 1 L insuffisant · 1 L correct · 1,5 L satisfaisant</p>
+          <p className={cn('text-[11px] mt-1', muted)}>Repères : &lt; 1 L insuffisant · 1 L correct · 1,5 L satisfaisant</p>
         </div>
 
         {editable && (
@@ -104,7 +122,7 @@ export default function HydrationCard({
               }}
               className="flex items-center gap-2"
             >
-              <label className="text-xs text-slate-400" htmlFor="water-input">
+              <label className={cn('text-xs', soft)} htmlFor="water-input">
                 Total bu
               </label>
               <input
@@ -116,7 +134,7 @@ export default function HydrationCard({
                 placeholder="ex : 1,5"
                 className="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-slate-100 focus:border-emerald-500 outline-none text-right"
               />
-              <span className="text-xs text-slate-400">L</span>
+              <span className={cn('text-xs', soft)}>L</span>
               {saving && <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />}
             </form>
           </div>

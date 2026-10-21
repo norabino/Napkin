@@ -226,6 +226,9 @@ export interface HistoryDay {
 }
 
 // Appréciation de l'hydratation (repères de Clara) : < 1 L insuffisant, ≥ 1 L correct, ≥ 1,5 L satisfaisant
+// Objectif d'hydratation (seuil « satisfaisant ») : 100 % du remplissage du panneau Hydratation
+export const HYDRATION_GOAL = 1.5;
+
 export function hydrationLevel(liters: number | null) {
   if (liters === null) return null;
   if (liters >= 1.5) return { label: 'Satisfaisant', tone: 'ok' as const };
