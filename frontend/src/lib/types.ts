@@ -377,9 +377,7 @@ export type RecipeTag =
   | 'LIGHT'
   | 'VEGETARIAN'
   | 'VEGAN'
-  | 'GLUTEN_FREE'
-  | 'BUDGET'
-  | 'BATCH_COOKING';
+  | 'GLUTEN_FREE';
 
 export const RECIPE_TAG_LABELS: Record<RecipeTag, string> = {
   SPRING: 'Printemps',
@@ -392,8 +390,6 @@ export const RECIPE_TAG_LABELS: Record<RecipeTag, string> = {
   VEGETARIAN: 'Végétarienne',
   VEGAN: 'Végane',
   GLUTEN_FREE: 'Sans gluten',
-  BUDGET: 'Petit budget',
-  BATCH_COOKING: 'Batch cooking',
 };
 
 export const RECIPE_TAGS = Object.keys(RECIPE_TAG_LABELS) as RecipeTag[];

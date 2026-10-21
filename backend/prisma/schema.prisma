@@ -43,8 +43,6 @@ enum RecipeTag {
   VEGETARIAN
   VEGAN
   GLUTEN_FREE
-  BUDGET
-  BATCH_COOKING
 }
 
 enum Role {
