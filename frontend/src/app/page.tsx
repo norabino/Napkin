@@ -20,6 +20,8 @@ export default function Landing() {
       className="!fixed inset-0 z-50 bg-black"
       src={BACKGROUND}
       alt="Bol de légumes frais"
+      // Pas de défilement au-delà de l'agrandissement complet
+      holdDistance={0}
       title="NutriApp"
       scrollHint={
         <span className="inline-flex flex-col items-center gap-1">
