@@ -8,7 +8,8 @@ import { apiFetch } from '@/lib/api';
 import { toCoverJpeg } from '@/lib/image';
 import { AddIngredientsToShopping } from '@/components/AddToShopping';
 import { useSession } from '@/lib/session';
-import { RECIPE_CATEGORY_LABELS, type Food, type RecipeCategory } from '@/lib/types';
+import { RECIPE_CATEGORY_LABELS, type Food, type RecipeCategory, type RecipeTag } from '@/lib/types';
+import { TagPicker } from '@/components/RecipeCard';
 
 interface RecipeIngredient {
   food: Food;
@@ -22,6 +23,7 @@ export default function CreateRecipe() {
   const [instructions, setInstructions] = useState('');
   const [servings, setServings] = useState('1');
   const [category, setCategory] = useState<RecipeCategory>('MEAL');
+  const [tags, setTags] = useState<RecipeTag[]>([]);
   const [photo, setPhoto] = useState<string | null>(null); // data URL recadrée en 4:3, facultative
   
   // Search state
@@ -118,6 +120,7 @@ export default function CreateRecipe() {
           instructions,
           servings: portions,
           category,
+          tags,
           photo: photo ?? undefined,
           ingredients: ingredients.map((i) => ({
             foodId: i.food.id,
@@ -219,6 +222,11 @@ export default function CreateRecipe() {
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div>
+              <span className="text-sm font-medium text-slate-400 block mb-1.5">Étiquettes (facultatif, pour trier vos recettes)</span>
+              <TagPicker value={tags} onToggle={(t) => setTags((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]))} />
             </div>
 
             <div>

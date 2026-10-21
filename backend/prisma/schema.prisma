@@ -31,6 +31,22 @@ enum RecipeCategory {
   MEAL
 }
 
+// Étiquettes libres de tri posées par l'auteur de la recette (libellés : frontend lib/types.ts)
+enum RecipeTag {
+  SPRING
+  SUMMER
+  AUTUMN
+  WINTER
+  QUICK
+  PROTEIN
+  LIGHT
+  VEGETARIAN
+  VEGAN
+  GLUTEN_FREE
+  BUDGET
+  BATCH_COOKING
+}
+
 enum Role {
   PATIENT
   DIETITIAN
@@ -241,6 +257,7 @@ model Recipe {
   instructions String?
   servings     Int                @default(1) // nombre de portions (macros « par portion » = total / servings)
   category     RecipeCategory     @default(MEAL)
+  tags         RecipeTag[]        @default([]) // étiquettes de tri (saison, rapide, protéinée…), posées par l'auteur
   // Photo facultative (recadrée en 4:3 côté navigateur), jamais chargée par défaut (omit dans src/prisma.ts)
   photo          Bytes?
   photoMime      String?

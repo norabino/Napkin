@@ -10,13 +10,13 @@ import { toCoverJpeg } from '@/lib/image';
 import { useSession } from '@/lib/session';
 import { portionMacros, recipeTotals, type Recipe } from '@/lib/types';
 import RecipePhoto from '@/components/RecipePhoto';
-import { CategoryBadge, LogRecipeForm } from '@/components/RecipeCard';
+import { CategoryBadge, LogRecipeForm, RecipeTags } from '@/components/RecipeCard';
 import { AddRecipeToShopping } from '@/components/AddToShopping';
 
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 
 // Vue détaillée d'une recette : photo, valeurs par portion, ingrédients, préparation.
-// Patient : ajout au journal alimentaire ; auteur : photo, catégorie, suppression.
+// Patient : ajout au journal alimentaire ; auteur : photo, catégorie, étiquettes, suppression.
 export default function RecipeDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -80,6 +80,18 @@ export default function RecipeDetailPage() {
                 {recipe.servings} portion{recipe.servings > 1 ? 's' : ''} · {fmt(total.calories)} kcal au total
               </span>
             </p>
+            {owner ? (
+              <div className="mt-3 space-y-1.5">
+                <p className="text-xs text-slate-500">Étiquettes (touchez pour ajouter ou retirer)</p>
+                <RecipeTags recipe={recipe} onChange={setRecipe} />
+              </div>
+            ) : (
+              recipe.tags.length > 0 && (
+                <div className="mt-3">
+                  <RecipeTags recipe={recipe} />
+                </div>
+              )
+            )}
           </div>
 
           <div>

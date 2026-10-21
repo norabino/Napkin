@@ -366,6 +366,38 @@ export const RECIPE_CATEGORY_LABELS: Record<RecipeCategory, string> = {
   MEAL: 'Repas',
 };
 
+// Étiquettes de tri posées par l'auteur de la recette (enum RecipeTag du backend)
+export type RecipeTag =
+  | 'SPRING'
+  | 'SUMMER'
+  | 'AUTUMN'
+  | 'WINTER'
+  | 'QUICK'
+  | 'PROTEIN'
+  | 'LIGHT'
+  | 'VEGETARIAN'
+  | 'VEGAN'
+  | 'GLUTEN_FREE'
+  | 'BUDGET'
+  | 'BATCH_COOKING';
+
+export const RECIPE_TAG_LABELS: Record<RecipeTag, string> = {
+  SPRING: 'Printemps',
+  SUMMER: 'Été',
+  AUTUMN: 'Automne',
+  WINTER: 'Hiver',
+  QUICK: 'Rapide',
+  PROTEIN: 'Protéinée',
+  LIGHT: 'Légère',
+  VEGETARIAN: 'Végétarienne',
+  VEGAN: 'Végane',
+  GLUTEN_FREE: 'Sans gluten',
+  BUDGET: 'Petit budget',
+  BATCH_COOKING: 'Batch cooking',
+};
+
+export const RECIPE_TAGS = Object.keys(RECIPE_TAG_LABELS) as RecipeTag[];
+
 // Repas proposé par défaut quand on consomme une recette de cette catégorie
 export function mealTypeForCategory(category: RecipeCategory, d = new Date()): MealType {
   if (category === 'BREAKFAST') return 'BREAKFAST';
@@ -379,6 +411,7 @@ export interface Recipe {
   instructions: string | null;
   servings: number;
   category: RecipeCategory;
+  tags: RecipeTag[];
   photoUpdatedAt: string | null; // null = pas de photo
   creatorId: string;
   ingredients: RecipeIngredient[];

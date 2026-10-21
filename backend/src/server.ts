@@ -58,10 +58,19 @@ io.on('connection', (socket) => {
 const SEX_VALUES = ['MALE', 'FEMALE'] as const;
 const MEAL_TYPES = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const;
 const RECIPE_CATEGORIES = ['BREAKFAST', 'SNACK', 'MEAL'] as const;
+const RECIPE_TAGS = [
+  'SPRING', 'SUMMER', 'AUTUMN', 'WINTER', 'QUICK', 'PROTEIN', 'LIGHT', 'VEGETARIAN', 'VEGAN', 'GLUTEN_FREE', 'BUDGET', 'BATCH_COOKING',
+] as const;
 const GLUCOSE_MOMENTS = ['FASTING', 'BEFORE_MEAL', 'AFTER_MEAL', 'BEDTIME', 'OTHER'] as const;
 
 const isOneOf = <T extends string>(values: readonly T[], v: unknown): v is T =>
   typeof v === 'string' && (values as readonly string[]).includes(v);
+
+// Étiquettes d'une recette : tableau de valeurs du catalogue (doublons retirés), null si invalide
+function parseRecipeTags(v: unknown): (typeof RECIPE_TAGS)[number][] | null {
+  if (!Array.isArray(v) || !v.every((t) => isOneOf(RECIPE_TAGS, t))) return null;
+  return [...new Set(v as (typeof RECIPE_TAGS)[number][])];
+}
 
 // Accepte aussi la virgule décimale (« 1,1 »)
 const toNumber = (v: unknown) => (typeof v === 'number' ? v : Number.parseFloat(String(v).replace(',', '.')));
@@ -1183,6 +1192,8 @@ app.post('/api/recipes', requireAuth(), async (req, res) => {
   if (!isOneOf(RECIPE_CATEGORIES, category)) {
     return res.status(400).json({ error: 'Catégorie invalide (petit-déjeuner, collation ou repas).' });
   }
+  const tags = req.body?.tags === undefined ? [] : parseRecipeTags(req.body.tags);
+  if (!tags) return res.status(400).json({ error: 'Étiquettes invalides.' });
   if (!Array.isArray(ingredients) || ingredients.length === 0) {
     return res.status(400).json({ error: 'Ajoutez au moins un ingrédient.' });
   }
@@ -1210,6 +1221,7 @@ app.post('/api/recipes', requireAuth(), async (req, res) => {
       instructions: typeof instructions === 'string' && instructions.trim() ? instructions.trim() : null,
       servings,
       category,
+      tags,
       ...(photo ? { photo: photo.bytes, photoMime: photo.mime, photoUpdatedAt: new Date() } : {}),
       creatorId: currentUser(req).id,
       ingredients: { create: parsed },
@@ -1253,13 +1265,22 @@ app.put('/api/recipes/:id/photo', requireAuth(), async (req, res) => {
   return res.json(await prisma.recipe.findUnique({ where: { id: param(req, 'id') }, include: recipeInclude }));
 });
 
-// Changement de catégorie (par son auteur) : { category }
+// Catégorie et/ou étiquettes (par son auteur seulement) : { category?, tags? }
 app.patch('/api/recipes/:id', requireAuth(), async (req, res) => {
-  const category = req.body?.category;
-  if (!isOneOf(RECIPE_CATEGORIES, category)) {
-    return res.status(400).json({ error: 'Catégorie invalide (petit-déjeuner, collation ou repas).' });
+  const data: Prisma.RecipeUpdateManyMutationInput = {};
+  if (req.body?.category !== undefined) {
+    if (!isOneOf(RECIPE_CATEGORIES, req.body.category)) {
+      return res.status(400).json({ error: 'Catégorie invalide (petit-déjeuner, collation ou repas).' });
+    }
+    data.category = req.body.category;
   }
-  const result = await prisma.recipe.updateMany({ where: { id: param(req, 'id'), creatorId: currentUser(req).id }, data: { category } });
+  if (req.body?.tags !== undefined) {
+    const tags = parseRecipeTags(req.body.tags);
+    if (!tags) return res.status(400).json({ error: 'Étiquettes invalides.' });
+    data.tags = tags;
+  }
+  if (Object.keys(data).length === 0) return res.status(400).json({ error: 'Rien à modifier.' });
+  const result = await prisma.recipe.updateMany({ where: { id: param(req, 'id'), creatorId: currentUser(req).id }, data });
   if (result.count === 0) return res.status(404).json({ error: 'Recette introuvable.' });
   const recipe = await prisma.recipe.findUnique({ where: { id: param(req, 'id') }, include: recipeInclude });
   return res.json(recipe);

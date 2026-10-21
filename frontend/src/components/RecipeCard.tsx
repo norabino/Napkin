@@ -3,17 +3,20 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
-import { ChefHat, ExternalLink, Loader2, NotebookPen } from 'lucide-react';
+import { Check, ChefHat, ExternalLink, Loader2, NotebookPen, Tag } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import {
   MEAL_LABELS,
   RECIPE_CATEGORY_LABELS,
+  RECIPE_TAGS,
+  RECIPE_TAG_LABELS,
   mealTypeForCategory,
   recipeTotals,
   todayKey,
   type MealType,
   type Recipe,
   type RecipeCategory,
+  type RecipeTag,
 } from '@/lib/types';
 
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
@@ -61,6 +64,8 @@ export default function RecipeCard({
           </Link>
         )}
       </div>
+
+      <RecipeTags recipe={recipe} />
 
       <div className="grid grid-cols-4 gap-1.5 text-center">
         {(
@@ -139,6 +144,66 @@ export function CategoryBadge({ recipe, onChange }: { recipe: Recipe; onChange?:
         </option>
       ))}
     </select>
+  );
+}
+
+const tagChip = 'text-[11px] font-medium text-sky-300 bg-sky-500/15 border border-sky-500/25 rounded-full px-2 py-0.5 inline-flex items-center gap-1';
+
+// Étiquettes de tri d'une recette. Lecture seule (rien si aucune) ;
+// avec `onChange` (auteur de la recette) : tout le catalogue, enregistré à chaque clic.
+export function RecipeTags({ recipe, onChange }: { recipe: Recipe; onChange?: (recipe: Recipe) => void }) {
+  const [saving, setSaving] = useState(false);
+
+  if (!onChange) {
+    if (recipe.tags.length === 0) return null;
+    return (
+      <ul className="flex flex-wrap gap-1.5" aria-label="Étiquettes">
+        {RECIPE_TAGS.filter((t) => recipe.tags.includes(t)).map((t) => (
+          <li key={t} className={tagChip}>
+            <Tag className="w-3 h-3" /> {RECIPE_TAG_LABELS[t]}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  const toggle = async (tag: RecipeTag) => {
+    const tags = recipe.tags.includes(tag) ? recipe.tags.filter((t) => t !== tag) : [...recipe.tags, tag];
+    setSaving(true);
+    try {
+      onChange(await apiFetch<Recipe>(`/api/recipes/${recipe.id}`, { method: 'PATCH', body: { tags } }));
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return <TagPicker value={recipe.tags} onToggle={toggle} disabled={saving} />;
+}
+
+// Catalogue des étiquettes en pastilles à cocher (création et vue détaillée de l'auteur)
+export function TagPicker({ value, onToggle, disabled }: { value: RecipeTag[]; onToggle: (tag: RecipeTag) => void; disabled?: boolean }) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Étiquettes">
+      {RECIPE_TAGS.map((t) => {
+        const on = value.includes(t);
+        return (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={on}
+            disabled={disabled}
+            onClick={() => onToggle(t)}
+            className={`text-xs rounded-full px-2.5 py-1 border inline-flex items-center gap-1 transition-colors disabled:opacity-60 ${
+              on ? 'bg-sky-500/20 border-sky-500/50 text-sky-200 font-semibold' : 'border-slate-700 text-slate-400 hover:border-sky-500/50 hover:text-slate-200'
+            }`}
+          >
+            {on ? <Check className="w-3 h-3" /> : <Tag className="w-3 h-3" />} {RECIPE_TAG_LABELS[t]}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ChefHat, Coffee, Cookie, Loader2, Plus, Send, UserRound, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { ChefHat, Coffee, Cookie, Loader2, Plus, Send, Tag, UserRound, UtensilsCrossed, X, type LucideIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { RECIPE_CATEGORY_LABELS, recipeTotals, type Recipe, type RecipeCategory } from '@/lib/types';
+import { RECIPE_CATEGORY_LABELS, RECIPE_TAGS, RECIPE_TAG_LABELS, recipeTotals, type Recipe, type RecipeCategory, type RecipeTag } from '@/lib/types';
 import RecipePhoto from '@/components/RecipePhoto';
 import Empty from '@/components/Empty';
 
@@ -15,11 +15,13 @@ import Empty from '@/components/Empty';
 // - Clara : ses recettes, à partager aux patients depuis l'onglet Discussions ;
 // - patient : ses recettes et celles envoyées par Clara.
 // Liste allégée (vignettes) ; un clic ouvre la vue détaillée /recipes/[id].
+// Filtres : catégorie (une seule) et étiquettes (la recette doit les avoir toutes), appliqués à toutes les sections.
 export default function RecipesPage() {
   const router = useRouter();
   const { session, ready } = useSession();
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
-  const [filter, setFilter] = useState<Filter>('ALL');
+  const [category, setCategory] = useState<Filter>('ALL');
+  const [tags, setTags] = useState<RecipeTag[]>([]);
   const isDietitian = session?.user.role === 'DIETITIAN';
 
   useEffect(() => {
@@ -39,6 +41,7 @@ export default function RecipesPage() {
   }, [session?.user.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const meId = session?.user.id;
+  const filter = { category, tags };
 
   if (!recipes || !session) {
     return (
@@ -61,7 +64,8 @@ export default function RecipesPage() {
           <Plus className="w-4 h-4" /> Créer une recette
         </Link>
       </div>
-      <FilterBar recipes={recipes} value={filter} onChange={setFilter} />
+      <FilterBar recipes={recipes} value={category} onChange={setCategory} />
+      <TagFilterBar recipes={recipes} value={tags} onChange={setTags} />
 
       {isDietitian ? (
         <>
@@ -97,6 +101,10 @@ function RecipeSection({ title, Icon, children }: { title: string; Icon: LucideI
 }
 
 type Filter = 'ALL' | RecipeCategory;
+type Filters = { category: Filter; tags: RecipeTag[] };
+
+const matches = (r: Recipe, { category, tags }: Filters) =>
+  (category === 'ALL' || r.category === category) && tags.every((t) => r.tags.includes(t));
 
 const FILTERS: { value: Filter; label: string; Icon: LucideIcon }[] = [
   { value: 'ALL', label: 'Toutes', Icon: ChefHat },
@@ -132,10 +140,43 @@ function FilterBar({ recipes, value, onChange }: { recipes: Recipe[]; value: Fil
   );
 }
 
-function RecipeGrid({ recipes, filter, empty }: { recipes: Recipe[]; filter: Filter; empty: string }) {
+// Pastilles des étiquettes présentes dans les recettes (plusieurs à la fois : la recette doit toutes les avoir)
+function TagFilterBar({ recipes, value, onChange }: { recipes: Recipe[]; value: RecipeTag[]; onChange: (tags: RecipeTag[]) => void }) {
+  const used = RECIPE_TAGS.filter((t) => value.includes(t) || recipes.some((r) => r.tags.includes(t)));
+  if (used.length === 0) return null;
+  const toggle = (t: RecipeTag) => onChange(value.includes(t) ? value.filter((x) => x !== t) : [...value, t]);
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrer par étiquette">
+      <Tag className="w-4 h-4 text-slate-500 mr-0.5" aria-hidden />
+      {used.map((t) => {
+        const active = value.includes(t);
+        const count = recipes.filter((r) => r.tags.includes(t)).length;
+        return (
+          <button
+            key={t}
+            onClick={() => toggle(t)}
+            aria-pressed={active}
+            className={`text-xs rounded-full px-2.5 py-1 border transition-colors ${
+              active ? 'bg-sky-500/20 border-sky-500/50 text-sky-200 font-semibold' : 'border-slate-700 text-slate-400 hover:border-sky-500/50 hover:text-slate-200'
+            }`}
+          >
+            {RECIPE_TAG_LABELS[t]} <span className="opacity-70">{count}</span>
+          </button>
+        );
+      })}
+      {value.length > 0 && (
+        <button onClick={() => onChange([])} className="text-xs text-slate-400 hover:text-slate-200 inline-flex items-center gap-0.5 ml-1">
+          <X className="w-3.5 h-3.5" /> Effacer
+        </button>
+      )}
+    </div>
+  );
+}
+
+function RecipeGrid({ recipes, filter, empty }: { recipes: Recipe[]; filter: Filters; empty: string }) {
   if (recipes.length === 0) return <Empty icon={ChefHat} title={empty} compact />;
-  const shown = filter === 'ALL' ? recipes : recipes.filter((r) => r.category === filter);
-  if (shown.length === 0) return <Empty icon={UtensilsCrossed} title="Aucune recette dans cette catégorie" compact />;
+  const shown = recipes.filter((r) => matches(r, filter));
+  if (shown.length === 0) return <Empty icon={UtensilsCrossed} title="Aucune recette ne correspond à ces filtres" compact />;
   return (
     <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
       {shown.map((r) => (
@@ -162,6 +203,13 @@ function RecipeTile({ recipe }: { recipe: Recipe }) {
           </span>
           {Math.round(perPortion)} kcal / portion
         </span>
+        {recipe.tags.length > 0 && (
+          <span className="block text-[11px] text-sky-300/90 line-clamp-1">
+            {RECIPE_TAGS.filter((t) => recipe.tags.includes(t))
+              .map((t) => RECIPE_TAG_LABELS[t])
+              .join(' · ')}
+          </span>
+        )}
       </span>
     </Link>
   );
