@@ -25,7 +25,7 @@ body::before {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 260' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='s' x='-5%' y='-30%' width='110%' height='160%'%3E%3CfeDropShadow dx='0' dy='-4' stdDeviation='6' flood-color='%23000' flood-opacity='.45'/%3E%3C/filter%3E%3C/defs%3E%3Cpath filter='url(%23s)' fill='%235a1a34' d='M0 120 C 180 60 320 150 520 100 S 860 40 1040 110 S 1320 70 1440 90 V260 H0Z'/%3E%3Cpath filter='url(%23s)' fill='%23a0163e' d='M0 170 C 200 120 380 200 600 160 S 980 110 1180 170 S 1380 150 1440 160 V260 H0Z'/%3E%3Cpath filter='url(%23s)' fill='%2370c054' d='M0 215 C 240 180 420 240 700 210 S 1120 180 1440 220 V260 H0Z'/%3E%3C/svg%3E") bottom / 100% 100% no-repeat;
   opacity: 0.75;
 }
-/* Framboises et feuilles découpées en haut à droite */
+/* Feuilles découpées et framboises (logo) en haut à droite */
 body::after {
   content: '';
   position: fixed;
@@ -35,7 +35,7 @@ body::after {
   height: 230px;
   z-index: -1;
   pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 260'%3E%3Cdefs%3E%3Cfilter id='s' x='-30%' y='-30%' width='160%' height='160%'%3E%3CfeDropShadow dx='3' dy='6' stdDeviation='5' flood-color='%23000' flood-opacity='.5'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23s)'%3E%3Cpath fill='%233c7e32' d='M200 30 C 250 60 250 130 200 160 C 150 130 150 60 200 30Z'/%3E%3Cpath fill='%2370c054' d='M120 20 C 190 40 210 110 170 150 C 110 130 90 60 120 20Z' transform='rotate(-25 150 85)'/%3E%3Cpath fill='%2370c054' d='M220 120 C 270 170 240 240 180 250 C 160 190 180 140 220 120Z'/%3E%3Cg fill='%23e33062' stroke='%239e163e' stroke-width='2'%3E%3Ccircle cx='134.0' cy='157.6' r='10.6'/%3E%3Ccircle cx='150.0' cy='157.6' r='10.6'/%3E%3Ccircle cx='166.0' cy='157.6' r='10.6'/%3E%3Ccircle cx='126.0' cy='172.0' r='10.6'/%3E%3Ccircle cx='142.0' cy='172.0' r='10.6'/%3E%3Ccircle cx='158.0' cy='172.0' r='10.6'/%3E%3Ccircle cx='174.0' cy='172.0' r='10.6'/%3E%3Ccircle cx='134.0' cy='186.4' r='10.6'/%3E%3Ccircle cx='150.0' cy='186.4' r='10.6'/%3E%3Ccircle cx='166.0' cy='186.4' r='10.6'/%3E%3Ccircle cx='142.0' cy='199.2' r='10.6'/%3E%3Ccircle cx='158.0' cy='199.2' r='10.6'/%3E%3Ccircle cx='150.0' cy='210.4' r='10.6'/%3E%3C/g%3E%3Cg fill='%23c61e4e' stroke='%237a1230' stroke-width='2'%3E%3Ccircle cx='204.0' cy='199.6' r='7.3'/%3E%3Ccircle cx='215.0' cy='199.6' r='7.3'/%3E%3Ccircle cx='226.0' cy='199.6' r='7.3'/%3E%3Ccircle cx='198.5' cy='209.5' r='7.3'/%3E%3Ccircle cx='209.5' cy='209.5' r='7.3'/%3E%3Ccircle cx='220.5' cy='209.5' r='7.3'/%3E%3Ccircle cx='231.5' cy='209.5' r='7.3'/%3E%3Ccircle cx='204.0' cy='219.4' r='7.3'/%3E%3Ccircle cx='215.0' cy='219.4' r='7.3'/%3E%3Ccircle cx='226.0' cy='219.4' r='7.3'/%3E%3Ccircle cx='209.5' cy='228.2' r='7.3'/%3E%3Ccircle cx='220.5' cy='228.2' r='7.3'/%3E%3Ccircle cx='215.0' cy='235.9' r='7.3'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  background: url('/logo-framboise.png') 30% 78% / 46% no-repeat, url('/logo-framboise.png') 88% 92% / 30% no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 260'%3E%3Cdefs%3E%3Cfilter id='s' x='-30%' y='-30%' width='160%' height='160%'%3E%3CfeDropShadow dx='3' dy='6' stdDeviation='5' flood-color='%23000' flood-opacity='.5'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23s)'%3E%3Cpath fill='%233c7e32' d='M200 30 C 250 60 250 130 200 160 C 150 130 150 60 200 30Z'/%3E%3Cpath fill='%2370c054' d='M120 20 C 190 40 210 110 170 150 C 110 130 90 60 120 20Z' transform='rotate(-25 150 85)'/%3E%3Cpath fill='%2370c054' d='M220 120 C 270 170 240 240 180 250 C 160 190 180 140 220 120Z'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 h1,
@@ -102,7 +102,7 @@ body > header a[href].font-bold::before {
   content: '';
   width: 30px;
   height: 30px;
-  background: url('/logo-framboise.svg') center / contain no-repeat;
+  background: url('/logo-framboise.png') center / contain no-repeat;
   transform: rotate(-8deg);
   filter: drop-shadow(1px 2px 1px rgb(0 0 0 / 0.35));
 }
