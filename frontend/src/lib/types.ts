@@ -378,7 +378,8 @@ export type RecipeTag =
   | 'LOW_GI'
   | 'HIGH_FIBER'
   | 'VEGETARIAN'
-  | 'GLUTEN_FREE';
+  | 'GLUTEN_FREE'
+  | 'PREGNANT';
 
 export const RECIPE_TAG_LABELS: Record<RecipeTag, string> = {
   SPRING: 'Printemps',
@@ -392,6 +393,7 @@ export const RECIPE_TAG_LABELS: Record<RecipeTag, string> = {
   HIGH_FIBER: 'Riche en fibres',
   VEGETARIAN: 'Végétarienne',
   GLUTEN_FREE: 'Sans gluten',
+  PREGNANT: 'Femme enceinte',
 };
 
 export const RECIPE_TAGS = Object.keys(RECIPE_TAG_LABELS) as RecipeTag[];
