@@ -126,29 +126,29 @@ body > header nav button[data-active],
 body > header nav button[data-active] [class] {
   color: rgb(var(--paper-band)) !important;
 }
-/* Menu déroulant : feuille crème posée sous le bandeau */
+/* Menu déroulant : même papier lie-de-vin que la page, liseré framboise pour le détacher du bandeau */
 body > header [role='menu'] {
-  background: rgb(var(--paper-cream)) !important;
+  background: rgb(var(--paper-night)) !important;
   background-image: var(--paper-fiber) !important;
-  border-color: transparent !important;
-  box-shadow: 0 8px 18px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.3) !important;
+  border: 1.5px solid rgb(var(--rose-600)) !important;
+  box-shadow: 0 8px 18px rgb(0 0 0 / 0.55), 0 1px 2px rgb(0 0 0 / 0.3) !important;
 }
 body > header [role='menu'] [class] {
-  color: rgb(var(--paper-band)) !important;
+  color: rgb(var(--paper-cream)) !important;
 }
 body > header [role='menu'] .text-slate-500 {
-  color: rgb(var(--paper-band) / 0.65) !important;
+  color: rgb(var(--slate-400)) !important;
 }
 body > header [role='menu'] a:hover,
 body > header [role='menu'] a:focus-visible,
 body > header nav [role='menu'] a[aria-current='page'] {
-  background: rgb(var(--paper-band) / 0.1) !important;
+  background: rgb(var(--rose-500) / 0.16) !important;
   transform: none;
   box-shadow: none;
 }
 body > header [role='menu'] a > span:first-child {
-  background: rgb(var(--paper-band) / 0.08) !important;
-  border-color: rgb(var(--paper-band) / 0.25) !important;
+  background: rgb(var(--slate-900)) !important;
+  border-color: rgb(var(--rose-600) / 0.6) !important;
 }
 
 /* Feuilles : la face (::after) et une feuille colorée de travers derrière (::before) */
