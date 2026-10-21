@@ -1,46 +1,48 @@
-/* Thème « Paper cutout » (sombre) : collage de papiers découpés sur papier navy.
-   Papiers : vert feuille (accent), tomate (alertes, lipides), moutarde (glucides),
-   bleu ciel (protéines), lilas (étiquettes) ; texte crème.
+/* Thème « Framboise » (sombre) : collage de papiers découpés sur papier lie-de-vin.
+   Papiers : vert feuille (accent, boutons), framboise (bandeau, alertes, lipides), moutarde (glucides),
+   bleu ciel (protéines), lilas (étiquettes) ; texte crème rosé.
    Rôles des rampes inchangés : slate-950 = fond, slate-900 = feuilles, slate-100 = texte. */
 :root {
-  --paper-night: 27 32 52;
-  --paper-cream: 244 238 228;
+  --paper-night: 36 13 24;
+  --paper-cream: 253 240 236;
+  /* bandeau et texte posé sur crème : framboise foncée */
+  --paper-band: 158 22 62;
 
   --slate-50: 255 255 255;
-  --slate-100: 244 238 228;
-  --slate-200: 228 224 230;
-  --slate-300: 205 203 215;
-  --slate-400: 175 175 195;
-  --slate-500: 135 140 165;
-  --slate-600: 100 108 140;
-  --slate-700: 70 80 112;
-  --slate-800: 52 60 90;
-  --slate-900: 38 45 70;
-  --slate-950: 27 32 52;
+  --slate-100: 253 240 236;
+  --slate-200: 240 220 224;
+  --slate-300: 222 190 198;
+  --slate-400: 198 152 166;
+  --slate-500: 165 115 133;
+  --slate-600: 130 82 102;
+  --slate-700: 98 56 76;
+  --slate-800: 74 38 57;
+  --slate-900: 54 24 41;
+  --slate-950: 36 13 24;
 
-  --emerald-50: 225 245 228;
-  --emerald-100: 244 238 228;
-  --emerald-200: 190 230 195;
-  --emerald-300: 170 220 175;
-  --emerald-400: 140 205 150;
-  --emerald-500: 108 184 120;
-  --emerald-600: 70 140 90;
-  --emerald-700: 55 115 72;
-  --emerald-800: 42 90 56;
-  --emerald-900: 30 65 40;
-  --emerald-950: 18 40 25;
+  --emerald-50: 232 247 226;
+  --emerald-100: 253 240 236;
+  --emerald-200: 200 236 180;
+  --emerald-300: 170 222 145;
+  --emerald-400: 140 208 112;
+  --emerald-500: 112 192 84;
+  --emerald-600: 80 158 64;
+  --emerald-700: 60 126 50;
+  --emerald-800: 44 96 38;
+  --emerald-900: 30 68 28;
+  --emerald-950: 18 42 18;
 
-  --rose-50: 255 235 230;
-  --rose-100: 255 215 205;
-  --rose-200: 252 185 170;
-  --rose-300: 250 160 140;
-  --rose-400: 245 125 105;
-  --rose-500: 232 96 76;
-  --rose-600: 205 78 60;
-  --rose-700: 170 62 48;
-  --rose-800: 135 48 38;
-  --rose-900: 100 35 28;
-  --rose-950: 65 22 18;
+  --rose-50: 255 232 238;
+  --rose-100: 255 208 220;
+  --rose-200: 252 170 192;
+  --rose-300: 248 130 162;
+  --rose-400: 242 90 130;
+  --rose-500: 227 48 98;
+  --rose-600: 198 30 78;
+  --rose-700: 160 22 62;
+  --rose-800: 122 18 48;
+  --rose-900: 88 14 36;
+  --rose-950: 56 10 24;
 
   --amber-50: 255 248 228;
   --amber-100: 255 236 195;
@@ -78,8 +80,8 @@
   --sky-900: 72 52 100;
   --sky-950: 48 34 66;
 
-  --white: 244 238 228;
-  --black: 15 18 30;
+  --white: 253 240 236;
+  --black: 20 6 12;
 
   --radius-sm: 3px;
   --radius: 5px;
