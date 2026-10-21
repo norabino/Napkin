@@ -384,8 +384,8 @@ function RecipePicker({ disabled, onPick, onClose }: { disabled: boolean; onPick
   );
 }
 
-// « Apprendre la recette » : la recette envoyée par Clara rejoint l'onglet Recettes du patient,
-// puis sa vue détaillée s'ouvre. Déjà apprise : simple lien vers la vue détaillée.
+// « Apprendre la recette » : la recette envoyée par Clara rejoint l'onglet Recettes du patient, qui s'ouvre
+// avec la galerie centrée sur elle (/recipes?recipe=<id>). Déjà apprise : simple lien vers la vue détaillée.
 function LearnRecipeButton({ recipe, learned }: { recipe: Recipe; learned: boolean }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -404,7 +404,7 @@ function LearnRecipeButton({ recipe, learned }: { recipe: Recipe; learned: boole
     try {
       await apiFetch(`/api/recipes/${recipe.id}/learn`, { method: 'POST' });
       toast.success('Recette ajoutée à vos recettes');
-      router.push(`/recipes/${recipe.id}`);
+      router.push(`/recipes?recipe=${recipe.id}`);
     } catch (err: any) {
       toast.error(err.message);
       setSaving(false);
