@@ -192,8 +192,8 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* Camembert des grammes du jour */}
-      <MacroPieSection current={current} />
+      {/* Camembert des objectifs du jour : parts remplies selon ce qui est mangé */}
+      <MacroPieSection current={current} targets={targets} />
 
       <div className={`grid gap-6 ${user.tags.includes('DIABETES') ? 'lg:grid-cols-2' : ''}`}>
         <ActivitiesCard activities={activities} day={day} onChange={setActivities} />
@@ -227,16 +227,22 @@ export default function Dashboard() {
   );
 }
 
-// Camembert des grammes de la synthèse du jour (protéines, glucides, lipides, fibres) : chaque tranche
-// est la part en grammes de la macro, sans conversion en kcal.
-function MacroPieSection({ current }: { current: { proteins: number; carbs: number; fats: number; fiber: number } }) {
+// Camembert des objectifs du jour : chaque macro (protéines, glucides, lipides) occupe une part du cercle
+// proportionnelle à son objectif en grammes, remplie selon ce que le patient a déjà mangé (5 g sur 105 g de
+// protéines → 5 % de la part des protéines). Les zones vides sont ce qu'il reste à manger.
+function MacroPieSection({
+  current,
+  targets,
+}: {
+  current: { proteins: number; carbs: number; fats: number };
+  targets: { proteins: number; carbs: number; fats: number };
+}) {
   const slices = [
-    { label: 'Protéines', grams: current.proteins, fill: 'fill-blue-500', dot: 'bg-blue-500' },
-    { label: 'Glucides', grams: current.carbs, fill: 'fill-amber-500', dot: 'bg-amber-500' },
-    { label: 'Lipides', grams: current.fats, fill: 'fill-rose-500', dot: 'bg-rose-500' },
-    { label: 'Fibres', grams: current.fiber, fill: 'fill-sky-500', dot: 'bg-sky-500' },
+    { label: 'Protéines', grams: current.proteins, target: targets.proteins, fill: 'fill-blue-500', dot: 'bg-blue-500' },
+    { label: 'Glucides', grams: current.carbs, target: targets.carbs, fill: 'fill-amber-500', dot: 'bg-amber-500' },
+    { label: 'Lipides', grams: current.fats, target: targets.fats, fill: 'fill-rose-500', dot: 'bg-rose-500' },
   ];
-  const total = slices.reduce((sum, s) => sum + s.grams, 0);
+  const totalTarget = slices.reduce((sum, s) => sum + Math.max(s.target, 0), 0);
 
   const point = (angle: number, r: number) => {
     const rad = ((angle - 90) * Math.PI) / 180;
@@ -251,44 +257,59 @@ function MacroPieSection({ current }: { current: { proteins: number; carbs: numb
 
   let angle = 0;
   const arcs = slices.map((s) => {
-    const start = angle;
-    angle += total > 0 ? (s.grams / total) * 360 : 0;
-    return { ...s, start, end: angle };
+    const span = totalTarget > 0 ? (Math.max(s.target, 0) / totalTarget) * 360 : 0;
+    const ratio = s.target > 0 ? s.grams / s.target : 0;
+    const arc = { ...s, start: angle, span, ratio, filled: span * Math.min(ratio, 1) };
+    angle += span;
+    return arc;
   });
 
   return (
     <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-5">
-      <h2 className="text-lg font-semibold flex items-center gap-2 text-slate-100">
-        <PieChart className="w-5 h-5 text-emerald-400" /> Répartition du jour (en grammes)
-      </h2>
+      <div>
+        <h2 className="text-lg font-semibold flex items-center gap-2 text-slate-100">
+          <PieChart className="w-5 h-5 text-emerald-400" /> Objectifs du jour
+        </h2>
+        <p className="text-xs text-slate-500 mt-1">Chaque part se remplit à mesure que vous mangez : les zones vides sont ce qu&apos;il vous reste.</p>
+      </div>
 
       <div className="relative w-full max-w-md aspect-square mx-auto">
-        <svg viewBox="0 0 200 200" className="w-full h-full" aria-label="Répartition du jour en grammes : protéines, glucides, lipides et fibres">
+        <svg viewBox="0 0 200 200" className="w-full h-full" aria-label="Objectifs du jour : part remplie des protéines, glucides et lipides">
           <circle cx="100" cy="100" r="100" className="fill-slate-800" />
-          {arcs.map((a) => a.grams > 0 && <path key={a.label} d={slicePath(a.start, a.end)} className={a.fill} />)}
-          {/* Grammes inscrits dans les tranches assez larges */}
+          {arcs.map((a) => (
+            <g key={a.label}>
+              {/* Part de l'objectif (pâle), puis la partie déjà mangée */}
+              {a.span > 0 && <path d={slicePath(a.start, a.start + a.span)} className={a.fill} fillOpacity={0.15} />}
+              {a.filled > 0 && <path d={slicePath(a.start, a.start + a.filled)} className={a.fill} />}
+            </g>
+          ))}
+          {/* Séparations entre les parts */}
+          {arcs.length > 1 &&
+            arcs.map((a) => {
+              const [x, y] = point(a.start, 100);
+              return <line key={a.label} x1="100" y1="100" x2={x} y2={y} className="stroke-slate-900" strokeWidth="1.5" />;
+            })}
           {arcs.map((a) => {
-            if (a.end - a.start < 18) return null;
-            const [x, y] = point((a.start + a.end) / 2, a.end - a.start >= 359.99 ? 0 : 62);
+            if (a.span < 30) return null;
+            const [x, y] = point(a.start + a.span / 2, 64);
             return (
-              <text key={a.label} x={x} y={y} textAnchor="middle" dominantBaseline="middle" className="fill-slate-950 text-[11px] font-bold">
-                {a.grams.toLocaleString('fr-FR')} g
+              <text key={a.label} x={x} y={y} textAnchor="middle" dominantBaseline="middle" className="fill-slate-100 text-[10px] font-bold">
+                {Math.round(a.ratio * 100)} %
               </text>
             );
           })}
         </svg>
-        {total === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-sm text-slate-500 font-medium">Journée vide</div>
-        )}
       </div>
 
       <ul className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
-        {slices.map((s) => (
-          <li key={s.label} className="flex items-center gap-2">
-            <span className={`w-3 h-3 rounded-full inline-block ${s.dot}`} />
-            <span className="text-slate-400">{s.label}</span>
-            <span className="font-semibold text-slate-100 tabular-nums">{s.grams.toLocaleString('fr-FR')} g</span>
-            {total > 0 && <span className="text-xs text-slate-500">({Math.round((s.grams / total) * 100)} %)</span>}
+        {arcs.map((a) => (
+          <li key={a.label} className="flex items-center gap-2">
+            <span className={`w-3 h-3 rounded-full inline-block ${a.dot}`} />
+            <span className="text-slate-400">{a.label}</span>
+            <span className="font-semibold text-slate-100 tabular-nums">
+              {a.grams.toLocaleString('fr-FR')} / {Math.round(a.target)} g
+            </span>
+            <span className={`text-xs ${a.ratio > 1 ? 'text-rose-400' : 'text-slate-500'}`}>({Math.round(a.ratio * 100)} %)</span>
           </li>
         ))}
       </ul>
