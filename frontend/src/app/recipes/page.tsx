@@ -4,9 +4,10 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode, typ
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ChefHat, Coffee, Cookie, Loader2, Plus, Send, Tag, UserRound, UtensilsCrossed, X, type LucideIcon } from 'lucide-react';
+import { ChefHat, Coffee, Cookie, Loader2, Plus, Search, SearchX, Send, Tag, UserRound, UtensilsCrossed, X, type LucideIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { matchesSearch, normalizeSearch, useDebounced } from '@/lib/search';
 import { RECIPE_CATEGORY_LABELS, RECIPE_TAGS, RECIPE_TAG_LABELS, recipeTotals, type Recipe, type RecipeCategory, type RecipeTag } from '@/lib/types';
 import RecipePhoto from '@/components/RecipePhoto';
 import Empty from '@/components/Empty';
@@ -17,7 +18,8 @@ import RecipeCarousel, { useWebGL2 } from '@/components/RecipeCarousel';
 // - patient : ses recettes et celles apprises de Clara, en galerie circulaire plein écran (RecipeCarousel ;
 //   vignettes si le navigateur n'a pas WebGL2), filtrables par origine.
 // ?recipe=<id> (patient) : la galerie s'ouvre centrée sur cette recette (redirection après « Apprendre la recette »).
-// Filtres : catégorie (une seule) et étiquettes (la recette doit les avoir toutes).
+// Filtres : recherche par nom (sans accents ni casse, appliquée après un court délai : la galerie est remontée
+// à chaque changement de filtre), catégorie (une seule) et étiquettes (la recette doit les avoir toutes).
 export default function RecipesPage() {
   return (
     <Suspense
@@ -39,6 +41,8 @@ function Recipes() {
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
   const [category, setCategory] = useState<Filter>('ALL');
   const [tags, setTags] = useState<RecipeTag[]>([]);
+  const [search, setSearch] = useState('');
+  const query = useDebounced(normalizeSearch(search));
   const isDietitian = session?.user.role === 'DIETITIAN';
   const webgl = useWebGL2();
 
@@ -59,7 +63,7 @@ function Recipes() {
   }, [session?.user.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const meId = session?.user.id;
-  const filter = { category, tags };
+  const filter = { category, tags, query };
 
   if (!recipes || !session) {
     return (
@@ -90,6 +94,8 @@ function Recipes() {
         meId={meId}
         focusId={params.get('recipe')}
         filter={filter}
+        search={search}
+        onSearch={setSearch}
         onCategory={setCategory}
         onTags={setTags}
         webgl={webgl}
@@ -102,6 +108,7 @@ function Recipes() {
   return (
     <div className="max-w-5xl mx-auto px-4 pb-10 space-y-5">
       {heading}
+      <SearchBox value={search} onChange={setSearch} />
       <FilterBar recipes={recipes} value={category} onChange={setCategory} />
       <TagFilterBar recipes={recipes} value={tags} onChange={setTags} />
       <p className="text-sm text-slate-400">
@@ -122,6 +129,8 @@ function PatientRecipes({
   meId,
   focusId,
   filter,
+  search,
+  onSearch,
   onCategory,
   onTags,
   webgl,
@@ -131,6 +140,8 @@ function PatientRecipes({
   meId: string;
   focusId: string | null;
   filter: Filters;
+  search: string;
+  onSearch: (search: string) => void;
   onCategory: (f: Filter) => void;
   onTags: (tags: RecipeTag[]) => void;
   webgl: boolean | null;
@@ -155,14 +166,14 @@ function PatientRecipes({
           : 'Aucune recette pour le moment';
     body = <Empty icon={ChefHat} title={title} compact />;
   } else if (shown.length === 0) {
-    body = <Empty icon={UtensilsCrossed} title="Aucune recette ne correspond à ces filtres" compact />;
+    body = <NoMatch filter={filter} />;
   } else if (webgl === false) {
     body = <RecipeGrid recipes={byOrigin} filter={filter} empty="" />;
   } else if (webgl) {
     body = (
       <div className="h-full w-screen ml-[calc(50%-50vw)]">
         <RecipeCarousel
-          key={`${origin}-${filter.category}-${filter.tags.join(',')}`}
+          key={`${origin}-${filter.category}-${filter.tags.join(',')}-${filter.query}`}
           recipes={shown}
           meId={meId}
           focusId={focusId}
@@ -176,6 +187,7 @@ function PatientRecipes({
     <div ref={ref} style={height ? { height } : undefined} className="flex flex-col">
       <div className="px-4 pb-2 space-y-3">
         {children}
+        <SearchBox value={search} onChange={onSearch} />
         <PillGroup<Origin>
           label="Filtrer par origine"
           value={origin}
@@ -213,10 +225,43 @@ function useFillHeight(ref: RefObject<HTMLElement>) {
 }
 
 type Filter = 'ALL' | RecipeCategory;
-type Filters = { category: Filter; tags: RecipeTag[] };
+// query : saisie normalisée (normalizeSearch)
+type Filters = { category: Filter; tags: RecipeTag[]; query: string };
 
-const matches = (r: Recipe, { category, tags }: Filters) =>
-  (category === 'ALL' || r.category === category) && tags.every((t) => r.tags.includes(t));
+const matches = (r: Recipe, { category, tags, query }: Filters) =>
+  (category === 'ALL' || r.category === category) && tags.every((t) => r.tags.includes(t)) && matchesSearch(r.name, query);
+
+function SearchBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="relative max-w-md">
+      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden />
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Rechercher une recette…"
+        aria-label="Rechercher une recette par son nom"
+        className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-9 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+      />
+      {value && (
+        <button onClick={() => onChange('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100" aria-label="Effacer la recherche">
+          <X className="w-4 h-4" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+// Aucun résultat : la recherche, ou les pastilles
+function NoMatch({ filter }: { filter: Filters }) {
+  return filter.query ? (
+    <Empty icon={SearchX} title="Aucune recette ne correspond à votre recherche" compact>
+      Vérifiez l&apos;orthographe ou retirez des filtres.
+    </Empty>
+  ) : (
+    <Empty icon={UtensilsCrossed} title="Aucune recette ne correspond à ces filtres" compact />
+  );
+}
 
 const FILTERS: { value: Filter; label: string; Icon: LucideIcon }[] = [
   { value: 'ALL', label: 'Toutes', Icon: ChefHat },
@@ -312,7 +357,7 @@ function TagFilterBar({ recipes, value, onChange }: { recipes: Recipe[]; value: 
 function RecipeGrid({ recipes, filter, empty }: { recipes: Recipe[]; filter: Filters; empty: string }) {
   if (recipes.length === 0) return <Empty icon={ChefHat} title={empty} compact />;
   const shown = recipes.filter((r) => matches(r, filter));
-  if (shown.length === 0) return <Empty icon={UtensilsCrossed} title="Aucune recette ne correspond à ces filtres" compact />;
+  if (shown.length === 0) return <NoMatch filter={filter} />;
   return (
     <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
       {shown.map((r) => (
