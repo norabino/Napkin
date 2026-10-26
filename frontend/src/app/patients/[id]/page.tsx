@@ -2,19 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Archive, ArrowLeft, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Pencil, Save, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
+import { Archive, ArrowLeft, CalendarDays, Check, Gauge, Loader2, MessagesSquare, NotebookPen, Pencil, Save, Scale, SlidersHorizontal, StickyNote, Tags, Trash2, Utensils, X, type LucideIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { useSocketEvent } from '@/lib/socket';
 import {
   bmi,
   bmiCategory,
-  portionMacros,
-  sumMacros,
-  todayKey,
-  type DayLog,
   type NutrientTarget,
   type PatientDetail,
   type PatientNote,
@@ -24,15 +19,10 @@ import {
 } from '@/lib/types';
 import WeightPanel from '@/components/WeightPanel';
 import RenphoImport from '@/components/RenphoImport';
-import ActivitiesCard from '@/components/ActivitiesCard';
 import Avatar from '@/components/Avatar';
-import NutrientTracking from '@/components/NutrientTracking';
 import AppointmentsPanel from '@/components/AppointmentsPanel';
 import NutritionSettingsPanel from '@/components/NutritionSettingsPanel';
-import DayJournal from '@/components/DayJournal';
-import HydrationCard from '@/components/HydrationCard';
-import GlucoseCard from '@/components/GlucoseCard';
-import HistoryView from '@/components/HistoryView';
+import PatientJournal from '@/components/PatientJournal';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -44,6 +34,7 @@ export default function PatientPage() {
   const [data, setData] = useState<PatientDetail | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [catalog, setCatalog] = useState<TagInfo[]>([]);
+  const [tab, setTab] = useTab();
 
   const isDietitian = session?.user.role === 'DIETITIAN';
 
@@ -139,54 +130,124 @@ export default function PatientPage() {
       )}
 
       <ProfileStats patient={patient} weights={weights} />
-      {archivedAt ? (
-        <>
-          <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
-            <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-              <History className="w-5 h-5 text-emerald-400" /> Historique des journaux
-            </h2>
-            <HistoryView historyPath={`/api/users/${patient.id}/history`} logsPath={`/api/users/${patient.id}/logs`} targetCalories={patient.targetCalories} />
-          </section>
-          <WeightPanel title="Évolution du poids" weights={weights} deletePath={() => null} onChange={load} />
-          <NotesSection patientId={patient.id} notes={notes} onChange={() => {}} readOnly />
-        </>
-      ) : (
-        <>
-      <TagsSection
-        patientId={patient.id}
-        tags={patient.tags}
-        catalog={catalog}
-        onSaved={(p, targets) => setData((d) => (d ? { ...d, patient: { ...d.patient, ...p }, nutrientTargets: targets } : d))}
-      />
-      {session && <AppointmentsPanel me={session.user} patientId={patient.id} otherName={`${patient.firstName} ${patient.lastName}`} />}
-      <TodayJournal patient={patient} nutrientTargets={nutrientTargets} />
-      <NutritionForm patient={patient} onSaved={load} />
-      <NutritionSettingsPanel
-        patient={patient}
-        settings={data.settings}
-        tracked={nutrientTargets}
-        onSaved={(saved) => setData((d) => (d ? { ...d, patient: { ...d.patient, ...saved.patient }, nutrientTargets: saved.nutrientTargets, settings: saved.settings } : d))}
-      />
-      <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
-        <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-          <History className="w-5 h-5 text-emerald-400" /> Historique des journaux
-        </h2>
-        <HistoryView historyPath={`/api/users/${patient.id}/history`} logsPath={`/api/users/${patient.id}/logs`} targetCalories={patient.targetCalories} />
-      </section>
-      <WeightPanel
-        title="Évolution du poids"
-        hint="Les pesées du cabinet recalculent MB / AET ; les pesées maison du patient sont affichées en lilas."
-        weights={weights}
-        addPath={`/api/users/${patient.id}/weights`}
-        deletePath={(w) => (w.source === 'CABINET' && weights.filter((x) => x.source === 'CABINET').length <= 1 ? null : `/api/users/${patient.id}/weights/${w.id}`)}
-        onChange={load}
-        extra={<RenphoImport patientId={patient.id} onImported={load} />}
-      />
-      <ReminderPostIt patientId={patient.id} initial={patient.pinnedReminder} />
-      <NotesSection patientId={patient.id} notes={notes} onChange={(n) => setData((d) => (d ? { ...d, notes: n } : d))} />
-      <EndOfCare patient={patient} onArchived={load} />
-        </>
-      )}
+
+      <PatientTabs tab={tab} onChange={setTab} archived={Boolean(archivedAt)} />
+
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="space-y-6">
+        {tab === 'journal' && <PatientJournal patient={patient} nutrientTargets={nutrientTargets} until={archivedAt} />}
+
+        {tab === 'adjust' && !archivedAt && (
+          <>
+            <NutritionForm patient={patient} onSaved={load} />
+            <NutritionSettingsPanel
+              patient={patient}
+              settings={data.settings}
+              tracked={nutrientTargets}
+              onSaved={(saved) => setData((d) => (d ? { ...d, patient: { ...d.patient, ...saved.patient }, nutrientTargets: saved.nutrientTargets, settings: saved.settings } : d))}
+            />
+            <TagsSection
+              patientId={patient.id}
+              tags={patient.tags}
+              catalog={catalog}
+              onSaved={(p, targets) => setData((d) => (d ? { ...d, patient: { ...d.patient, ...p }, nutrientTargets: targets } : d))}
+            />
+          </>
+        )}
+
+        {tab === 'weights' &&
+          (archivedAt ? (
+            <WeightPanel title="Évolution du poids" weights={weights} deletePath={() => null} onChange={load} />
+          ) : (
+            <WeightPanel
+              title="Évolution du poids"
+              hint="Les pesées du cabinet recalculent MB / AET ; les pesées maison du patient sont affichées en lilas."
+              weights={weights}
+              addPath={`/api/users/${patient.id}/weights`}
+              deletePath={(w) => (w.source === 'CABINET' && weights.filter((x) => x.source === 'CABINET').length <= 1 ? null : `/api/users/${patient.id}/weights/${w.id}`)}
+              onChange={load}
+              extra={<RenphoImport patientId={patient.id} onImported={load} />}
+            />
+          ))}
+
+        {tab === 'appointments' && !archivedAt && session && (
+          <AppointmentsPanel me={session.user} patientId={patient.id} otherName={`${patient.firstName} ${patient.lastName}`} />
+        )}
+
+        {tab === 'notes' &&
+          (archivedAt ? (
+            <NotesSection patientId={patient.id} notes={notes} onChange={() => {}} readOnly />
+          ) : (
+            <>
+              <ReminderPostIt patientId={patient.id} initial={patient.pinnedReminder} />
+              <NotesSection patientId={patient.id} notes={notes} onChange={(n) => setData((d) => (d ? { ...d, notes: n } : d))} />
+              <EndOfCare patient={patient} onArchived={load} />
+            </>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+type Tab = 'journal' | 'adjust' | 'weights' | 'appointments' | 'notes';
+
+const TABS: { key: Tab; label: string; Icon: LucideIcon; archived: boolean }[] = [
+  { key: 'journal', label: 'Journal', Icon: Utensils, archived: true },
+  { key: 'adjust', label: 'Ajustements', Icon: SlidersHorizontal, archived: false },
+  { key: 'weights', label: 'Pesées', Icon: Scale, archived: true },
+  { key: 'appointments', label: 'Rendez-vous', Icon: CalendarDays, archived: false },
+  { key: 'notes', label: 'Notes', Icon: NotebookPen, archived: true },
+];
+
+// Onglet ouvert, gardé dans l'URL (?tab=) : un rechargement ou un lien rouvre le même onglet
+function useTab(): [Tab, (t: Tab) => void] {
+  const router = useRouter();
+  const params = useSearchParams();
+  const raw = params.get('tab');
+  const tab = TABS.some((t) => t.key === raw) ? (raw as Tab) : 'journal';
+  const setTab = (t: Tab) => {
+    const next = new URLSearchParams(params.toString());
+    if (t === 'journal') next.delete('tab');
+    else next.set('tab', t);
+    const query = next.toString();
+    router.replace(query ? `?${query}` : '?', { scroll: false });
+  };
+  return [tab, setTab];
+}
+
+// Sous-onglets de la fiche (client archivé : seulement Journal, Pesées et Notes, en lecture seule)
+function PatientTabs({ tab, onChange, archived }: { tab: Tab; onChange: (t: Tab) => void; archived: boolean }) {
+  const shown = TABS.filter((t) => !archived || t.archived);
+  const current = shown.some((t) => t.key === tab) ? tab : 'journal';
+  const move = (e: React.KeyboardEvent, i: number) => {
+    const delta = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!delta) return;
+    e.preventDefault();
+    const next = shown[(i + delta + shown.length) % shown.length];
+    onChange(next.key);
+    document.getElementById(`tab-${next.key}`)?.focus();
+  };
+  return (
+    <div role="tablist" aria-label="Dossier du patient" className="sticky top-0 z-20 -mx-2 px-2 py-2 bg-slate-950/90 backdrop-blur-sm flex gap-1 overflow-x-auto border-b border-slate-800">
+      {shown.map(({ key, label, Icon }, i) => {
+        const active = key === current;
+        return (
+          <button
+            key={key}
+            id={`tab-${key}`}
+            role="tab"
+            aria-selected={active}
+            aria-controls={`panel-${key}`}
+            tabIndex={active ? 0 : -1}
+            onClick={() => onChange(key)}
+            onKeyDown={(e) => move(e, i)}
+            className={`shrink-0 text-sm rounded-lg px-3.5 py-2 flex items-center gap-1.5 transition-colors ${
+              active ? 'bg-emerald-500 text-slate-950 font-semibold' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800'
+            }`}
+          >
+            <Icon className="w-4 h-4" /> {label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -303,104 +364,6 @@ function TagsSection({
         </ul>
       )}
     </section>
-  );
-}
-
-// Journal du jour du patient (lecture seule) : macros + nutriments suivis
-function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTargets: NutrientTarget[] }) {
-  const [log, setLog] = useState<DayLog | null>(null);
-
-  const load = useCallback(() => {
-    apiFetch<DayLog>(`/api/users/${patient.id}/logs/${todayKey()}`)
-      .then(setLog)
-      .catch((err) => toast.error(err.message));
-  }, [patient.id]);
-  useEffect(load, [load]);
-
-  // Le patient saisit un aliment ou une recette : mise à jour en direct
-  useSocketEvent<{ patientId: string }>('log_updated', ({ patientId }) => {
-    if (patientId === patient.id) load();
-  });
-
-  if (!log) return null;
-
-  const { items, water, glucose, activities } = log;
-  const totals = sumMacros(items);
-
-  return (
-    <>
-      <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-3">
-        <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-          <Utensils className="w-5 h-5 text-emerald-400" /> Journal d&apos;aujourd&apos;hui
-        </h2>
-        {items.length === 0 ? (
-          <p className="text-sm text-slate-500">Rien de saisi aujourd&apos;hui.</p>
-        ) : (
-          <>
-            <DayBreakdown patient={patient} totals={totals} />
-            <div className="max-h-80 overflow-y-auto pr-1">
-              <DayJournal items={items} compact />
-            </div>
-          </>
-        )}
-      </section>
-      <HydrationCard liters={water} />
-      <ActivitiesCard activities={activities} />
-      {(patient.tags.includes('DIABETES') || glucose.length > 0) && <GlucoseCard readings={glucose} />}
-      <NutrientTracking
-        targets={nutrientTargets}
-        items={items}
-        title="Suivi spécifique du jour"
-        subtitle="Nutriments activés par les étiquettes, sur le journal d'aujourd'hui du patient."
-      />
-    </>
-  );
-}
-
-// Répartition calorique du jour, en chiffres (sans diagramme) : apport de chaque macro et des fibres face à
-// l'objectif du patient, et sa part des kcal consommées (4 kcal/g protéines et glucides, 9 lipides, 2 fibres).
-function DayBreakdown({ patient, totals }: { patient: User; totals: ReturnType<typeof sumMacros> }) {
-  const rows = [
-    { label: 'Protéines', grams: totals.proteins, target: patient.targetProteins, kcalPerGram: 4 },
-    { label: 'Glucides', grams: totals.carbs, target: patient.targetCarbs, kcalPerGram: 4 },
-    { label: 'Lipides', grams: totals.fats, target: patient.targetFats, kcalPerGram: 9 },
-    { label: 'Fibres', grams: totals.fiber, target: patient.targetFiber, kcalPerGram: 2 },
-  ];
-  const kcal = rows.reduce((sum, r) => sum + r.grams * r.kcalPerGram, 0);
-  const pct = (value: number, of: number) => (of > 0 ? `${Math.round((value / of) * 100)} %` : '—');
-
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm tabular-nums">
-        <thead>
-          <tr className="text-xs text-slate-500 text-right">
-            <th className="text-left font-medium py-1.5">Répartition du jour</th>
-            <th className="font-medium py-1.5">Consommé</th>
-            <th className="font-medium py-1.5">Objectif</th>
-            <th className="font-medium py-1.5">% objectif</th>
-            <th className="font-medium py-1.5">% des kcal</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-800 text-right">
-          <tr>
-            <td className="text-left text-slate-300 py-1.5">Calories</td>
-            <td className="font-semibold text-slate-100">{Math.round(totals.calories).toLocaleString('fr-FR')} kcal</td>
-            <td className="text-slate-400">{patient.targetCalories.toLocaleString('fr-FR')} kcal</td>
-            <td className={totals.calories > patient.targetCalories ? 'text-rose-400' : 'text-slate-300'}>{pct(totals.calories, patient.targetCalories)}</td>
-            <td className="text-slate-500">—</td>
-          </tr>
-          {rows.map((r) => (
-            <tr key={r.label}>
-              <td className="text-left text-slate-300 py-1.5">{r.label}</td>
-              <td className="font-semibold text-slate-100">{fmt(r.grams)} g</td>
-              <td className="text-slate-400">{r.target} g</td>
-              <td className="text-slate-300">{pct(r.grams, r.target)}</td>
-              <td className="text-slate-300">{pct(r.grams * r.kcalPerGram, kcal)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 

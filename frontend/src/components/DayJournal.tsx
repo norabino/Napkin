@@ -5,16 +5,16 @@ import { ChefHat, ChevronDown, Coffee, Cookie, Moon, Sun, Trash2, type LucideIco
 import { MEAL_LABELS, portionMacros, sumMacros, type MealItem, type MealType } from '@/lib/types';
 
 // Ordre chronologique de la journée (MEAL_LABELS suit l'ordre de l'enum)
-const MEAL_ORDER: MealType[] = ['BREAKFAST', 'LUNCH', 'SNACK', 'DINNER'];
-const MEAL_ICONS: Record<MealType, LucideIcon> = { BREAKFAST: Coffee, LUNCH: Sun, SNACK: Cookie, DINNER: Moon };
+export const MEAL_ORDER: MealType[] = ['BREAKFAST', 'LUNCH', 'SNACK', 'DINNER'];
+export const MEAL_ICONS: Record<MealType, LucideIcon> = { BREAKFAST: Coffee, LUNCH: Sun, SNACK: Cookie, DINNER: Moon };
 
-type Entry = { kind: 'food'; item: MealItem } | { kind: 'recipe'; id: string; name: string; portions: number; items: MealItem[] };
+export type Entry = { kind: 'food'; item: MealItem } | { kind: 'recipe'; id: string; name: string; portions: number; items: MealItem[] };
 
 const fmtG = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 const portionsLabel = (n: number) => `${fmtG(n)} portion${n > 1 ? 's' : ''}`;
 
 // Repas → entrées : un aliment seul, ou une recette consommée qui regroupe ses ingrédients
-function groupByMeal(items: MealItem[]) {
+export function groupByMeal(items: MealItem[]) {
   const meals = new Map<MealType, Entry[]>();
   const recipes = new Map<string, Extract<Entry, { kind: 'recipe' }>>();
   for (const item of items) {

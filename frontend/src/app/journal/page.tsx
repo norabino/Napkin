@@ -279,7 +279,7 @@ function MacroPieSection({
           {arcs.map((a) => (
             <g key={a.label}>
               {/* Part de l'objectif (pâle), puis la partie déjà mangée */}
-              {a.span > 0 && <path d={slicePath(a.start, a.start + a.span)} className={a.fill} fillOpacity={0.15} />}
+              {a.span > 0 && <path d={slicePath(a.start, a.start + a.span)} className={a.fill} fillOpacity={0.28} />}
               {a.filled > 0 && <path d={slicePath(a.start, a.start + a.filled)} className={a.fill} />}
             </g>
           ))}
