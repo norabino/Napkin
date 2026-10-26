@@ -46,10 +46,12 @@ export function WeekNav({ from, onChange }: { from: string; onChange: (from: str
 }
 
 // Grille de la semaine (7 jours × 4 repas). Sans callbacks : lecture seule (fiche de Clara).
+// `targetCalories` (AET du patient) : le total d'un jour qui la dépasse s'affiche en rouge.
 export function WeekGrid({
   from,
   entries,
   busy = null,
+  targetCalories,
   onAdd,
   onRemove,
   onLog,
@@ -57,6 +59,7 @@ export function WeekGrid({
   from: string;
   entries: PlannedMeal[] | null;
   busy?: string | null;
+  targetCalories?: number | null;
   onAdd?: (date: string, mealType: MealType) => void;
   onRemove?: (id: string) => void;
   onLog?: (id: string) => void;
@@ -82,7 +85,14 @@ export function WeekGrid({
                 {parseKey(day).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })}
                 {day === today && <span className="ml-2 text-xs font-normal text-emerald-400">aujourd&apos;hui</span>}
               </h2>
-              {kcal > 0 && <span className="text-xs text-slate-400">≈ {fmt(kcal)} kcal</span>}
+              {kcal > 0 &&
+                (targetCalories && kcal > targetCalories ? (
+                  <span className="text-xs font-semibold text-rose-400" title={`Au-delà de l’objectif de ${fmt(targetCalories)} kcal`}>
+                    ≈ {fmt(kcal)} kcal
+                  </span>
+                ) : (
+                  <span className="text-xs text-slate-400">≈ {fmt(kcal)} kcal</span>
+                ))}
             </div>
             {MEALS.map((mealType) => {
               const items = ofDay.filter((e) => e.mealType === mealType);

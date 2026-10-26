@@ -50,7 +50,7 @@ frontend/src/
   app/patients/page.tsx        onglet Patients (Clara) : patients suivis, recherche (nom, email, étiquette, sans accents ni casse) → fiche ; dossier « Clients archivés » (dépliable)
   app/patients/[id]/page.tsx   fiche patient (Clara) : stats (poids, IMC, MB, NAP, AET), journal du jour en direct (`log_updated`), hydratation, historique des journaux, planning des repas (lecture seule), ajustement NAP/AET, repères et macros, pesées + courbe, post-it, notes privées, fin de prise en charge ; client archivé : lecture seule (stats, historique, planning, pesées, notes)
   app/history/page.tsx         onglet Historique du patient (HistoryView)
-  app/planning/page.tsx        onglet Planning du patient : semaine (lundi → dimanche, navigation), 4 repas par jour, recettes (portions) ou aliments (grammes) ; « Mangé » → journal ; recopier la semaine précédente ; ajouter la semaine à la liste de courses
+  app/planning/page.tsx        onglet Planning du patient : semaine (lundi → dimanche, navigation), 4 repas par jour, recettes (portions) ou aliments (grammes), total kcal du jour en rouge au-delà de l'AET ; « Mangé » → journal ; recopier la semaine précédente ; ajouter la semaine à la liste de courses
   app/shopping/page.tsx        onglet Liste de courses du patient (à acheter / dans le panier, cocher, retirer, vider)
   app/progress/page.tsx        onglet Progression du patient (stats, WeightPanel, pesées maison, activité sportive)
   app/messages/page.tsx        onglet Discussions : fil privé patient ↔ Clara (Clara : liste des patients, ?with=<id>) + panneau des rendez-vous ; recette reçue : `LearnRecipeButton`
@@ -220,7 +220,7 @@ Ces points **priment** sur les sections précédentes (Arborescence, Règles mé
 - **Journal — bouton « + »** (*fait*) : retirer l'onglet **Recettes** du panneau (restent Aliments et Hydratation). `RecipeList` reste exporté pour le planning.
 - **Activité physique** : l'encart quitte l'onglet Progression et passe sur le **Journal**. Elle est saisie **pour le jour** (nom + durée), enregistrée avec la journée et affichée dans l'**Historique** (détail du jour, côté patient et sur la fiche de Clara). Modèle à revoir : l'activité doit être rattachée à une date (aujourd'hui `activities` = liste « régulière » sans date). À préciser : garde-t-on la liste des activités habituelles (ex. comme raccourcis de saisie) ?
 - **Transit** (*fait*) : supprimé **complètement** — `TransitCard`, carte du journal, fiche, historique, route `PUT /api/logs/:date/transit`, champ `transit` des réponses (`/api/logs/:date`, `/api/history`) et colonne `daily_logs.transit` (migration).
-- **Planning** : le compteur de kcal d'une journée s'affiche en **rouge** quand il dépasse l'AET du patient (`targetCalories`, surcharges comprises).
+- **Planning** (*fait*) : le compteur de kcal d'une journée s'affiche en **rouge** quand il dépasse l'AET du patient (`targetCalories`, surcharges comprises).
 - **Liste de courses** : aliments triés par rayon, dans cet ordre : **Protéines**, **Légumes**, **Fruits**, **Épicerie** (féculents secs, huiles, épices), **Crémerie** (yaourts, fromages). Chaque aliment a besoin d'un rayon : aucun groupe n'est stocké aujourd'hui dans `foods` → importer le groupe CIQUAL (`alim_grp_code` / `alim_ssgrp_code`) et dériver le rayon des catégories Open Food Facts (`categories_tags`). Proposition à valider : un rayon « Autres » en fin de liste pour le reste (boissons, produits saisis à la main…). À préciser : rayon du lait, des œufs, du beurre.
 - **Recettes — recherche** : barre de recherche par nom (sans accents ni casse, `normalizeSearch`) dans l'onglet Recettes, **côté patient et côté Clara**, combinée aux filtres existants (origine, catégorie, étiquettes). Côté patient, **attention à la galerie circulaire** (`RecipeCarousel` / `CircularGallery`) : elle est remontée via une `key` à chaque changement de filtre → appliquer la recherche avec un délai (debounce) pour ne pas recréer le contexte WebGL à chaque frappe, gérer 0 résultat (état vide `Empty`) et 1 seul résultat, et ne pas casser `?recipe=<id>` (galerie centrée sur une recette apprise : si la recherche l'exclut, démarrer sur la recette du milieu).
 - **Recettes — étiquette « Femme enceinte »** (*fait*) : retirer `PREGNANT` de l'enum `RecipeTag` (et de `RECIPE_TAG_LABELS`, `lib/types.ts`) ; migration écrite à la main comme `20261021090000_recipe_tags_remove_budget_batch` (type enum recréé sans la valeur, valeur retirée des recettes existantes). L'étiquette **patient** `PREGNANT` (`PatientTag`, `src/tags.ts`, B9 + fer) ne change pas.
@@ -269,7 +269,7 @@ Ces points **priment** sur les sections précédentes (Arborescence, Règles mé
 - [x] Bouton « + » : onglet Recettes retiré
 - [ ] Activité physique du jour sur le Journal (plus dans Progression), inscrite dans l'Historique
 - [x] Transit supprimé partout (UI, routes, colonne)
-- [ ] Planning : compteur kcal en rouge au-delà de l'AET
+- [x] Planning : compteur kcal en rouge au-delà de l'AET
 - [ ] Liste de courses triée par rayon : Protéines, Légumes, Fruits, Épicerie, Crémerie
 - [ ] Recherche de recettes (patient + Clara), compatible avec la galerie circulaire
 - [x] Étiquette de recette « Femme enceinte » (`RecipeTag.PREGNANT`) supprimée

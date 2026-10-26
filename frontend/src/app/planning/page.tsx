@@ -6,8 +6,9 @@ import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { ArrowLeft, CalendarDays, ChefHat, Copy, Loader2, ShoppingCart, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import { useSession } from '@/lib/session';
-import { MEAL_LABELS, portionMacros, recipeTotals, todayKey, type Food, type MealType, type PlannedMeal, type Recipe } from '@/lib/types';
+import { updateSessionUser, useSession } from '@/lib/session';
+import { useSocketEvent } from '@/lib/socket';
+import { MEAL_LABELS, portionMacros, recipeTotals, todayKey, type Food, type MealType, type PlannedMeal, type Recipe, type User } from '@/lib/types';
 import { FoodNotice, FoodSearch, MacroPreview, RecipeList } from '@/components/AddToJournal';
 import { WeekGrid, WeekNav, mondayOf, parseKey } from '@/components/PlanningWeek';
 
@@ -42,6 +43,15 @@ export default function PlanningPage() {
   useEffect(() => {
     if (isPatient) load();
   }, [isPatient, load]);
+
+  // AET à jour (compteur kcal en rouge au-delà), même si Clara l'a ajustée depuis la connexion
+  useEffect(() => {
+    if (!isPatient) return;
+    apiFetch<{ user: User }>('/api/auth/me')
+      .then(({ user }) => updateSessionUser(user))
+      .catch(() => {});
+  }, [isPatient]);
+  useSocketEvent<{ user: User }>('targets_updated', ({ user }) => updateSessionUser(user));
 
   if (!isPatient) return null;
 
@@ -109,7 +119,7 @@ export default function PlanningPage() {
       </div>
 
       <WeekNav from={from} onChange={setFrom} />
-      <WeekGrid from={from} entries={entries} busy={busy} onAdd={(date, mealType) => setSlot({ date, mealType })} onRemove={remove} onLog={logToJournal} />
+      <WeekGrid from={from} entries={entries} busy={busy} targetCalories={session?.user.targetCalories} onAdd={(date, mealType) => setSlot({ date, mealType })} onRemove={remove} onLog={logToJournal} />
 
       {slot && (
         <AddPlanned
