@@ -44,7 +44,7 @@ backend/
   prisma/schema.prisma   modèles User (+ tags PatientTag[]), Activity, GlucoseReading, PlannedMeal, Food, DailyLog, MealItem, LoggedRecipe, Recipe, RecipeShare, ShoppingItem, RecipeIngredient, Message, Appointment, Notification, WeightEntry, PatientNote
 frontend/src/
   app/page.tsx                 page d'accueil publique (/) : ScrollExpand plein écran (image de fond provisoire Unsplash), boutons « Créer un compte » / « Se connecter » (connecté : « Accéder à mon espace ») ; pas de header
-  app/journal/page.tsx         journal du jour du patient (/journal) : post-it, objectifs (bandeau Calories pleine largeur + 4 cartes protéines / glucides / lipides / fibres), camembert (P/G/L + fibres), transit, glycémie, suivi spécifique, journal ; ajout (aliments, recettes, hydratation) par le bouton « + »
+  app/journal/page.tsx         journal du jour du patient (/journal) : post-it, objectifs (bandeau Calories pleine largeur + 4 cartes protéines / glucides / lipides / fibres), camembert (P/G/L + fibres), transit, glycémie, suivi spécifique, journal ; ajout (aliments, hydratation) par le bouton « + »
   app/login, app/register      authentification (register écoute la validation en temps réel)
   app/diet-dashboard/page.tsx  tableau de bord de Clara : notifications, emploi du temps des RDV (Aujourd'hui / Cette semaine / À venir), patients en attente (NAP)
   app/patients/page.tsx        onglet Patients (Clara) : patients suivis, recherche (nom, email, étiquette, sans accents ni casse) → fiche ; dossier « Clients archivés » (dépliable)
@@ -81,7 +81,7 @@ frontend/src/
   components/TransitCard.tsx    transit du jour (échelle de Bristol, 0 = pas de selles) ; éditable sur le journal, lecture seule sur la fiche
   components/GlucoseCard.tsx    relevés de glycémie du jour (g/L, moment, heure ; repères indicatifs `glucoseLevel`) ; journal si étiquette Diabète, fiche, détail de l'historique
   components/PlanningWeek.tsx  WeekNav, WeekGrid (7 jours × 4 repas ; sans callbacks : lecture seule), PatientPlanning (fiche de Clara), helpers mondayOf / addDays
-  components/AddToJournal.tsx  journal : bouton flottant « + » → panneau (portail) Aliments / Recettes / Hydratation, quantité ou portions + repas ; Ctrl/⌘+K l'ouvre sur les aliments ; exporte FoodSearch (palette : ↑/↓ + Entrée, groupes CIQUAL / Open Food Facts, « Récents » en localStorage `nutriapp_recent_foods`, bouton de scan de code-barres, code tapé = recherche `?barcode=`), FoodNotice (fiche obsolète / produit saisi à la main, aussi dans le planning), RecipeList, MealSelect, MacroPreview (réutilisés par le planning)
+  components/AddToJournal.tsx  journal : bouton flottant « + » → panneau (portail) Aliments / Hydratation, quantité + repas ; Ctrl/⌘+K l'ouvre sur les aliments ; exporte FoodSearch (palette : ↑/↓ + Entrée, groupes CIQUAL / Open Food Facts, « Récents » en localStorage `nutriapp_recent_foods`, bouton de scan de code-barres, code tapé = recherche `?barcode=`), FoodNotice (fiche obsolète / produit saisi à la main, aussi dans le planning), RecipeList, MealSelect, MacroPreview (réutilisés par le planning)
   components/RecipeCard.tsx    carte recette des Discussions (lien « Voir », ou `actions` ; `footer` : bouton « Apprendre la recette » du patient) ; exporte CategoryBadge, RecipeTags (lecture seule, ou éditeur enregistré à chaque clic pour l'auteur), TagPicker et LogRecipeForm (« Ajouter à mon journal alimentaire »)
   components/AddToShopping.tsx AddRecipeToShopping (portions) / AddIngredientsToShopping (éditeur)
   components/RecipePhoto.tsx   photo de recette (ou aplat à la toque)
@@ -219,7 +219,7 @@ Ces points **priment** sur les sections précédentes (Arborescence, Règles mé
 ### Côté patient
 
 - **Journal — camembert** : supprimer l'encart « Répartition calorique ». À la place, un camembert **beaucoup plus grand**, dont les tranches reprennent les valeurs **en grammes** de la synthèse du jour (protéines, glucides, lipides, fibres), et non plus les kcal (le camembert du journal n'utilise plus les coefficients 4 / 4 / 9 / 2 kcal/g).
-- **Journal — bouton « + »** : retirer l'onglet **Recettes** du panneau (restent Aliments et Hydratation). `RecipeList` reste exporté pour le planning.
+- **Journal — bouton « + »** (*fait*) : retirer l'onglet **Recettes** du panneau (restent Aliments et Hydratation). `RecipeList` reste exporté pour le planning.
 - **Activité physique** : l'encart quitte l'onglet Progression et passe sur le **Journal**. Elle est saisie **pour le jour** (nom + durée), enregistrée avec la journée et affichée dans l'**Historique** (détail du jour, côté patient et sur la fiche de Clara). Modèle à revoir : l'activité doit être rattachée à une date (aujourd'hui `activities` = liste « régulière » sans date). À préciser : garde-t-on la liste des activités habituelles (ex. comme raccourcis de saisie) ?
 - **Transit** : supprimé **complètement** — `TransitCard`, carte du journal, fiche, historique, route `PUT /api/logs/:date/transit`, champ `transit` des réponses (`/api/logs/:date`, `/api/history`) et colonne `daily_logs.transit` (migration).
 - **Planning** : le compteur de kcal d'une journée s'affiche en **rouge** quand il dépasse l'AET du patient (`targetCalories`, surcharges comprises).
@@ -245,7 +245,7 @@ Ces points **priment** sur les sections précédentes (Arborescence, Règles mé
   - [x] Avatar / Photo de visage (obligatoire à l'inscription)
   - Métriques : IMC, objectifs du prochain RDV, ajustement dynamique du NAP et de l'AET — *fait (objectifs : par RDV, édités par Clara)*
 - [x] **Journaux de Suivi Quotidien** :
-  - [x] Journal allégé + bouton « + » (aliments et recettes)
+  - [x] Journal allégé + bouton « + » (aliments ; recettes depuis l'onglet Recettes)
   - [x] Hydratation en fin de journée (< 1 L / 1 L / 1,5 L), affichée dans la synthèse
   - [x] Activité sportive régulière (texte libre + durée) — à déplacer sur le Journal, par jour (retours du 21/10)
   - [x] Onglet Historique des journaux (patient + Clara)
@@ -269,7 +269,7 @@ Ces points **priment** sur les sections précédentes (Arborescence, Règles mé
 
 ## 🔁 Retours du 21/10/2026
 - [ ] Journal : encart « Répartition calorique » supprimé, camembert agrandi en grammes (synthèse du jour)
-- [ ] Bouton « + » : onglet Recettes retiré
+- [x] Bouton « + » : onglet Recettes retiré
 - [ ] Activité physique du jour sur le Journal (plus dans Progression), inscrite dans l'Historique
 - [ ] Transit supprimé partout (UI, routes, colonne)
 - [ ] Planning : compteur kcal en rouge au-delà de l'AET

@@ -15,7 +15,6 @@ import {
   MEAL_LABELS,
   RECIPE_CATEGORY_LABELS,
   defaultMealType,
-  mealTypeForCategory,
   portionMacros,
   recipeTotals,
   type Food,
@@ -24,14 +23,13 @@ import {
   type Recipe,
 } from '@/lib/types';
 
-type Tab = 'foods' | 'recipes' | 'water';
-type Picked = { kind: 'food'; food: Food } | { kind: 'recipe'; recipe: Recipe };
+type Tab = 'foods' | 'water';
 
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 const field = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500';
 
-// Journal du patient : bouton flottant « + » qui ouvre la recherche d'aliments et de recettes
+// Journal du patient : bouton flottant « + » qui ouvre la recherche d'aliments
 // à ajouter au journal du jour, et la saisie de l'hydratation. Le panneau reste ouvert après un ajout
 // (plusieurs saisies d'affilée).
 export default function AddToJournal({
@@ -47,7 +45,7 @@ export default function AddToJournal({
 }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('foods');
-  const [picked, setPicked] = useState<Picked | null>(null);
+  const [picked, setPicked] = useState<Food | null>(null);
   const [mounted, setMounted] = useState(false);
 
   // Rendu dans document.body (portail) : hors du flux et des marges de la page
@@ -116,17 +114,14 @@ export default function AddToJournal({
               </button>
             </div>
 
-            {picked?.kind === 'food' ? (
-              <FoodQuantity day={day} food={picked.food} onAdded={(item) => added([item], picked.food.name)} />
-            ) : picked?.kind === 'recipe' ? (
-              <RecipePortions day={day} recipe={picked.recipe} onAdded={(items) => added(items, picked.recipe.name)} />
+            {picked ? (
+              <FoodQuantity day={day} food={picked} onAdded={(item) => added([item], picked.name)} />
             ) : (
               <>
                 <div className="relative flex gap-1 p-2 border-b border-slate-800" role="tablist">
                   {(
                     [
                       ['foods', 'Aliments', Utensils],
-                      ['recipes', 'Recettes', ChefHat],
                       ['water', 'Hydratation', GlassWater],
                     ] as const
                   ).map(([key, label, Icon]) => (
@@ -144,9 +139,7 @@ export default function AddToJournal({
                   ))}
                 </div>
                 {tab === 'foods' ? (
-                  <FoodSearch onPick={(food) => setPicked({ kind: 'food', food })} />
-                ) : tab === 'recipes' ? (
-                  <RecipeList onPick={(recipe) => setPicked({ kind: 'recipe', recipe })} />
+                  <FoodSearch onPick={setPicked} />
                 ) : (
                   <div className="relative flex-1 overflow-y-auto">
                     <HydrationCard liters={water} day={day} onChange={onWaterChange} immersive className="bg-transparent border-0 rounded-none p-4" />
@@ -496,52 +489,6 @@ export function RecipeList({ onPick }: { onPick: (recipe: Recipe) => void }) {
         )}
       </div>
     </div>
-  );
-}
-
-function RecipePortions({ day, recipe, onAdded }: { day: string; recipe: Recipe; onAdded: (items: MealItem[]) => void }) {
-  const [portions, setPortions] = useState('1');
-  const [mealType, setMealType] = useState<MealType>(() => mealTypeForCategory(recipe.category));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const n = parseNum(portions);
-  const total = recipeTotals(recipe);
-  const k = n > 0 ? n / recipe.servings : 0;
-  const m = n > 0 ? { calories: total.calories * k, proteins: total.proteins * k, carbs: total.carbs * k, fats: total.fats * k } : null;
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!(n > 0)) return setError('Nombre de portions invalide.');
-    setSaving(true);
-    setError('');
-    try {
-      onAdded(await apiFetch<MealItem[]>(`/api/recipes/${recipe.id}/log`, { method: 'POST', body: { date: day, portions: n, mealType } }));
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <form onSubmit={submit} className="p-4 space-y-4 overflow-y-auto">
-      <div>
-        <h3 className="font-semibold text-slate-100 flex items-center gap-2">
-          <ChefHat className="w-4 h-4 text-emerald-400" /> {recipe.name}
-        </h3>
-        <p className="text-xs text-slate-400">
-          {recipe.servings} portion{recipe.servings > 1 ? 's' : ''} · {recipe.ingredients.length} ingrédient{recipe.ingredients.length > 1 ? 's' : ''}
-        </p>
-      </div>
-      <label className="block text-xs text-slate-400 space-y-1">
-        <span>Portions mangées</span>
-        <input autoFocus inputMode="decimal" value={portions} onChange={(e) => setPortions(e.target.value)} className={field} />
-      </label>
-      <MealSelect value={mealType} onChange={setMealType} />
-      <MacroPreview m={m} />
-      {error && <p className="text-xs text-rose-400">{error}</p>}
-      <SubmitButton saving={saving} />
-    </form>
   );
 }
 
