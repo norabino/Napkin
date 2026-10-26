@@ -192,8 +192,8 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* Section Camembert SVG */}
-      <MacroPieSection current={current} targetCalories={targets.calories} targetFiber={targets.fiber} />
+      {/* Camembert des grammes du jour */}
+      <MacroPieSection current={current} />
 
       <div className={`grid gap-6 ${user.tags.includes('DIABETES') ? 'lg:grid-cols-2' : ''}`}>
         <TransitCard transit={transit} day={day} onChange={setTransit} />
@@ -227,143 +227,71 @@ export default function Dashboard() {
   );
 }
 
-function MacroPieSection({
-  current,
-  targetCalories,
-  targetFiber,
-}: {
-  current: { calories: number; proteins: number; carbs: number; fats: number; fiber: number };
-  targetCalories: number;
-  targetFiber: number;
-}) {
-  const p = current?.proteins || 0;
-  const c = current?.carbs || 0;
-  const f = current?.fats || 0;
-  const fiber = current?.fiber || 0;
+// Camembert des grammes de la synthèse du jour (protéines, glucides, lipides, fibres) : chaque tranche
+// est la part en grammes de la macro, sans conversion en kcal.
+function MacroPieSection({ current }: { current: { proteins: number; carbs: number; fats: number; fiber: number } }) {
+  const slices = [
+    { label: 'Protéines', grams: current.proteins, fill: 'fill-blue-500', dot: 'bg-blue-500' },
+    { label: 'Glucides', grams: current.carbs, fill: 'fill-amber-500', dot: 'bg-amber-500' },
+    { label: 'Lipides', grams: current.fats, fill: 'fill-rose-500', dot: 'bg-rose-500' },
+    { label: 'Fibres', grams: current.fiber, fill: 'fill-sky-500', dot: 'bg-sky-500' },
+  ];
+  const total = slices.reduce((sum, s) => sum + s.grams, 0);
 
-  // Apport énergétique : 4 kcal/g (protéines, glucides), 9 kcal/g (lipides), 2 kcal/g (fibres, règlement UE 1169/2011)
-  const pKcal = p * 4;
-  const cKcal = c * 4;
-  const fKcal = f * 9;
-  const fiberKcal = fiber * 2;
-  const consumedKcal = pKcal + cKcal + fKcal + fiberKcal;
-  const target = targetCalories > 0 ? targetCalories : 2000;
-
-  let pRatio = pKcal / target;
-  let cRatio = cKcal / target;
-  let fRatio = fKcal / target;
-  let fiberRatio = fiberKcal / target;
-
-  const totalRatio = pRatio + cRatio + fRatio + fiberRatio;
-  if (totalRatio > 1) {
-    pRatio = pRatio / totalRatio;
-    cRatio = cRatio / totalRatio;
-    fRatio = fRatio / totalRatio;
-    fiberRatio = fiberRatio / totalRatio;
-  }
-
-  const pPct = Math.round(pRatio * 100);
-  const cPct = Math.round(cRatio * 100);
-  const fPct = Math.round(fRatio * 100);
-  const fiberPct = Math.round(fiberRatio * 100);
-  const remainingPct = Math.max(0, 100 - (pPct + cPct + fPct + fiberPct));
-
-  const getSlicePath = (startAngle: number, endAngle: number) => {
-    if (endAngle - startAngle >= 360) {
-      return 'M 100 0 A 100 100 0 1 1 99.99 0 Z';
-    }
-    const rad1 = ((startAngle - 90) * Math.PI) / 180;
-    const rad2 = ((endAngle - 90) * Math.PI) / 180;
-
-    const x1 = 100 + 100 * Math.cos(rad1);
-    const y1 = 100 + 100 * Math.sin(rad1);
-    const x2 = 100 + 100 * Math.cos(rad2);
-    const y2 = 100 + 100 * Math.sin(rad2);
-
-    const largeArc = endAngle - startAngle > 180 ? 1 : 0;
-
-    return `M 100 100 L ${x1.toFixed(2)} ${y1.toFixed(2)} A 100 100 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+  const point = (angle: number, r: number) => {
+    const rad = ((angle - 90) * Math.PI) / 180;
+    return [100 + r * Math.cos(rad), 100 + r * Math.sin(rad)];
+  };
+  const slicePath = (start: number, end: number) => {
+    if (end - start >= 359.99) return 'M 100 0 A 100 100 0 1 1 99.99 0 Z';
+    const [x1, y1] = point(start, 100);
+    const [x2, y2] = point(end, 100);
+    return `M 100 100 L ${x1.toFixed(2)} ${y1.toFixed(2)} A 100 100 0 ${end - start > 180 ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
   };
 
-  const a1 = pRatio * 360;
-  const a2 = a1 + cRatio * 360;
-  const a3 = a2 + fRatio * 360;
-  const a4 = a3 + fiberRatio * 360;
+  let angle = 0;
+  const arcs = slices.map((s) => {
+    const start = angle;
+    angle += total > 0 ? (s.grams / total) * 360 : 0;
+    return { ...s, start, end: angle };
+  });
 
   return (
-    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-5">
       <h2 className="text-lg font-semibold flex items-center gap-2 text-slate-100">
-        <PieChart className="w-5 h-5 text-emerald-400" /> Répartition calorique de la journée
+        <PieChart className="w-5 h-5 text-emerald-400" /> Répartition du jour (en grammes)
       </h2>
 
-      <div className="flex flex-col sm:flex-row items-center justify-around gap-6 pt-2">
-        <div className="relative w-48 h-48 flex-shrink-0 flex items-center justify-center">
-          <svg viewBox="0 0 200 200" className="w-full h-full rounded-full overflow-hidden" aria-label="Répartition calorique : protéines, glucides, lipides et fibres">
-            <circle cx="100" cy="100" r="100" className="fill-slate-800" />
-            {pRatio > 0 && <path d={getSlicePath(0, a1)} className="fill-blue-500" />}
-            {cRatio > 0 && <path d={getSlicePath(a1, a2)} className="fill-amber-500" />}
-            {fRatio > 0 && <path d={getSlicePath(a2, a3)} className="fill-rose-500" />}
-            {fiberRatio > 0 && <path d={getSlicePath(a3, a4)} className="fill-sky-500" />}
-          </svg>
-
-          {consumedKcal === 0 && (
-            <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-500 font-medium text-center px-4">
-              Journée vide (0%)
-            </div>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 gap-4 w-full max-w-sm text-sm">
-          <div className="p-3 bg-slate-950/60 rounded-lg border border-slate-800/80">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-3 h-3 rounded-full bg-blue-500 inline-block" />
-              <span className="text-xs text-slate-400 font-medium">Protéines</span>
-            </div>
-            <span className="text-base font-bold text-slate-100">{pPct}%</span>
-            <span className="text-xs text-slate-500 block">{Math.round(pKcal)} kcal</span>
-          </div>
-
-          <div className="p-3 bg-slate-950/60 rounded-lg border border-slate-800/80">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-3 h-3 rounded-full bg-amber-500 inline-block" />
-              <span className="text-xs text-slate-400 font-medium">Glucides</span>
-            </div>
-            <span className="text-base font-bold text-slate-100">{cPct}%</span>
-            <span className="text-xs text-slate-500 block">{Math.round(cKcal)} kcal</span>
-          </div>
-
-          <div className="p-3 bg-slate-950/60 rounded-lg border border-slate-800/80">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-3 h-3 rounded-full bg-rose-500 inline-block" />
-              <span className="text-xs text-slate-400 font-medium">Lipides</span>
-            </div>
-            <span className="text-base font-bold text-slate-100">{fPct}%</span>
-            <span className="text-xs text-slate-500 block">{Math.round(fKcal)} kcal</span>
-          </div>
-
-          <div className="p-3 bg-slate-950/60 rounded-lg border border-slate-800/80">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="w-3 h-3 rounded-full bg-sky-500 inline-block" />
-              <span className="text-xs text-slate-400 font-medium">Fibres</span>
-            </div>
-            <span className="text-base font-bold text-slate-100">{fiberPct}%</span>
-            <span className="text-xs text-slate-500 block">
-              {Math.round(fiberKcal)} kcal · {fiber.toLocaleString('fr-FR')} / {targetFiber} g
-            </span>
-          </div>
-
-          <div className="col-span-2 p-3 bg-slate-950/60 rounded-lg border border-slate-800/80 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-slate-800 inline-block border border-slate-600" />
-              <span className="text-xs text-slate-400 font-medium">Restant</span>
-            </div>
-            <span>
-              <span className="text-base font-bold text-slate-100">{remainingPct}%</span>
-              <span className="text-xs text-slate-500"> · {Math.max(0, target - Math.round(consumedKcal))} kcal</span>
-            </span>
-          </div>
-        </div>
+      <div className="relative w-full max-w-md aspect-square mx-auto">
+        <svg viewBox="0 0 200 200" className="w-full h-full" aria-label="Répartition du jour en grammes : protéines, glucides, lipides et fibres">
+          <circle cx="100" cy="100" r="100" className="fill-slate-800" />
+          {arcs.map((a) => a.grams > 0 && <path key={a.label} d={slicePath(a.start, a.end)} className={a.fill} />)}
+          {/* Grammes inscrits dans les tranches assez larges */}
+          {arcs.map((a) => {
+            if (a.end - a.start < 18) return null;
+            const [x, y] = point((a.start + a.end) / 2, a.end - a.start >= 359.99 ? 0 : 62);
+            return (
+              <text key={a.label} x={x} y={y} textAnchor="middle" dominantBaseline="middle" className="fill-slate-950 text-[11px] font-bold">
+                {a.grams.toLocaleString('fr-FR')} g
+              </text>
+            );
+          })}
+        </svg>
+        {total === 0 && (
+          <div className="absolute inset-0 flex items-center justify-center text-sm text-slate-500 font-medium">Journée vide</div>
+        )}
       </div>
+
+      <ul className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
+        {slices.map((s) => (
+          <li key={s.label} className="flex items-center gap-2">
+            <span className={`w-3 h-3 rounded-full inline-block ${s.dot}`} />
+            <span className="text-slate-400">{s.label}</span>
+            <span className="font-semibold text-slate-100 tabular-nums">{s.grams.toLocaleString('fr-FR')} g</span>
+            {total > 0 && <span className="text-xs text-slate-500">({Math.round((s.grams / total) * 100)} %)</span>}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
