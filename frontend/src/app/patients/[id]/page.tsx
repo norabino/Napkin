@@ -23,6 +23,7 @@ import Avatar from '@/components/Avatar';
 import AppointmentsPanel from '@/components/AppointmentsPanel';
 import NutritionSettingsPanel from '@/components/NutritionSettingsPanel';
 import PatientJournal from '@/components/PatientJournal';
+import DayCheckPill from '@/components/DayCheckPill';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -100,6 +101,8 @@ export default function PatientPage() {
               {patient.age} ans · {patient.sex === 'MALE' ? 'Homme' : 'Femme'} · {fmt(patient.height * 100, 0)} cm ·{' '}
               {patient.email} · suivi depuis le {new Date(patient.createdAt).toLocaleDateString('fr-FR')}
             </p>
+            {/* Pastille du journal d'hier, avec les motifs si elle est rouge */}
+            {patient.yesterday && <DayCheckPill check={patient.yesterday} withReasons className="mt-2" />}
             {/* Mémo : étiquettes du patient */}
             {patient.tags.length > 0 && (
               <ul className="flex flex-wrap gap-1.5 mt-2" aria-label="Étiquettes">

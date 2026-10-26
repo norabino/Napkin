@@ -10,6 +10,7 @@ import { useSession } from '@/lib/session';
 import { bmi, type TagInfo, type User } from '@/lib/types';
 import Avatar from '@/components/Avatar';
 import Empty from '@/components/Empty';
+import DayCheckPill from '@/components/DayCheckPill';
 
 // Sans accents ni casse, pour la recherche
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -63,9 +64,12 @@ export default function PatientsPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 pb-10 space-y-5">
-      <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-        <Users className="w-6 h-6 text-emerald-400" /> Patients
-      </h1>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
+          <Users className="w-6 h-6 text-emerald-400" /> Patients
+        </h1>
+        <YesterdaySummary patients={patients} />
+      </div>
 
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -132,6 +136,22 @@ export default function PatientsPage() {
   );
 }
 
+// Bilan des pastilles : combien de journaux de la veille sont à revoir
+function YesterdaySummary({ patients }: { patients: User[] }) {
+  const checked = patients.filter((p) => p.yesterday && p.yesterday.status !== 'none');
+  if (checked.length === 0) return null;
+  const alerts = checked.filter((p) => p.yesterday?.status === 'alert').length;
+  return (
+    <p className="text-sm text-slate-400">
+      Journaux d&apos;hier :{' '}
+      <span className="text-emerald-300">{checked.length - alerts} complet{checked.length - alerts > 1 ? 's' : ''}</span> ·{' '}
+      <span className={alerts ? 'text-rose-300 font-semibold' : 'text-slate-500'}>
+        {alerts} à revoir
+      </span>
+    </p>
+  );
+}
+
 function PatientRow({ patient: p, tagLabels }: { patient: User; tagLabels: Record<string, string> }) {
   return (
     <Link
@@ -150,6 +170,7 @@ function PatientRow({ patient: p, tagLabels }: { patient: User; tagLabels: Recor
         <p className="text-xs text-slate-400 mt-1">
           {p.weight} kg · IMC {bmi(p.weight, p.height).toFixed(1)} · NAP {p.nap ? p.nap.toFixed(2) : '—'} · {p.targetCalories} kcal
         </p>
+        {p.yesterday && <DayCheckPill check={p.yesterday} withReasons className="mt-1.5" />}
         {p.tags.length > 0 && (
           <p className="flex flex-wrap gap-1 mt-1.5">
             {p.tags.map((t) => (

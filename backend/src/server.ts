@@ -11,6 +11,7 @@ import { currentUser, requireAuth, requireRole, toPublicUser, type PublicUser } 
 import { FIBER_STANDARD, MACRO_STANDARD, baseMetabolismKcal, computeTargets, heightToMeters, macroSettings, recomputeProfile } from './nutrition';
 import { normalizeSearch, rankFoods, searchTokens } from './search';
 import { offAisle } from './aisles';
+import { checkYesterday } from './dayCheck';
 import { parseRenphoCsv } from './renpho';
 import { nutrientTargets, TAG_KEYS, tagCatalog, nutrientSettings, OVERRIDABLE_NUTRIENTS } from './tags';
 
@@ -719,7 +720,9 @@ app.get('/api/users/patients', requireAuth(), requireRole('DIETITIAN'), async (_
     select: patientSelect,
     orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
   });
-  return res.json(patients);
+  // Pastille : journal de la veille complet (verte) ou à revoir (rouge, avec les motifs)
+  const checks = await checkYesterday(patients);
+  return res.json(patients.map((p) => ({ ...p, yesterday: checks.get(p.id) ?? null })));
 });
 
 // Clients archivés (fin de prise en charge), du plus récemment archivé
@@ -809,7 +812,8 @@ app.get('/api/users/:id', requireAuth(), requireRole('DIETITIAN'), async (req, r
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
 
   const { weightEntries, notesAbout, ...profile } = patient;
-  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout, nutrientTargets: nutrientTargets(profile), settings: settingsOf(profile) });
+  const yesterday = until ? null : ((await checkYesterday([profile])).get(profile.id) ?? null);
+  return res.json({ patient: { ...profile, yesterday }, weights: weightEntries, notes: notesAbout, nutrientTargets: nutrientTargets(profile), settings: settingsOf(profile) });
 });
 
 // Repères et répartition des macros d'un patient (surcharges de Clara + valeurs standard)

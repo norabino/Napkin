@@ -3,6 +3,14 @@ export type Sex = 'MALE' | 'FEMALE';
 export type MealType = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK';
 export type PatientTag = string; // clé d'étiquette (catalogue : GET /api/tags, défini dans backend/src/tags.ts)
 
+// Journal de la veille vu par Clara (backend src/dayCheck.ts) : verte = complet, rouge = à revoir (motifs), grise = rien à vérifier
+export interface DayCheck {
+  status: 'ok' | 'alert' | 'none';
+  date: string; // AAAA-MM-JJ
+  calories: number;
+  reasons: string[];
+}
+
 export interface User {
   id: string;
   email: string;
@@ -15,6 +23,7 @@ export interface User {
   role: Role;
   status: 'PENDING' | 'ACTIVE' | 'ARCHIVED'; // ARCHIVED : fin de prise en charge (plus de Discussions ni de RDV)
   archivedAt?: string | null;
+  yesterday?: DayCheck | null; // pastille du journal de la veille (listes et fiche de Clara)
   baseMetabolism: number | null;
   pinnedReminder: string | null;
   nap: number | null;
