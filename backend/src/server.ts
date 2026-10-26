@@ -455,7 +455,7 @@ app.post('/api/foods', requireAuth(), async (req, res) => {
 // ---------------------------------------------------------------------------
 const glucoseSelect = { id: true, time: true, value: true, moment: true } satisfies Prisma.GlucoseReadingSelect;
 
-// Journal d'un jour : lignes (aliments et recettes), hydratation et transit (null = non renseignés), glycémies
+// Journal d'un jour : lignes (aliments et recettes), hydratation (null = non renseignée), glycémies
 async function dayLog(userId: string, day: Date) {
   const [log, glucose] = await Promise.all([
     prisma.dailyLog.findUnique({
@@ -464,18 +464,17 @@ async function dayLog(userId: string, day: Date) {
     }),
     prisma.glucoseReading.findMany({ where: { userId, date: day }, orderBy: { time: 'asc' }, select: glucoseSelect }),
   ]);
-  return { items: log?.items ?? [], water: log?.waterLiters ?? null, transit: log?.transit ?? null, glucose };
+  return { items: log?.items ?? [], water: log?.waterLiters ?? null, glucose };
 }
 
-// Historique : un résumé par jour renseigné (aliments, hydratation, transit ou glycémie), du plus récent au plus ancien.
+// Historique : un résumé par jour renseigné (aliments, hydratation ou glycémie), du plus récent au plus ancien.
 // until : archive d'un patient, figée à la date de fin de prise en charge
 async function historyOf(userId: string, until?: Date | null) {
   const rows = await prisma.$queryRaw<
-    { date: string; water: number | null; transit: number | null; glucose: number; items: number; calories: number; proteins: number; carbs: number; fats: number; fiber: number }[]
+    { date: string; water: number | null; glucose: number; items: number; calories: number; proteins: number; carbs: number; fats: number; fiber: number }[]
   >`
     SELECT to_char(l."date", 'YYYY-MM-DD') AS "date",
            l."waterLiters" AS "water",
-           l."transit" AS "transit",
            (SELECT COUNT(*)::int FROM "glucose_readings" g WHERE g."userId" = l."userId" AND g."date" = l."date") AS "glucose",
            COUNT(i."id")::int AS "items",
            COALESCE(SUM(f."calories" * i."weightInGrams" / 100), 0)::float AS "calories",
@@ -488,7 +487,7 @@ async function historyOf(userId: string, until?: Date | null) {
     LEFT JOIN "foods" f ON f."id" = i."foodId"
     WHERE l."userId" = ${userId} ${until ? Prisma.sql`AND l."date" <= ${until}` : Prisma.empty}
     GROUP BY l."id"
-    HAVING COUNT(i."id") > 0 OR l."waterLiters" IS NOT NULL OR l."transit" IS NOT NULL
+    HAVING COUNT(i."id") > 0 OR l."waterLiters" IS NOT NULL
         OR EXISTS (SELECT 1 FROM "glucose_readings" g WHERE g."userId" = l."userId" AND g."date" = l."date")
     ORDER BY l."date" DESC
   `;
@@ -522,25 +521,6 @@ app.put('/api/logs/:date/water', requireAuth(), async (req, res) => {
   });
   emitLogUpdated(currentUser(req));
   return res.json({ water: waterLiters });
-});
-
-// Transit du jour : { transit } (échelle de Bristol 1–7, 0 = pas de selles, null pour effacer)
-app.put('/api/logs/:date/transit', requireAuth(), async (req, res) => {
-  const day = parseDay(param(req, 'date'));
-  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
-  const raw = req.body?.transit;
-  const transit = raw === null ? null : toNumber(raw);
-  if (transit !== null && !(Number.isInteger(transit) && transit >= 0 && transit <= 7)) {
-    return res.status(400).json({ error: 'Transit invalide (échelle de Bristol 1 à 7, 0 = pas de selles).' });
-  }
-  const userId = currentUser(req).id;
-  await prisma.dailyLog.upsert({
-    where: { userId_date: { userId, date: day } },
-    create: { userId, date: day, transit },
-    update: { transit },
-  });
-  emitLogUpdated(currentUser(req));
-  return res.json({ transit });
 });
 
 // Relevé de glycémie (étiquette Diabète) : { value (g/L), moment, time « HH:MM » }
@@ -878,7 +858,7 @@ app.get('/api/users/:id/logs/:date', requireAuth(), requireRole('DIETITIAN'), as
   if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
   const patient = await findPatientOrArchive(param(req, 'id'));
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
-  if (patient.archivedAt && day > patient.archivedAt) return res.json({ date: param(req, 'date'), items: [], water: null, transit: null, glucose: [] });
+  if (patient.archivedAt && day > patient.archivedAt) return res.json({ date: param(req, 'date'), items: [], water: null, glucose: [] });
   return res.json({ date: param(req, 'date'), ...(await dayLog(patient.id, day)) });
 });
 

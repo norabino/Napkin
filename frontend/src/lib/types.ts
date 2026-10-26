@@ -215,7 +215,6 @@ export const formatGrams = (g: number) =>
 export interface HistoryDay {
   date: string; // AAAA-MM-JJ
   water: number | null;
-  transit: number | null; // échelle de Bristol 1–7, 0 = pas de selles
   glucose: number; // nombre de relevés de glycémie
   items: number;
   calories: number;
@@ -240,21 +239,8 @@ export function hydrationLevel(liters: number | null) {
 export interface DayLog {
   items: MealItem[];
   water: number | null;
-  transit: number | null;
   glucose: GlucoseReading[];
 }
-
-// Transit : échelle de Bristol (1–7), 0 = pas de selles ce jour-là
-export const TRANSIT_LEVELS: { value: number; short: string; label: string; tone: 'ok' | 'warn' | 'bad' | 'none' }[] = [
-  { value: 0, short: 'Aucune', label: 'Pas de selles', tone: 'none' },
-  { value: 1, short: 'Type 1', label: 'Petites billes dures (constipation)', tone: 'bad' },
-  { value: 2, short: 'Type 2', label: 'Saucisse grumeleuse (constipation)', tone: 'warn' },
-  { value: 3, short: 'Type 3', label: 'Saucisse craquelée (normal)', tone: 'ok' },
-  { value: 4, short: 'Type 4', label: 'Lisse et molle (normal)', tone: 'ok' },
-  { value: 5, short: 'Type 5', label: 'Morceaux mous (tendance diarrhée)', tone: 'warn' },
-  { value: 6, short: 'Type 6', label: 'Pâteuse (diarrhée)', tone: 'bad' },
-  { value: 7, short: 'Type 7', label: 'Liquide (diarrhée)', tone: 'bad' },
-];
 
 export type GlucoseMoment = 'FASTING' | 'BEFORE_MEAL' | 'AFTER_MEAL' | 'BEDTIME' | 'OTHER';
 export const GLUCOSE_MOMENTS: Record<GlucoseMoment, string> = {

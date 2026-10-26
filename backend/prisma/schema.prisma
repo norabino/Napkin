@@ -202,7 +202,6 @@ model DailyLog {
   loggedRecipes LoggedRecipe[]
 
   waterLiters   Float? // hydratation déclarée par le patient (litres bus dans la journée)
-  transit       Int?   // transit du jour : échelle de Bristol 1–7, 0 = pas de selles
 
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt

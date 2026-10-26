@@ -31,7 +31,6 @@ import AppointmentsPanel from '@/components/AppointmentsPanel';
 import NutritionSettingsPanel from '@/components/NutritionSettingsPanel';
 import DayJournal from '@/components/DayJournal';
 import HydrationCard from '@/components/HydrationCard';
-import TransitCard from '@/components/TransitCard';
 import GlucoseCard from '@/components/GlucoseCard';
 import HistoryView from '@/components/HistoryView';
 import { PatientPlanning } from '@/components/PlanningWeek';
@@ -340,7 +339,7 @@ function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTar
 
   if (!log) return null;
 
-  const { items, water, transit, glucose } = log;
+  const { items, water, glucose } = log;
   const totals = sumMacros(items);
 
   return (
@@ -365,7 +364,6 @@ function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTar
         )}
       </section>
       <HydrationCard liters={water} />
-      <TransitCard transit={transit} />
       {(patient.tags.includes('DIABETES') || glucose.length > 0) && <GlucoseCard readings={glucose} />}
       <NutrientTracking
         targets={nutrientTargets}

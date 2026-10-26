@@ -9,7 +9,6 @@ import { getSession, updateSessionUser, useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import NutrientTracking from '@/components/NutrientTracking';
 import AddToJournal from '@/components/AddToJournal';
-import TransitCard from '@/components/TransitCard';
 import GlucoseCard from '@/components/GlucoseCard';
 import DayJournal from '@/components/DayJournal';
 import Empty from '@/components/Empty';
@@ -26,7 +25,6 @@ export default function Dashboard() {
 
   const [items, setItems] = useState<MealItem[]>([]);
   const [water, setWater] = useState<number | null>(null);
-  const [transit, setTransit] = useState<number | null>(null);
   const [glucose, setGlucose] = useState<GlucoseReading[]>([]);
   const [nutrientTargets, setNutrientTargets] = useState<NutrientTarget[]>([]);
   const [logLoading, setLogLoading] = useState(true);
@@ -66,7 +64,6 @@ export default function Dashboard() {
       .then((data) => {
         setItems(data.items);
         setWater(data.water);
-        setTransit(data.transit);
         setGlucose(data.glucose);
       })
       .catch((err) => toast.error(`Journal indisponible : ${err.message}`))
@@ -195,11 +192,8 @@ export default function Dashboard() {
       {/* Camembert des grammes du jour */}
       <MacroPieSection current={current} />
 
-      <div className={`grid gap-6 ${user.tags.includes('DIABETES') ? 'lg:grid-cols-2' : ''}`}>
-        <TransitCard transit={transit} day={day} onChange={setTransit} />
-        {/* Relevé de glycémie : suivi du diabète (étiquette posée par Clara) */}
-        {user.tags.includes('DIABETES') && <GlucoseCard readings={glucose} day={day} onChange={setGlucose} />}
-      </div>
+      {/* Relevé de glycémie : suivi du diabète (étiquette posée par Clara) */}
+      {user.tags.includes('DIABETES') && <GlucoseCard readings={glucose} day={day} onChange={setGlucose} />}
 
       {/* Nutriments suivis selon les étiquettes posées par Clara */}
       <NutrientTracking targets={nutrientTargets} items={items} />
