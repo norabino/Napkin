@@ -212,6 +212,26 @@ Clara peut « supprimer » un patient depuis sa fiche (avec confirmation). **Ce 
 - **Post-it** : supprimé à l'archivage (`pinnedReminder` vidé).
 - *Implémenté* : `POST /api/users/:id/archive` (statut `ARCHIVED`, `archivedAt`, post-it vidé, RDV à venir annulés, messages du patient marqués lus, notifications lues). **Archivage définitif** (validé par Clara) : pas de réactivation. Archive : pesées ≤ `archivedAt`, historique jusqu'à cette date, notes en lecture seule, activités non affichées.
 
+## Retours du 21/10/2026 — à implémenter
+
+Ces points **priment** sur les sections précédentes (Arborescence, Règles métier, Spécifications du 18/10) là où ils les contredisent. Cocher la Roadmap au fur et à mesure et mettre à jour les autres sections une fois implémentés.
+
+### Côté patient
+
+- **Journal — camembert** : supprimer l'encart « Répartition calorique ». À la place, un camembert **beaucoup plus grand**, dont les tranches reprennent les valeurs **en grammes** de la synthèse du jour (protéines, glucides, lipides, fibres), et non plus les kcal (le camembert du journal n'utilise plus les coefficients 4 / 4 / 9 / 2 kcal/g).
+- **Journal — bouton « + »** : retirer l'onglet **Recettes** du panneau (restent Aliments et Hydratation). `RecipeList` reste exporté pour le planning.
+- **Activité physique** : l'encart quitte l'onglet Progression et passe sur le **Journal**. Elle est saisie **pour le jour** (nom + durée), enregistrée avec la journée et affichée dans l'**Historique** (détail du jour, côté patient et sur la fiche de Clara). Modèle à revoir : l'activité doit être rattachée à une date (aujourd'hui `activities` = liste « régulière » sans date). À préciser : garde-t-on la liste des activités habituelles (ex. comme raccourcis de saisie) ?
+- **Transit** : supprimé **complètement** — `TransitCard`, carte du journal, fiche, historique, route `PUT /api/logs/:date/transit`, champ `transit` des réponses (`/api/logs/:date`, `/api/history`) et colonne `daily_logs.transit` (migration).
+- **Planning** : le compteur de kcal d'une journée s'affiche en **rouge** quand il dépasse l'AET du patient (`targetCalories`, surcharges comprises).
+- **Liste de courses** : aliments triés par rayon, dans cet ordre : **Protéines**, **Légumes**, **Fruits**, **Épicerie** (féculents secs, huiles, épices), **Crémerie** (yaourts, fromages). Chaque aliment a besoin d'un rayon : aucun groupe n'est stocké aujourd'hui dans `foods` → importer le groupe CIQUAL (`alim_grp_code` / `alim_ssgrp_code`) et dériver le rayon des catégories Open Food Facts (`categories_tags`). Proposition à valider : un rayon « Autres » en fin de liste pour le reste (boissons, produits saisis à la main…). À préciser : rayon du lait, des œufs, du beurre.
+- **Recettes — recherche** : barre de recherche par nom (sans accents ni casse, `normalizeSearch`) dans l'onglet Recettes, **côté patient et côté Clara**, combinée aux filtres existants (origine, catégorie, étiquettes). Côté patient, **attention à la galerie circulaire** (`RecipeCarousel` / `CircularGallery`) : elle est remontée via une `key` à chaque changement de filtre → appliquer la recherche avec un délai (debounce) pour ne pas recréer le contexte WebGL à chaque frappe, gérer 0 résultat (état vide `Empty`) et 1 seul résultat, et ne pas casser `?recipe=<id>` (galerie centrée sur une recette apprise : si la recherche l'exclut, démarrer sur la recette du milieu).
+- **Recettes — étiquette « Femme enceinte »** : retirer `PREGNANT` de l'enum `RecipeTag` (et de `RECIPE_TAG_LABELS`, `lib/types.ts`) ; migration écrite à la main comme `20261021090000_recipe_tags_remove_budget_batch` (type enum recréé sans la valeur, valeur retirée des recettes existantes). L'étiquette **patient** `PREGNANT` (`PatientTag`, `src/tags.ts`, B9 + fer) ne change pas.
+
+### Côté Clara (fiche patient)
+
+- **Retirer le planning** de la fiche (`PatientPlanning`, et `GET /api/users/:id/planning` s'il n'est plus utilisé) ; garder l'**historique** des journaux.
+- Ajouter la **répartition calorique** du patient **sans diagramme** : les valeurs inscrites dans son journal (par macro et fibres, face aux objectifs) affichées en chiffres.
+
 # Roadmap & Feature Checklist
 
 ## 📅 Renseignements & Suivi Patient
@@ -227,9 +247,9 @@ Clara peut « supprimer » un patient depuis sa fiche (avec confirmation). **Ce 
 - [x] **Journaux de Suivi Quotidien** :
   - [x] Journal allégé + bouton « + » (aliments et recettes)
   - [x] Hydratation en fin de journée (< 1 L / 1 L / 1,5 L), affichée dans la synthèse
-  - [x] Activité sportive régulière (texte libre + durée)
+  - [x] Activité sportive régulière (texte libre + durée) — à déplacer sur le Journal, par jour (retours du 21/10)
   - [x] Onglet Historique des journaux (patient + Clara)
-  - [x] Transit (échelle de Bristol)
+  - ~~Transit (échelle de Bristol)~~ — à supprimer (retours du 21/10)
   - [x] Relevé de glycémie (spécifique diabète)
 - [x] **Onglet Progression** : courbe de poids, pesées maison (autre couleur) vs cabinet
 - [x] **Balance Renpho Health** : import des pesées cabinet (CSV) — à valider sur un vrai export
@@ -246,6 +266,17 @@ Clara peut « supprimer » un patient depuis sa fiche (avec confirmation). **Ce 
   - [x] bouton « Ajouter à ma liste de courses »
 - [x] **Onglet Liste de courses** (patient) : alimenté par les recettes
 - [x] **Planning Alimentaire** : Élaboration des menus de la semaine et centralisation de la liste de courses globale.²
+
+## 🔁 Retours du 21/10/2026
+- [ ] Journal : encart « Répartition calorique » supprimé, camembert agrandi en grammes (synthèse du jour)
+- [ ] Bouton « + » : onglet Recettes retiré
+- [ ] Activité physique du jour sur le Journal (plus dans Progression), inscrite dans l'Historique
+- [ ] Transit supprimé partout (UI, routes, colonne)
+- [ ] Planning : compteur kcal en rouge au-delà de l'AET
+- [ ] Liste de courses triée par rayon : Protéines, Légumes, Fruits, Épicerie, Crémerie
+- [ ] Recherche de recettes (patient + Clara), compatible avec la galerie circulaire
+- [ ] Étiquette de recette « Femme enceinte » (`RecipeTag.PREGNANT`) supprimée
+- [ ] Fiche de Clara : planning retiré, répartition calorique en valeurs (sans diagramme)
 
 ## 🏷️ Tagging & Alertes Nutritives (Gestion Diététicien)
 - [x] **Tags de Profiling Initial** : Diabète, Femme enceinte, etc. (sur la fiche patient, après validation).
