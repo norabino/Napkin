@@ -1449,21 +1449,6 @@ app.get('/api/planning', requireAuth(), async (req, res) => {
   );
 });
 
-// Planning d'un patient, consulté par Clara (lecture seule ; archive : jusqu'à archivedAt)
-app.get('/api/users/:id/planning', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
-  const range = weekRange(req.query.from);
-  if (!range) return res.status(400).json({ error: 'Semaine invalide (from=AAAA-MM-JJ).' });
-  const patient = await findPatientOrArchive(param(req, 'id'));
-  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
-  return res.json(
-    await prisma.plannedMeal.findMany({
-      where: { userId: patient.id, date: patient.archivedAt ? { ...range, lte: new Date(Math.min(range.lte.getTime(), patient.archivedAt.getTime())) } : range },
-      include: plannedInclude,
-      orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
-    })
-  );
-});
-
 // { date, mealType, recipeId, portions? } ou { date, mealType, foodId, grams }
 app.post('/api/planning', requireAuth(), async (req, res) => {
   const me = currentUser(req);

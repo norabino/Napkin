@@ -1,9 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import toast from 'react-hot-toast';
 import { Check, ChefHat, ChevronLeft, ChevronRight, Loader2, Plus, Trash2, Utensils } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
 import { MEAL_LABELS, portionMacros, recipeTotals, todayKey, type MealType, type PlannedMeal } from '@/lib/types';
 
 const MEALS: MealType[] = ['BREAKFAST', 'LUNCH', 'SNACK', 'DINNER'];
@@ -45,7 +42,7 @@ export function WeekNav({ from, onChange }: { from: string; onChange: (from: str
   );
 }
 
-// Grille de la semaine (7 jours × 4 repas). Sans callbacks : lecture seule (fiche de Clara).
+// Grille de la semaine (7 jours × 4 repas). Sans callbacks : lecture seule.
 // `targetCalories` (AET du patient) : le total d'un jour qui la dépasse s'affiche en rouge.
 export function WeekGrid({
   from,
@@ -166,27 +163,5 @@ function PlannedRow({ entry: e, busy, onRemove, onLog }: { entry: PlannedMeal; b
         </button>
       )}
     </li>
-  );
-}
-
-// Planning d'un patient sur sa fiche (Clara, lecture seule)
-export function PatientPlanning({ patientId }: { patientId: string }) {
-  const [from, setFrom] = useState(() => mondayOf(todayKey()));
-  const [entries, setEntries] = useState<PlannedMeal[] | null>(null);
-
-  const load = useCallback(() => {
-    setEntries(null);
-    apiFetch<PlannedMeal[]>(`/api/users/${patientId}/planning?from=${from}`)
-      .then(setEntries)
-      .catch((err) => toast.error(err.message));
-  }, [patientId, from]);
-
-  useEffect(load, [load]);
-
-  return (
-    <div className="space-y-4">
-      <WeekNav from={from} onChange={setFrom} />
-      <WeekGrid from={from} entries={entries} />
-    </div>
   );
 }

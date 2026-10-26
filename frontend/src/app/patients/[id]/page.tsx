@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Archive, ArrowLeft, CalendarDays, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Pencil, Save, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
+import { Archive, ArrowLeft, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Pencil, Save, StickyNote, Tags, Trash2, Utensils, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
@@ -33,7 +33,6 @@ import DayJournal from '@/components/DayJournal';
 import HydrationCard from '@/components/HydrationCard';
 import GlucoseCard from '@/components/GlucoseCard';
 import HistoryView from '@/components/HistoryView';
-import { PatientPlanning } from '@/components/PlanningWeek';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -148,7 +147,6 @@ export default function PatientPage() {
             </h2>
             <HistoryView historyPath={`/api/users/${patient.id}/history`} logsPath={`/api/users/${patient.id}/logs`} targetCalories={patient.targetCalories} />
           </section>
-          <PlanningSection patientId={patient.id} />
           <WeightPanel title="Évolution du poids" weights={weights} deletePath={() => null} onChange={load} />
           <NotesSection patientId={patient.id} notes={notes} onChange={() => {}} readOnly />
         </>
@@ -175,7 +173,6 @@ export default function PatientPage() {
         </h2>
         <HistoryView historyPath={`/api/users/${patient.id}/history`} logsPath={`/api/users/${patient.id}/logs`} targetCalories={patient.targetCalories} />
       </section>
-      <PlanningSection patientId={patient.id} />
       <WeightPanel
         title="Évolution du poids"
         hint="Les pesées du cabinet recalculent MB / AET ; les pesées maison du patient sont affichées en lilas."
@@ -192,17 +189,6 @@ export default function PatientPage() {
         </>
       )}
     </div>
-  );
-}
-
-function PlanningSection({ patientId }: { patientId: string }) {
-  return (
-    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
-      <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-        <CalendarDays className="w-5 h-5 text-emerald-400" /> Planning des repas
-      </h2>
-      <PatientPlanning patientId={patientId} />
-    </section>
   );
 }
 
@@ -352,11 +338,7 @@ function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTar
           <p className="text-sm text-slate-500">Rien de saisi aujourd&apos;hui.</p>
         ) : (
           <>
-            <p className="text-sm text-slate-400">
-              <span className="text-slate-100 font-semibold">{Math.round(totals.calories)}</span> / {patient.targetCalories} kcal · P{' '}
-              {fmt(totals.proteins)} / {patient.targetProteins} g · G {fmt(totals.carbs)} / {patient.targetCarbs} g · L {fmt(totals.fats)} /{' '}
-              {patient.targetFats} g · F {fmt(totals.fiber)} / {patient.targetFiber} g
-            </p>
+            <DayBreakdown patient={patient} totals={totals} />
             <div className="max-h-80 overflow-y-auto pr-1">
               <DayJournal items={items} compact />
             </div>
@@ -372,6 +354,53 @@ function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTar
         subtitle="Nutriments activés par les étiquettes, sur le journal d'aujourd'hui du patient."
       />
     </>
+  );
+}
+
+// Répartition calorique du jour, en chiffres (sans diagramme) : apport de chaque macro et des fibres face à
+// l'objectif du patient, et sa part des kcal consommées (4 kcal/g protéines et glucides, 9 lipides, 2 fibres).
+function DayBreakdown({ patient, totals }: { patient: User; totals: ReturnType<typeof sumMacros> }) {
+  const rows = [
+    { label: 'Protéines', grams: totals.proteins, target: patient.targetProteins, kcalPerGram: 4 },
+    { label: 'Glucides', grams: totals.carbs, target: patient.targetCarbs, kcalPerGram: 4 },
+    { label: 'Lipides', grams: totals.fats, target: patient.targetFats, kcalPerGram: 9 },
+    { label: 'Fibres', grams: totals.fiber, target: patient.targetFiber, kcalPerGram: 2 },
+  ];
+  const kcal = rows.reduce((sum, r) => sum + r.grams * r.kcalPerGram, 0);
+  const pct = (value: number, of: number) => (of > 0 ? `${Math.round((value / of) * 100)} %` : '—');
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm tabular-nums">
+        <thead>
+          <tr className="text-xs text-slate-500 text-right">
+            <th className="text-left font-medium py-1.5">Répartition du jour</th>
+            <th className="font-medium py-1.5">Consommé</th>
+            <th className="font-medium py-1.5">Objectif</th>
+            <th className="font-medium py-1.5">% objectif</th>
+            <th className="font-medium py-1.5">% des kcal</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-800 text-right">
+          <tr>
+            <td className="text-left text-slate-300 py-1.5">Calories</td>
+            <td className="font-semibold text-slate-100">{Math.round(totals.calories).toLocaleString('fr-FR')} kcal</td>
+            <td className="text-slate-400">{patient.targetCalories.toLocaleString('fr-FR')} kcal</td>
+            <td className={totals.calories > patient.targetCalories ? 'text-rose-400' : 'text-slate-300'}>{pct(totals.calories, patient.targetCalories)}</td>
+            <td className="text-slate-500">—</td>
+          </tr>
+          {rows.map((r) => (
+            <tr key={r.label}>
+              <td className="text-left text-slate-300 py-1.5">{r.label}</td>
+              <td className="font-semibold text-slate-100">{fmt(r.grams)} g</td>
+              <td className="text-slate-400">{r.target} g</td>
+              <td className="text-slate-300">{pct(r.grams, r.target)}</td>
+              <td className="text-slate-300">{pct(r.grams * r.kcalPerGram, kcal)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
