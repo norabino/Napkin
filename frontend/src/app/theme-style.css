@@ -65,9 +65,11 @@ h1::after {
   clip-path: polygon(0 8%, 3% 0, 97% 4%, 100% 0, 99% 92%, 96% 100%, 4% 96%, 1% 100%);
 }
 
-/* Bandeau : bande de papier vert foncé au bord inférieur déchiré */
+/* Bandeau : bande de papier vert foncé au bord inférieur déchiré, attaché en haut de l'écran */
 body > header {
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 40;
   background-color: rgb(42 90 56) !important;
   background-image: var(--paper-fiber);
   border-bottom: 0 !important;

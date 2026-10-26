@@ -230,7 +230,7 @@ function PatientTabs({ tab, onChange, archived }: { tab: Tab; onChange: (t: Tab)
     document.getElementById(`tab-${next.key}`)?.focus();
   };
   return (
-    <div role="tablist" aria-label="Dossier du patient" className="sticky top-0 z-20 -mx-2 px-2 py-2 bg-slate-950/90 backdrop-blur-sm flex gap-1 overflow-x-auto border-b border-slate-800">
+    <div role="tablist" aria-label="Dossier du patient" className="sticky top-[calc(var(--header-h,0px)+0.75rem)] z-30 -mx-2 px-2 py-2 bg-slate-950/90 backdrop-blur-sm flex gap-1 overflow-x-auto border-b border-slate-800">
       {shown.map(({ key, label, Icon }, i) => {
         const active = key === current;
         return (

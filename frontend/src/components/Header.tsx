@@ -19,6 +19,7 @@ export default function Header() {
   const { session } = useSession();
   const user = session?.user;
   const fileInput = useRef<HTMLInputElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
   const pathname = usePathname();
   const [unread, setUnread] = useState(0);
   // Un patient archivé reste connecté (suivi alimentaire sans Discussions)
@@ -50,6 +51,23 @@ export default function Header() {
     toast('Votre suivi diététique est terminé. Vous gardez votre journal, votre historique et vos recettes.', { icon: '🌿', duration: 10000 });
     if (pathname.startsWith('/messages')) router.replace('/journal');
   });
+
+  // Bandeau attaché en haut de l'écran : sa hauteur (--header-h) sert aux barres collantes placées dessous
+  // (ex. sous-onglets de la fiche patient). Elle change avec la largeur (navigation sur deux lignes).
+  const shown = Boolean(user) && pathname !== '/';
+  useEffect(() => {
+    const el = headerRef.current;
+    const root = document.documentElement;
+    if (!shown || !el) {
+      root.style.removeProperty('--header-h');
+      return;
+    }
+    const update = () => root.style.setProperty('--header-h', `${el.offsetHeight}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shown]);
 
   // La page d'accueil (/) est plein écran, sans navigation
   if (!user || pathname === '/') return null;
@@ -119,7 +137,7 @@ export default function Header() {
   };
 
   return (
-    <header className="bg-slate-900 border-b border-slate-800 px-6 py-4 flex justify-between items-center mb-6">
+    <header ref={headerRef} className="sticky top-0 z-40 bg-slate-900 border-b border-slate-800 px-6 py-4 flex justify-between items-center mb-6">
       <div className="flex items-center gap-6">
         <Link href={home} className="font-bold text-lg text-emerald-400">
           NutriApp

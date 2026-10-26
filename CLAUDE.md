@@ -50,7 +50,7 @@ frontend/src/
   app/login, app/register      authentification (register écoute la validation en temps réel)
   app/diet-dashboard/page.tsx  tableau de bord de Clara : notifications, emploi du temps des RDV (Aujourd'hui / Cette semaine / À venir), patients en attente (NAP)
   app/patients/page.tsx        onglet Patients (Clara) : patients suivis avec la pastille du journal d'hier (motifs si rouge) et le bilan « n complets · n à revoir », recherche (nom, email, étiquette, sans accents ni casse) → fiche ; dossier « Clients archivés » (dépliable)
-  app/patients/[id]/page.tsx   fiche patient (Clara) : en-tête (photo, étiquettes), stats (poids, IMC, MB, NAP, AET), puis sous-onglets gardés dans l'URL (`?tab=`) : **Journal** (`PatientJournal`), **Ajustements** (NAP/AET, repères et macros, étiquettes), **Pesées** (courbe, import Renpho), **Rendez-vous**, **Notes** (post-it, notes privées, fin de prise en charge) ; client archivé : Journal, Pesées et Notes en lecture seule
+  app/patients/[id]/page.tsx   fiche patient (Clara) : en-tête (photo, étiquettes), stats (poids, IMC, MB, NAP, AET), puis sous-onglets collés sous le bandeau au défilement et gardés dans l'URL (`?tab=`) : **Journal** (`PatientJournal`), **Ajustements** (NAP/AET, repères et macros, étiquettes), **Pesées** (courbe, import Renpho), **Rendez-vous**, **Notes** (post-it, notes privées, fin de prise en charge) ; client archivé : Journal, Pesées et Notes en lecture seule
   app/history/page.tsx         onglet Historique du patient (HistoryView)
   app/planning/page.tsx        onglet Planning du patient : semaine (lundi → dimanche, navigation), 4 repas par jour, recettes (portions) ou aliments (grammes), total kcal du jour en rouge au-delà de l'AET ; « Mangé » → journal ; recopier la semaine précédente ; ajouter la semaine à la liste de courses
   app/shopping/page.tsx        onglet Liste de courses du patient (à acheter, rangé par rayon / dans le panier, cocher, retirer, vider)
@@ -67,7 +67,7 @@ frontend/src/
   lib/search.ts    normalizeSearch (copie de celle du backend), matchesSearch(nom, saisie normalisée), useDebounced(valeur, délai)
   lib/cn.ts        cn(...) = twMerge(clsx(...))
   lib/types.ts     types partagés, MEAL_LABELS, portionMacros, sumMacros, todayKey, bmi/bmiCategory
-  components/Header.tsx        navigation : Clara = 4 onglets ; patient = Journal, menu « Mon suivi » (NavMenu), Discussions
+  components/Header.tsx        bandeau attaché en haut de l'écran (sticky, aussi dans theme-style.css) ; publie sa hauteur dans la variable CSS `--header-h` pour les barres collantes placées dessous (sous-onglets de la fiche) ; navigation : Clara = 4 onglets ; patient = Journal, menu « Mon suivi » (NavMenu), Discussions
   components/NavMenu.tsx       menu déroulant de la navigation (Historique, Planning, Recettes, Liste de courses, Progression) : le bouton prend le nom de l'onglet ouvert ; clavier ↑/↓/Début/Fin/Échap, clic extérieur ; habillé en feuille crème par theme-style.css (`[role='menu']`, `button[data-active]`)
   components/WeightChart.tsx   courbe de poids SVG (cabinet en vert, maison en lilas pointillé ; réticule + infobulle)
   components/ActivitiesCard.tsx activité physique du jour (éditable sur le journal, raccourcis = activités récentes ; lecture seule : fiche)
