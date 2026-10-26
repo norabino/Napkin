@@ -46,6 +46,16 @@ enum RecipeTag {
   GLUTEN_FREE
 }
 
+// Rayon de la liste de courses (src/aisles.ts), dans l'ordre d'affichage
+enum ShoppingAisle {
+  PROTEIN
+  VEGETABLES
+  FRUITS
+  GROCERY
+  DAIRY
+  OTHER
+}
+
 enum Role {
   PATIENT
   DIETITIAN
@@ -154,6 +164,9 @@ model Food {
   source      FoodSource @default(CIQUAL)
   // Fiche Open Food Facts marquée obsolète (produit retiré de la vente) : valeurs à vérifier sur l'emballage
   obsolete    Boolean    @default(false)
+  // Rayon de la liste de courses : dérivé du sous-groupe CIQUAL (alim_ssgrp_code, ex. "0201") ou des catégories Open Food Facts
+  ciqualGroup String?
+  aisle       ShoppingAisle @default(OTHER)
 
   calories    Float
   proteins    Float      @default(0)

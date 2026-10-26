@@ -10,6 +10,7 @@ import { signToken, verifyToken } from './token';
 import { currentUser, requireAuth, requireRole, toPublicUser, type PublicUser } from './auth';
 import { FIBER_STANDARD, MACRO_STANDARD, baseMetabolismKcal, computeTargets, heightToMeters, macroSettings, recomputeProfile } from './nutrition';
 import { normalizeSearch, rankFoods, searchTokens } from './search';
+import { offAisle } from './aisles';
 import { parseRenphoCsv } from './renpho';
 import { nutrientTargets, TAG_KEYS, tagCatalog, nutrientSettings, OVERRIDABLE_NUTRIENTS } from './tags';
 
@@ -88,7 +89,7 @@ const param = (req: Request, name: string) => String(req.params[name] ?? '');
 // (ex. « Code-barres inexistant et/ou fiche incomplète, obsolète ou en doublon »)
 const OFF_PLACEHOLDER = /code-barres inexistant|fiche incompl|obsol[eè]te|en doublon/i;
 const OFF_NAME_FIELDS = ['product_name_fr', 'product_name', 'abbreviated_product_name_fr', 'product_name_en', 'abbreviated_product_name'];
-const OFF_SEARCH_FIELDS = ['code', 'brands', 'nutriments', 'obsolete', ...OFF_NAME_FIELDS].join(',');
+const OFF_SEARCH_FIELDS = ['code', 'brands', 'nutriments', 'obsolete', 'categories_tags', ...OFF_NAME_FIELDS].join(',');
 
 // Aliments visibles par un utilisateur : toute la base publique, plus ses propres produits saisis à la main
 const visibleFoodWhere = (me: PublicUser): Prisma.FoodWhereInput => ({ OR: [{ source: { not: 'CUSTOM' } }, { createdById: me.id }] });
@@ -116,6 +117,7 @@ function offProductToFood(p: any, barcode: string): Prisma.FoodCreateInput | nul
     searchName: normalizeSearch(`${name} ${brand ?? ''}`),
     source: 'OPEN_FOOD_FACTS',
     obsolete,
+    aisle: offAisle(p.categories_tags),
     calories: kcal,
     proteins: Number(n.proteins_100g) || 0,
     carbs: Number(n.carbohydrates_100g) || 0,
@@ -1372,7 +1374,7 @@ async function logRecipe(
 // ---------------------------------------------------------------------------
 // Liste de courses : une ligne par aliment, quantités agrégées
 // ---------------------------------------------------------------------------
-const shoppingInclude = { food: { select: { id: true, name: true, brand: true } } } satisfies Prisma.ShoppingItemInclude;
+const shoppingInclude = { food: { select: { id: true, name: true, brand: true, aisle: true } } } satisfies Prisma.ShoppingItemInclude;
 
 // Ajoute des quantités à la liste (une ligne par aliment ; une ligne déjà cochée repasse « à acheter »)
 async function addToShopping(userId: string, entries: { foodId: string; grams: number }[]) {

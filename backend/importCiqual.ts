@@ -5,6 +5,7 @@
 // - normalise les en-têtes (retours à la ligne, espaces, casse)
 // - ignore les aliments sans valeur énergétique (filtrage kcal)
 // - importe les micronutriments suivis par les étiquettes (AGS, sucres, sel, K, Fe, vit. C, B9, D, Ca)
+// - rayon de la liste de courses dérivé du sous-groupe CIQUAL (src/aisles.ts)
 // - noms français officiels (ciqual-noms-fr.csv), sinon traduction mot à mot des libellés anglais
 // - upsert par code CIQUAL (stocké dans barcode = "CIQUAL-<code>") : on peut relancer l'import sans doublons
 
@@ -14,6 +15,7 @@ import { parse } from 'csv-parse/sync';
 import { PrismaClient } from '@prisma/client';
 import { ciqualBarcode, detectColumns, loadFrenchNames, normalizeHeader, toCiqualFoods, type CiqualRow } from './src/ciqual/parse';
 import { normalizeSearch } from './src/search';
+import { ciqualAisle } from './src/aisles';
 
 const prisma = new PrismaClient();
 const BATCH_SIZE = 200;
@@ -61,6 +63,8 @@ async function main() {
           carbs: f.carbs,
           fats: f.fats,
           fiber: f.fiber,
+          ciqualGroup: f.subgroup,
+          aisle: ciqualAisle(f.subgroup),
           ...f.micros,
         };
         return prisma.food.upsert({

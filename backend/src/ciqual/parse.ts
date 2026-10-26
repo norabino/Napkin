@@ -8,6 +8,7 @@ export type CiqualRow = Record<string, string | undefined>;
 export interface CiqualFood {
   code: string;
   name: string;
+  subgroup: string | null; // alim_ssgrp_code (ex. "0201" : légumes)
   calories: number;
   proteins: number;
   carbs: number;
@@ -35,6 +36,7 @@ const MICRO_PATTERNS: Record<MicroKey, RegExp[]> = {
 export interface ColumnMap {
   code: string;
   name: string;
+  subgroup: string | null;
   nameIsEnglish: boolean;
   calories: string;
   proteins: string;
@@ -59,6 +61,7 @@ function findColumn(headers: string[], patterns: RegExp[]): string | undefined {
 // Gère l'export anglais (alim_nom_eng) et l'export français (alim_nom_fr) de CIQUAL.
 export function detectColumns(headers: string[]): ColumnMap {
   const code = findColumn(headers, [/^alim_code$/]);
+  const subgroup = findColumn(headers, [/^alim_ssgrp_code$/]);
   const nameFr = findColumn(headers, [/^alim_nom_fr$/]);
   const nameEng = findColumn(headers, [/^alim_nom_eng$/]);
   const calories = findColumn(headers, [
@@ -88,7 +91,7 @@ export function detectColumns(headers: string[]): ColumnMap {
     if (col) micros[key] = col;
   }
 
-  return { code, name, nameIsEnglish: !nameFr, calories, proteins, carbs, fats, fiber: fiber ?? null, micros };
+  return { code, name, subgroup: subgroup ?? null, nameIsEnglish: !nameFr, calories, proteins, carbs, fats, fiber: fiber ?? null, micros };
 }
 
 // "4,41" → 4.41 ; "traces" / "< 0,5" → 0 (sous le seuil de détection) ; "-" ou vide → null
@@ -134,6 +137,7 @@ export function toCiqualFoods(rows: CiqualRow[], cols: ColumnMap, frenchNames = 
     foods.push({
       code,
       name: frenchNames.get(code) || (cols.nameIsEnglish ? translateName(rawName) : rawName),
+      subgroup: (cols.subgroup && row[cols.subgroup]?.trim()) || null,
       calories,
       proteins: parseCiqualNumber(row[cols.proteins]) ?? 0,
       carbs: parseCiqualNumber(row[cols.carbs]) ?? 0,

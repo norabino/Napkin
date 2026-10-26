@@ -8,10 +8,10 @@ import { CalendarDays, Check, ChefHat, Loader2, ShoppingCart, Trash2, X } from '
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import Empty from '@/components/Empty';
-import { formatGrams, type ShoppingItem } from '@/lib/types';
+import { AISLES, AISLE_LABELS, formatGrams, type ShoppingItem } from '@/lib/types';
 
 // Onglet Liste de courses (patient) : alimentée par les recettes (« Ajouter à ma liste de courses »),
-// une ligne par aliment ; cocher, retirer, vider.
+// une ligne par aliment, rangée par rayon (Protéines, Légumes, Fruits, Épicerie, Crémerie, Autres) ; cocher, retirer, vider.
 export default function ShoppingPage() {
   const router = useRouter();
   const { session, ready } = useSession();
@@ -111,7 +111,20 @@ export default function ShoppingPage() {
         <>
           <section className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-2">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">À acheter ({toBuy.length})</h2>
-            {toBuy.length === 0 ? <p className="text-sm text-slate-500">Tout est dans le panier.</p> : <ItemList items={toBuy} onToggle={toggle} onRemove={remove} />}
+            {toBuy.length === 0 ? (
+              <p className="text-sm text-slate-500">Tout est dans le panier.</p>
+            ) : (
+              AISLES.map((aisle) => {
+                const ofAisle = toBuy.filter((i) => i.food.aisle === aisle);
+                if (ofAisle.length === 0) return null;
+                return (
+                  <div key={aisle} className="pt-2">
+                    <h3 className="text-xs font-semibold text-emerald-400">{AISLE_LABELS[aisle]}</h3>
+                    <ItemList items={ofAisle} onToggle={toggle} onRemove={remove} />
+                  </div>
+                );
+              })
+            )}
           </section>
           {inCart.length > 0 && (
             <section className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-2">

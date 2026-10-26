@@ -199,11 +199,23 @@ export function sumMacros(items: { food: Food; weightInGrams: number }[]) {
 }
 
 // Ligne de la liste de courses (GET /api/shopping)
+// Rayons de la liste de courses (enum ShoppingAisle du backend), dans l'ordre d'affichage
+export type ShoppingAisle = 'PROTEIN' | 'VEGETABLES' | 'FRUITS' | 'GROCERY' | 'DAIRY' | 'OTHER';
+export const AISLE_LABELS: Record<ShoppingAisle, string> = {
+  PROTEIN: 'Protéines',
+  VEGETABLES: 'Légumes',
+  FRUITS: 'Fruits',
+  GROCERY: 'Épicerie',
+  DAIRY: 'Crémerie',
+  OTHER: 'Autres',
+};
+export const AISLES = Object.keys(AISLE_LABELS) as ShoppingAisle[];
+
 export interface ShoppingItem {
   id: string;
   grams: number;
   checked: boolean;
-  food: { id: string; name: string; brand: string | null };
+  food: { id: string; name: string; brand: string | null; aisle: ShoppingAisle };
 }
 
 // 850 g → « 850 g », 1 250 g → « 1,25 kg »
