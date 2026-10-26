@@ -6,19 +6,17 @@ import toast from 'react-hot-toast';
 import { Loader2, TrendingUp } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { bmi, bmiCategory, type Activity, type WeightEntry } from '@/lib/types';
+import { bmi, bmiCategory, type WeightEntry } from '@/lib/types';
 import WeightPanel from '@/components/WeightPanel';
-import ActivitiesCard from '@/components/ActivitiesCard';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
 // Onglet Progression (patient) : même suivi du poids que la fiche de Clara ;
-// le patient ajoute ses pesées maison (en lilas), qui ne modifient pas ses objectifs, et son activité sportive régulière.
+// le patient ajoute ses pesées maison (en lilas), qui ne modifient pas ses objectifs.
 export default function ProgressPage() {
   const router = useRouter();
   const { session, ready } = useSession();
   const [weights, setWeights] = useState<WeightEntry[] | null>(null);
-  const [activities, setActivities] = useState<Activity[]>([]);
 
   useEffect(() => {
     if (!ready) return;
@@ -35,9 +33,6 @@ export default function ProgressPage() {
   useEffect(() => {
     if (!session) return;
     load();
-    apiFetch<Activity[]>('/api/me/activities')
-      .then(setActivities)
-      .catch((err) => toast.error(err.message));
   }, [session?.user.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!session || !weights) {
@@ -76,8 +71,6 @@ export default function ProgressPage() {
         deletePath={(w) => (w.source === 'HOME' ? `/api/me/weights/${w.id}` : null)}
         onChange={load}
       />
-
-      <ActivitiesCard activities={activities} onChange={setActivities} />
     </div>
   );
 }

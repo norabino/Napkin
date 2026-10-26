@@ -92,7 +92,7 @@ export interface WeightEntry {
   source: 'CABINET' | 'HOME'; // cabinet (Clara) : recalcule MB / AET ; maison (patient) : affichée seulement
 }
 
-// Activité sportive régulière du patient
+// Activité physique d'un jour du journal
 export interface Activity {
   id: string;
   name: string;
@@ -118,7 +118,6 @@ export interface PatientDetail {
   patient: User & { createdAt: string };
   weights: WeightEntry[];
   notes: PatientNote[];
-  activities: Activity[];
   nutrientTargets: NutrientTarget[];
   settings: NutritionSettings;
 }
@@ -216,6 +215,7 @@ export interface HistoryDay {
   date: string; // AAAA-MM-JJ
   water: number | null;
   glucose: number; // nombre de relevés de glycémie
+  activityMinutes: number; // durée totale des activités physiques du jour
   items: number;
   calories: number;
   proteins: number;
@@ -240,6 +240,7 @@ export interface DayLog {
   items: MealItem[];
   water: number | null;
   glucose: GlucoseReading[];
+  activities: Activity[];
 }
 
 export type GlucoseMoment = 'FASTING' | 'BEFORE_MEAL' | 'AFTER_MEAL' | 'BEDTIME' | 'OTHER';

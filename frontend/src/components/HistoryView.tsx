@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChevronDown, Droplet, History, Loader2 } from 'lucide-react';
+import { Bike, ChevronDown, Droplet, History, Loader2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import { hydrationLevel, todayKey, type DayLog, type HistoryDay } from '@/lib/types';
+import { formatDuration, hydrationLevel, todayKey, type DayLog, type HistoryDay } from '@/lib/types';
 import DayJournal from './DayJournal';
 import GlucoseCard from './GlucoseCard';
 import Empty from './Empty';
@@ -52,7 +52,7 @@ export default function HistoryView({
   if (days.length === 0)
     return (
       <Empty icon={History} title="Aucun journal pour le moment" compact>
-        Chaque journée renseignée (aliments, hydratation) apparaîtra ici, regroupée par semaine.
+        Chaque journée renseignée (aliments, hydratation, activité physique) apparaîtra ici, regroupée par semaine.
       </Empty>
     );
 
@@ -138,6 +138,9 @@ function DayRow({
         <span className={`text-xs flex items-center gap-1 w-24 ${level ? TONE[level.tone] : 'text-slate-600'}`}>
           <Droplet className="w-3.5 h-3.5" /> {day.water === null ? '—' : `${fmt(day.water, 2)} L`}
         </span>
+        <span className={`text-xs flex items-center gap-1 w-20 ${day.activityMinutes > 0 ? 'text-emerald-400' : 'text-slate-600'}`} title="Activité physique">
+          <Bike className="w-3.5 h-3.5" /> {day.activityMinutes > 0 ? formatDuration(day.activityMinutes) : '—'}
+        </span>
         <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
@@ -147,6 +150,12 @@ function DayRow({
           ) : (
             <div className="space-y-3">
               {log.items.length === 0 ? <p className="text-sm text-slate-500">Aucun aliment saisi ce jour-là.</p> : <DayJournal items={log.items} compact />}
+              {log.activities.length > 0 && (
+                <p className="text-sm text-slate-400 flex flex-wrap items-center gap-x-2">
+                  <Bike className="w-4 h-4 text-emerald-400" /> Activité physique :
+                  <span className="text-slate-200">{log.activities.map((a) => `${a.name} ${formatDuration(a.minutes)}`).join(' · ')}</span>
+                </p>
+              )}
               {log.glucose.length > 0 && <GlucoseCard readings={log.glucose} />}
             </div>
           )}

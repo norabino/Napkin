@@ -182,7 +182,6 @@ export default function PatientPage() {
         onChange={load}
         extra={<RenphoImport patientId={patient.id} onImported={load} />}
       />
-      <ActivitiesCard activities={data.activities} />
       <ReminderPostIt patientId={patient.id} initial={patient.pinnedReminder} />
       <NotesSection patientId={patient.id} notes={notes} onChange={(n) => setData((d) => (d ? { ...d, notes: n } : d))} />
       <EndOfCare patient={patient} onArchived={load} />
@@ -325,7 +324,7 @@ function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTar
 
   if (!log) return null;
 
-  const { items, water, glucose } = log;
+  const { items, water, glucose, activities } = log;
   const totals = sumMacros(items);
 
   return (
@@ -346,6 +345,7 @@ function TodayJournal({ patient, nutrientTargets }: { patient: User; nutrientTar
         )}
       </section>
       <HydrationCard liters={water} />
+      <ActivitiesCard activities={activities} />
       {(patient.tags.includes('DIABETES') || glucose.length > 0) && <GlucoseCard readings={glucose} />}
       <NutrientTracking
         targets={nutrientTargets}

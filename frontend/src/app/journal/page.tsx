@@ -10,9 +10,10 @@ import { connectSocket } from '@/lib/socket';
 import NutrientTracking from '@/components/NutrientTracking';
 import AddToJournal from '@/components/AddToJournal';
 import GlucoseCard from '@/components/GlucoseCard';
+import ActivitiesCard from '@/components/ActivitiesCard';
 import DayJournal from '@/components/DayJournal';
 import Empty from '@/components/Empty';
-import { sumMacros, todayKey, type DayLog, type GlucoseReading, type MealItem, type NutrientTarget, type User } from '@/lib/types';
+import { sumMacros, todayKey, type Activity, type DayLog, type GlucoseReading, type MealItem, type NutrientTarget, type User } from '@/lib/types';
 import { gaugeStyle, useGaugePop } from '@/lib/gauge';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -26,6 +27,7 @@ export default function Dashboard() {
   const [items, setItems] = useState<MealItem[]>([]);
   const [water, setWater] = useState<number | null>(null);
   const [glucose, setGlucose] = useState<GlucoseReading[]>([]);
+  const [activities, setActivities] = useState<Activity[]>([]);
   const [nutrientTargets, setNutrientTargets] = useState<NutrientTarget[]>([]);
   const [logLoading, setLogLoading] = useState(true);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -65,6 +67,7 @@ export default function Dashboard() {
         setItems(data.items);
         setWater(data.water);
         setGlucose(data.glucose);
+        setActivities(data.activities);
       })
       .catch((err) => toast.error(`Journal indisponible : ${err.message}`))
       .finally(() => setLogLoading(false));
@@ -192,8 +195,11 @@ export default function Dashboard() {
       {/* Camembert des grammes du jour */}
       <MacroPieSection current={current} />
 
-      {/* Relevé de glycémie : suivi du diabète (étiquette posée par Clara) */}
-      {user.tags.includes('DIABETES') && <GlucoseCard readings={glucose} day={day} onChange={setGlucose} />}
+      <div className={`grid gap-6 ${user.tags.includes('DIABETES') ? 'lg:grid-cols-2' : ''}`}>
+        <ActivitiesCard activities={activities} day={day} onChange={setActivities} />
+        {/* Relevé de glycémie : suivi du diabète (étiquette posée par Clara) */}
+        {user.tags.includes('DIABETES') && <GlucoseCard readings={glucose} day={day} onChange={setGlucose} />}
+      </div>
 
       {/* Nutriments suivis selon les étiquettes posées par Clara */}
       <NutrientTracking targets={nutrientTargets} items={items} />

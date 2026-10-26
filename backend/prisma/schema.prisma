@@ -408,16 +408,17 @@ model WeightEntry {
   @@map("weight_entries")
 }
 
-// Activité sportive régulière déclarée par le patient (« Yoga » · 90 min), visible par Clara
+// Activité physique du jour saisie par le patient sur son journal (« Yoga » · 90 min), visible par Clara (fiche, historique)
 model Activity {
   id        String   @id @default(uuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date // jour du journal (clé locale AAAA-MM-JJ côté front)
   name      String
   minutes   Int
   createdAt DateTime @default(now())
 
-  @@index([userId])
+  @@index([userId, date])
   @@map("activities")
 }
 

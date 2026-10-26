@@ -454,28 +454,31 @@ app.post('/api/foods', requireAuth(), async (req, res) => {
 // Journal alimentaire (DailyLog / MealItem) de l'utilisateur connecté
 // ---------------------------------------------------------------------------
 const glucoseSelect = { id: true, time: true, value: true, moment: true } satisfies Prisma.GlucoseReadingSelect;
+const activitySelect = { id: true, name: true, minutes: true } satisfies Prisma.ActivitySelect;
 
-// Journal d'un jour : lignes (aliments et recettes), hydratation (null = non renseignée), glycémies
+// Journal d'un jour : lignes (aliments et recettes), hydratation (null = non renseignée), glycémies, activités physiques
 async function dayLog(userId: string, day: Date) {
-  const [log, glucose] = await Promise.all([
+  const [log, glucose, activities] = await Promise.all([
     prisma.dailyLog.findUnique({
       where: { userId_date: { userId, date: day } },
       include: { items: { include: mealItemInclude, orderBy: { createdAt: 'desc' } } },
     }),
     prisma.glucoseReading.findMany({ where: { userId, date: day }, orderBy: { time: 'asc' }, select: glucoseSelect }),
+    prisma.activity.findMany({ where: { userId, date: day }, orderBy: { createdAt: 'asc' }, select: activitySelect }),
   ]);
-  return { items: log?.items ?? [], water: log?.waterLiters ?? null, glucose };
+  return { items: log?.items ?? [], water: log?.waterLiters ?? null, glucose, activities };
 }
 
-// Historique : un résumé par jour renseigné (aliments, hydratation ou glycémie), du plus récent au plus ancien.
+// Historique : un résumé par jour renseigné (aliments, hydratation, glycémie ou activité physique), du plus récent au plus ancien.
 // until : archive d'un patient, figée à la date de fin de prise en charge
 async function historyOf(userId: string, until?: Date | null) {
   const rows = await prisma.$queryRaw<
-    { date: string; water: number | null; glucose: number; items: number; calories: number; proteins: number; carbs: number; fats: number; fiber: number }[]
+    { date: string; water: number | null; glucose: number; activityMinutes: number; items: number; calories: number; proteins: number; carbs: number; fats: number; fiber: number }[]
   >`
     SELECT to_char(l."date", 'YYYY-MM-DD') AS "date",
            l."waterLiters" AS "water",
            (SELECT COUNT(*)::int FROM "glucose_readings" g WHERE g."userId" = l."userId" AND g."date" = l."date") AS "glucose",
+           (SELECT COALESCE(SUM(a."minutes"), 0)::int FROM "activities" a WHERE a."userId" = l."userId" AND a."date" = l."date") AS "activityMinutes",
            COUNT(i."id")::int AS "items",
            COALESCE(SUM(f."calories" * i."weightInGrams" / 100), 0)::float AS "calories",
            COALESCE(SUM(f."proteins" * i."weightInGrams" / 100), 0)::float AS "proteins",
@@ -489,6 +492,7 @@ async function historyOf(userId: string, until?: Date | null) {
     GROUP BY l."id"
     HAVING COUNT(i."id") > 0 OR l."waterLiters" IS NOT NULL
         OR EXISTS (SELECT 1 FROM "glucose_readings" g WHERE g."userId" = l."userId" AND g."date" = l."date")
+        OR EXISTS (SELECT 1 FROM "activities" a WHERE a."userId" = l."userId" AND a."date" = l."date")
     ORDER BY l."date" DESC
   `;
   return rows;
@@ -551,6 +555,55 @@ app.delete('/api/glucose/:readingId', requireAuth(), async (req, res) => {
   if (result.count === 0) return res.status(404).json({ error: 'Relevé introuvable.' });
   emitLogUpdated(currentUser(req));
   return res.status(204).end();
+});
+
+// Activité physique du jour : { name, minutes } (20 par jour au plus)
+function parseActivity(body: any): { name: string; minutes: number } | { error: string } {
+  const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : '';
+  const minutes = toNumber(body?.minutes);
+  if (!name) return { error: 'Nom de l’activité requis.' };
+  if (!(Number.isInteger(minutes) && minutes >= 5 && minutes <= 1440)) return { error: 'Durée invalide (5 min à 24 h).' };
+  return { name, minutes };
+}
+
+app.post('/api/logs/:date/activities', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const day = parseDay(param(req, 'date'));
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+  const a = parseActivity(req.body);
+  if ('error' in a) return res.status(400).json({ error: a.error });
+  if ((await prisma.activity.count({ where: { userId: me.id, date: day } })) >= 20) return res.status(400).json({ error: '20 activités par jour au maximum.' });
+
+  // Le jour apparaît dans l'historique même sans aliment
+  await prisma.dailyLog.upsert({ where: { userId_date: { userId: me.id, date: day } }, create: { userId: me.id, date: day }, update: {} });
+  const activity = await prisma.activity.create({ data: { userId: me.id, date: day, ...a }, select: activitySelect });
+  emitLogUpdated(me);
+  return res.status(201).json(activity);
+});
+
+app.delete('/api/activities/:activityId', requireAuth(), async (req, res) => {
+  const result = await prisma.activity.deleteMany({ where: { id: param(req, 'activityId'), userId: currentUser(req).id } });
+  if (result.count === 0) return res.status(404).json({ error: 'Activité introuvable.' });
+  emitLogUpdated(currentUser(req));
+  return res.status(204).end();
+});
+
+// Raccourcis de saisie : activités déjà déclarées, de la plus récente à la plus ancienne (une par nom, 8 au plus)
+app.get('/api/me/activities/recent', requireAuth(), async (req, res) => {
+  const recent = await prisma.activity.findMany({
+    where: { userId: currentUser(req).id },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    select: { name: true, minutes: true },
+  });
+  const seen = new Set<string>();
+  const shortcuts = recent.filter((a) => {
+    const key = normalizeSearch(a.name);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return res.json(shortcuts.slice(0, 8));
 });
 
 app.post('/api/logs/:date/items', requireAuth(), async (req, res) => {
@@ -738,7 +791,7 @@ async function emitTargetsUpdated(patientId: string) {
   if (fresh) io.to(userRoom(patientId)).emit('targets_updated', { user: toPublicUser(fresh), nutrientTargets: nutrientTargets(fresh) });
 }
 
-// Fiche d'un patient suivi, ou archive en lecture seule (pesées jusqu'à la date d'archivage, sans activités)
+// Fiche d'un patient suivi, ou archive en lecture seule (pesées jusqu'à la date d'archivage)
 app.get('/api/users/:id', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const found = await findPatientOrArchive(param(req, 'id'));
   if (!found) return res.status(404).json({ error: 'Patient introuvable.' });
@@ -748,14 +801,13 @@ app.get('/api/users/:id', requireAuth(), requireRole('DIETITIAN'), async (req, r
     select: {
       ...patientSelect,
       weightEntries: { where: until ? { date: { lte: until } } : {}, orderBy: { date: 'asc' }, select: weightSelect },
-      activities: { orderBy: { createdAt: 'asc' }, select: activitySelect },
       notesAbout: { orderBy: { createdAt: 'desc' }, select: { id: true, content: true, createdAt: true, updatedAt: true } },
     },
   });
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
 
-  const { weightEntries, notesAbout, activities, ...profile } = patient;
-  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout, activities: until ? [] : activities, nutrientTargets: nutrientTargets(profile), settings: settingsOf(profile) });
+  const { weightEntries, notesAbout, ...profile } = patient;
+  return res.json({ patient: profile, weights: weightEntries, notes: notesAbout, nutrientTargets: nutrientTargets(profile), settings: settingsOf(profile) });
 });
 
 // Repères et répartition des macros d'un patient (surcharges de Clara + valeurs standard)
@@ -858,7 +910,7 @@ app.get('/api/users/:id/logs/:date', requireAuth(), requireRole('DIETITIAN'), as
   if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
   const patient = await findPatientOrArchive(param(req, 'id'));
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
-  if (patient.archivedAt && day > patient.archivedAt) return res.json({ date: param(req, 'date'), items: [], water: null, glucose: [] });
+  if (patient.archivedAt && day > patient.archivedAt) return res.json({ date: param(req, 'date'), items: [], water: null, glucose: [], activities: [] });
   return res.json({ date: param(req, 'date'), ...(await dayLog(patient.id, day)) });
 });
 
@@ -1009,41 +1061,6 @@ app.post('/api/me/weights', requireAuth(), async (req, res) => {
 app.delete('/api/me/weights/:entryId', requireAuth(), async (req, res) => {
   const result = await prisma.weightEntry.deleteMany({ where: { id: param(req, 'entryId'), userId: currentUser(req).id, source: 'HOME' } });
   if (result.count === 0) return res.status(404).json({ error: 'Pesée introuvable (seules vos pesées maison peuvent être supprimées).' });
-  return res.status(204).end();
-});
-
-// Activité sportive régulière du patient : { name, minutes }
-const activitySelect = { id: true, name: true, minutes: true } satisfies Prisma.ActivitySelect;
-function parseActivity(body: any): { name: string; minutes: number } | { error: string } {
-  const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 80) : '';
-  const minutes = toNumber(body?.minutes);
-  if (!name) return { error: 'Nom de l’activité requis.' };
-  if (!(Number.isInteger(minutes) && minutes >= 5 && minutes <= 1440)) return { error: 'Durée invalide (5 min à 24 h).' };
-  return { name, minutes };
-}
-
-app.get('/api/me/activities', requireAuth(), async (req, res) => {
-  return res.json(await prisma.activity.findMany({ where: { userId: currentUser(req).id }, orderBy: { createdAt: 'asc' }, select: activitySelect }));
-});
-
-app.post('/api/me/activities', requireAuth(), async (req, res) => {
-  const a = parseActivity(req.body);
-  if ('error' in a) return res.status(400).json({ error: a.error });
-  if ((await prisma.activity.count({ where: { userId: currentUser(req).id } })) >= 20) return res.status(400).json({ error: '20 activités maximum.' });
-  return res.status(201).json(await prisma.activity.create({ data: { userId: currentUser(req).id, ...a }, select: activitySelect }));
-});
-
-app.put('/api/me/activities/:activityId', requireAuth(), async (req, res) => {
-  const a = parseActivity(req.body);
-  if ('error' in a) return res.status(400).json({ error: a.error });
-  const result = await prisma.activity.updateMany({ where: { id: param(req, 'activityId'), userId: currentUser(req).id }, data: a });
-  if (result.count === 0) return res.status(404).json({ error: 'Activité introuvable.' });
-  return res.json({ id: param(req, 'activityId'), ...a });
-});
-
-app.delete('/api/me/activities/:activityId', requireAuth(), async (req, res) => {
-  const result = await prisma.activity.deleteMany({ where: { id: param(req, 'activityId'), userId: currentUser(req).id } });
-  if (result.count === 0) return res.status(404).json({ error: 'Activité introuvable.' });
   return res.status(204).end();
 });
 
