@@ -44,7 +44,6 @@ enum RecipeTag {
   HIGH_FIBER
   VEGETARIAN
   GLUTEN_FREE
-  PREGNANT
 }
 
 enum Role {
