@@ -452,7 +452,7 @@ export function recipeTotals(recipe: Pick<Recipe, 'ingredients'>) {
   );
 }
 
-// Double accord : PROPOSED attend la réponse de l'autre partie que proposedById
+// Rendez-vous fixés par Clara (CONFIRMED d'office) ; PROPOSED / DECLINED : anciens rendez-vous à double accord
 export type AppointmentStatus = 'PROPOSED' | 'CONFIRMED' | 'DECLINED' | 'CANCELLED';
 
 export interface Appointment {

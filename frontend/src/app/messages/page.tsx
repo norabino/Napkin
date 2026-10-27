@@ -10,7 +10,6 @@ import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
 import type { Conversation, Message, Person, Recipe, User } from '@/lib/types';
 import Avatar from '@/components/Avatar';
-import AppointmentsPanel from '@/components/AppointmentsPanel';
 import RecipeCard from '@/components/RecipeCard';
 import Empty from '@/components/Empty';
 
@@ -65,7 +64,7 @@ function Messages() {
     return (
       <div className="max-w-xl mx-auto px-4 pb-10 text-center space-y-3">
         <MessagesSquare className="w-8 h-8 text-slate-500 mx-auto" />
-        <p className="text-slate-300">Votre suivi diététique est terminé : les Discussions et les rendez-vous ne sont plus disponibles.</p>
+        <p className="text-slate-300">Votre suivi diététique est terminé : les Discussions ne sont plus disponibles.</p>
         <p className="text-sm text-slate-500">Votre journal, votre historique et vos recettes (y compris celles reçues) restent accessibles.</p>
       </div>
     );
@@ -89,25 +88,20 @@ function Messages() {
         <MessagesSquare className="w-6 h-6 text-emerald-400" /> Discussions
       </h1>
 
-      <div className={`grid gap-4 ${isDietitian ? 'lg:grid-cols-[240px_1fr_320px] md:grid-cols-[240px_1fr]' : 'lg:grid-cols-[1fr_340px]'}`}>
+      <div className={`grid gap-4 ${isDietitian ? 'md:grid-cols-[240px_1fr]' : ''}`}>
         {isDietitian && (
           <ConversationList conversations={conversations} selectedId={selectedId} className={selected ? 'hidden md:block' : ''} />
         )}
 
         {selected ? (
-          <>
-            <div className="min-w-0">
-              {isDietitian && (
-                <Link href="/messages" className="md:hidden text-sm text-slate-400 hover:text-emerald-400 inline-flex items-center gap-1 mb-2">
-                  <ArrowLeft className="w-4 h-4" /> Toutes les discussions
-                </Link>
-              )}
-              <ChatThread me={me} other={selected} />
-            </div>
-            <div className={isDietitian ? 'md:col-span-2 lg:col-span-1' : ''}>
-              <AppointmentsPanel key={selected.id} me={me} patientId={isDietitian ? selected.id : undefined} otherName={isDietitian ? fullName(selected) : selected.firstName} />
-            </div>
-          </>
+          <div className="min-w-0">
+            {isDietitian && (
+              <Link href="/messages" className="md:hidden text-sm text-slate-400 hover:text-emerald-400 inline-flex items-center gap-1 mb-2">
+                <ArrowLeft className="w-4 h-4" /> Toutes les discussions
+              </Link>
+            )}
+            <ChatThread me={me} other={selected} />
+          </div>
         ) : (
           <div className="hidden md:flex bg-slate-900 border border-slate-800 rounded-xl items-center justify-center text-sm text-slate-500 p-10">
             {isDietitian ? 'Choisissez un patient pour ouvrir la discussion.' : 'Discussion indisponible.'}

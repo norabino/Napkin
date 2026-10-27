@@ -172,9 +172,7 @@ export default function PatientPage() {
             />
           ))}
 
-        {tab === 'appointments' && !archivedAt && session && (
-          <AppointmentsPanel me={session.user} patientId={patient.id} otherName={`${patient.firstName} ${patient.lastName}`} />
-        )}
+        {tab === 'appointments' && !archivedAt && <AppointmentsPanel patientId={patient.id} />}
 
         {tab === 'notes' &&
           (archivedAt ? (

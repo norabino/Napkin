@@ -37,7 +37,7 @@ export default function Header() {
   useSocketEvent('new_message', refreshUnread);
   useSocketEvent('messages_read', refreshUnread);
 
-  // Avis quand l'autre partie agit sur un rendez-vous (proposition, réponse, annulation)
+  // Patient : avis quand Clara fixe, déplace ou annule un rendez-vous (le détail est dans la discussion)
   useSocketEvent<{ appointmentId: string; status: string; message: string }>('appointment_notice', ({ appointmentId, status, message }) => {
     const options = { id: `appointment-${appointmentId}`, duration: 8000, icon: '📅' };
     if (status === 'CANCELLED' || status === 'DECLINED') toast.error(message, options);

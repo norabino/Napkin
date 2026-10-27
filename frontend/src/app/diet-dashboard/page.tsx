@@ -164,7 +164,7 @@ export default function DietDashboard() {
         )}
       </section>
 
-      {session && <Schedule meId={session.user.id} />}
+      {session && <Schedule />}
 
       {/* Patients en attente */}
       <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
@@ -234,7 +234,7 @@ export default function DietDashboard() {
 }
 
 // Emploi du temps : rendez-vous à venir (confirmés et propositions) en trois périodes
-function Schedule({ meId }: { meId: string }) {
+function Schedule() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
 
   const load = useCallback(() => {
@@ -250,19 +250,13 @@ function Schedule({ meId }: { meId: string }) {
   // Fin de semaine : dimanche soir (semaine du lundi au dimanche)
   const endOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (7 - ((now.getDay() + 6) % 7))).getTime();
   const upcoming = appointments
-    .filter((a) => (a.status === 'PROPOSED' || a.status === 'CONFIRMED') && new Date(a.date).getTime() > now.getTime())
+    .filter((a) => a.status === 'CONFIRMED' && new Date(a.date).getTime() > now.getTime())
     .sort((a, b) => a.date.localeCompare(b.date));
   const groups = [
     { title: 'Aujourd’hui', items: upcoming.filter((a) => new Date(a.date).getTime() < endOfToday) },
     { title: 'Cette semaine', items: upcoming.filter((a) => new Date(a.date).getTime() >= endOfToday && new Date(a.date).getTime() < endOfWeek) },
     { title: 'À venir', items: upcoming.filter((a) => new Date(a.date).getTime() >= endOfWeek) },
   ];
-  const status = (a: Appointment) =>
-    a.status === 'CONFIRMED'
-      ? { text: 'Confirmé', className: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' }
-      : a.proposedById === meId
-        ? { text: 'En attente du patient', className: 'text-slate-300 border-slate-600 bg-slate-800' }
-        : { text: 'À vous de répondre', className: 'text-amber-300 border-amber-500/30 bg-amber-500/10' };
 
   return (
     <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
@@ -279,10 +273,9 @@ function Schedule({ meId }: { meId: string }) {
           ) : (
             <ul className="divide-y divide-slate-800">
               {g.items.map((a) => {
-                const s = status(a);
                 return (
                   <li key={a.id}>
-                    <Link href={`/messages?with=${a.patientId}`} className="flex items-center gap-3 py-2.5 hover:bg-slate-800/40 rounded-lg px-2 -mx-2">
+                    <Link href={`/patients/${a.patientId}?tab=appointments`} className="flex items-center gap-3 py-2.5 hover:bg-slate-800/40 rounded-lg px-2 -mx-2">
                       <Avatar user={a.patient} size="sm" />
                       <span className="flex-1 min-w-0">
                         <span className="block text-sm text-slate-100 truncate">
@@ -290,7 +283,6 @@ function Schedule({ meId }: { meId: string }) {
                         </span>
                         <span className="block text-xs text-slate-400 first-letter:uppercase">{formatAppointmentDate(a.date)}</span>
                       </span>
-                      <span className={`text-[11px] px-2 py-0.5 rounded-full border whitespace-nowrap ${s.className}`}>{s.text}</span>
                     </Link>
                   </li>
                 );

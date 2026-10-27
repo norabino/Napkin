@@ -1702,10 +1702,10 @@ app.post('/api/messages/read', requireAuth(), async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Rendez-vous à double accord
+// Rendez-vous fixés par Clara
 // ---------------------------------------------------------------------------
-// Une proposition (de Clara ou du patient) attend la réponse de l'autre partie : accepter,
-// refuser ou proposer une autre date (la contre-proposition attend alors la réponse du premier).
+// Clara fixe, déplace ou annule un rendez-vous, sans accord du patient. Chaque action laisse un message
+// automatique dans la discussion : le patient répond par écrit s'il n'est pas disponible, et Clara déplace.
 const appointmentInclude = { patient: { select: personSelect }, dietitian: { select: personSelect } } satisfies Prisma.AppointmentInclude;
 type AppointmentWithPeople = Prisma.AppointmentGetPayload<{ include: typeof appointmentInclude }>;
 
@@ -1720,46 +1720,30 @@ function parseFutureDate(value: unknown): Date | null {
 const optionalText = (v: unknown, max = 1000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const formatWhen = (d: Date) => d.toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'full', timeStyle: 'short' });
 
-// Seuls les rendez-vous d'un patient suivi restent modifiables
+// Rendez-vous de Clara avec un patient suivi (seuls ceux-là restent modifiables)
 async function findAppointmentFor(me: PublicUser, id: string) {
-  const appt = await prisma.appointment.findFirst({ where: { id, patient: { status: 'ACTIVE' } }, include: appointmentInclude });
-  return appt && (appt.patientId === me.id || appt.dietitianId === me.id) ? appt : null;
+  return prisma.appointment.findFirst({ where: { id, dietitianId: me.id, patient: { status: 'ACTIVE' } }, include: appointmentInclude });
 }
 
-// Prévient les deux parties ; l'autre partie reçoit aussi un avis (`appointment_notice`, affiché en toast),
-// et quand c'est le patient qui agit, Clara reçoit en plus une notification persistante.
-async function broadcastAppointment(appt: AppointmentWithPeople, actor: PublicUser, action: string) {
+// Met à jour les panneaux de Clara, laisse un message dans la discussion et prévient le patient (toast)
+async function announceAppointment(appt: AppointmentWithPeople, text: string | null) {
   io.to(userRoom(appt.patientId)).to(userRoom(appt.dietitianId)).emit('appointment_updated', appt);
-  if (!action) return;
-
-  const actorName = `${actor.firstName} ${actor.lastName}`.trim();
-  const message = `${actorName} ${action} : ${formatWhen(appt.date)}.`;
-  const recipientId = actor.id === appt.patientId ? appt.dietitianId : appt.patientId;
-  io.to(userRoom(recipientId)).emit('appointment_notice', { appointmentId: appt.id, status: appt.status, message });
-
-  if (actor.role === 'PATIENT') {
-    await prisma.notification.create({
-      data: {
-        message,
-        type: 'APPOINTMENT',
-        userId: appt.dietitianId,
-        patientId: appt.patientId,
-      },
-    });
-    io.to(userRoom(appt.dietitianId)).emit('notifications_changed');
-  }
+  if (!text) return;
+  const message = await prisma.message.create({
+    data: { senderId: appt.dietitianId, receiverId: appt.patientId, content: text.slice(0, 2000) },
+    include: messageInclude,
+  });
+  io.to(userRoom(appt.patientId)).to(userRoom(appt.dietitianId)).emit('new_message', message);
+  io.to(userRoom(appt.patientId)).emit('appointment_notice', { appointmentId: appt.id, status: appt.status, message: text.split('\n')[0] });
 }
+const withNotes = (text: string, notes: string | null) => (notes ? `${text}\n${notes}` : text);
 
-// RDV de l'utilisateur connecté depuis 30 jours (Clara : ?patientId= pour un patient)
-app.get('/api/appointments', requireAuth(), async (req, res) => {
+// Rendez-vous de Clara depuis 30 jours (?patientId= pour un patient)
+app.get('/api/appointments', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const me = currentUser(req);
-  if (me.status !== 'ACTIVE') return res.json([]);
-  const patientFilter = me.role === 'DIETITIAN' && typeof req.query.patientId === 'string' ? { patientId: req.query.patientId } : {};
+  const patientFilter = typeof req.query.patientId === 'string' ? { patientId: req.query.patientId } : {};
   const appointments = await prisma.appointment.findMany({
-    where: {
-      ...(me.role === 'DIETITIAN' ? { dietitianId: me.id, patient: { status: 'ACTIVE' }, ...patientFilter } : { patientId: me.id }),
-      date: { gte: new Date(Date.now() - 30 * 24 * 3600 * 1000) },
-    },
+    where: { dietitianId: me.id, patient: { status: 'ACTIVE' }, ...patientFilter, date: { gte: new Date(Date.now() - 30 * 24 * 3600 * 1000) } },
     include: appointmentInclude,
     orderBy: { date: 'asc' },
   });
@@ -1767,19 +1751,17 @@ app.get('/api/appointments', requireAuth(), async (req, res) => {
 });
 
 // Créneaux déjà pris dans l'agenda de Clara sur 7 jours à partir de `from` (ISO), pour le sélecteur de créneaux.
-// Anonyme : seulement la date et `own` (RDV du patient concerné : soi-même, ou `patientId` pour Clara).
-app.get('/api/appointments/busy', requireAuth(), async (req, res) => {
+// `own` : rendez-vous du patient `patientId`.
+app.get('/api/appointments/busy', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const me = currentUser(req);
-  const dietitian = me.role === 'DIETITIAN' ? me : await resolveCorrespondent(me, null);
   const from = new Date(String(req.query.from ?? ''));
-  if (!dietitian) return res.json([]);
   if (Number.isNaN(from.getTime())) return res.status(400).json({ error: 'Paramètre from invalide.' });
 
-  const ownId = me.role === 'PATIENT' ? me.id : typeof req.query.patientId === 'string' ? req.query.patientId : null;
+  const ownId = typeof req.query.patientId === 'string' ? req.query.patientId : null;
   const appointments = await prisma.appointment.findMany({
     where: {
-      dietitianId: dietitian.id,
-      status: { in: ['PROPOSED', 'CONFIRMED'] },
+      dietitianId: me.id,
+      status: 'CONFIRMED',
       patient: { status: 'ACTIVE' },
       date: { gte: from, lt: new Date(from.getTime() + 7 * 24 * 3600 * 1000) },
     },
@@ -1789,81 +1771,59 @@ app.get('/api/appointments/busy', requireAuth(), async (req, res) => {
   return res.json(appointments.map((a) => ({ date: a.date, own: a.patientId === ownId })));
 });
 
-// Nouvelle proposition : le patient propose à Clara, Clara propose à un patient (patientId)
-app.post('/api/appointments', requireAuth(), async (req, res) => {
+// Clara fixe un rendez-vous : { date, patientId, notes? } → confirmé d'office
+app.post('/api/appointments', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const me = currentUser(req);
   const when = parseFutureDate(req.body?.date);
   if (!when) return res.status(400).json({ error: 'Date invalide : elle doit être dans le futur (un an maximum).' });
+  const patient = await resolveCorrespondent(me, req.body?.patientId);
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
 
-  const other = await resolveCorrespondent(me, req.body?.patientId);
-  if (!other) return res.status(404).json({ error: 'Patient ou diététicienne introuvable.' });
-  const [patientId, dietitianId] = me.role === 'PATIENT' ? [me.id, other.id] : [other.id, me.id];
-
+  const notes = optionalText(req.body?.notes);
   const appt = await prisma.appointment.create({
-    data: { patientId, dietitianId, date: when, proposedById: me.id, notes: optionalText(req.body?.notes) },
+    data: { patientId: patient.id, dietitianId: me.id, date: when, status: 'CONFIRMED', proposedById: me.id, notes },
     include: appointmentInclude,
   });
-  await broadcastAppointment(appt, me, 'demande un rendez-vous');
+  await announceAppointment(appt, withNotes(`📅 Rendez-vous fixé le ${formatWhen(when)}. Si vous n'êtes pas disponible, répondez-moi ici.`, notes));
   return res.status(201).json(appt);
 });
 
-// Réponse à une proposition de l'autre partie : { action: 'accept' | 'decline' | 'counter', date?, notes? }
-app.post('/api/appointments/:id/respond', requireAuth(), async (req, res) => {
+// Clara déplace un rendez-vous à venir : { date, notes? }
+app.post('/api/appointments/:id/reschedule', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const me = currentUser(req);
   const appt = await findAppointmentFor(me, param(req, 'id'));
   if (!appt) return res.status(404).json({ error: 'Rendez-vous introuvable.' });
-  if (appt.status !== 'PROPOSED') return res.status(409).json({ error: 'Ce rendez-vous n’attend plus de réponse.' });
-  if (appt.proposedById === me.id) return res.status(403).json({ error: 'C’est à l’autre personne de répondre à votre proposition.' });
+  if (appt.status !== 'CONFIRMED') return res.status(409).json({ error: 'Ce rendez-vous ne peut plus être déplacé.' });
+  const when = parseFutureDate(req.body?.date);
+  if (!when) return res.status(400).json({ error: 'Date invalide : elle doit être dans le futur (un an maximum).' });
 
-  const action = req.body?.action;
-  let data: Prisma.AppointmentUpdateInput;
-  let label: string;
-  if (action === 'accept') {
-    if (appt.date.getTime() <= Date.now()) return res.status(409).json({ error: 'Cette date est passée : proposez-en une autre.' });
-    data = { status: 'CONFIRMED' };
-    label = 'a accepté le rendez-vous';
-  } else if (action === 'decline') {
-    data = { status: 'DECLINED' };
-    label = 'a refusé le rendez-vous';
-  } else if (action === 'counter') {
-    const when = parseFutureDate(req.body?.date);
-    if (!when) return res.status(400).json({ error: 'Date invalide : elle doit être dans le futur (un an maximum).' });
-    data = { date: when, proposedBy: { connect: { id: me.id } }, notes: optionalText(req.body?.notes) };
-    label = 'propose une autre date';
-  } else {
-    return res.status(400).json({ error: 'Action invalide.' });
-  }
-
-  const updated = await prisma.appointment.update({ where: { id: appt.id }, data, include: appointmentInclude });
-  await broadcastAppointment(updated, me, label);
+  const notes = optionalText(req.body?.notes);
+  const updated = await prisma.appointment.update({ where: { id: appt.id }, data: { date: when, notes }, include: appointmentInclude });
+  await announceAppointment(updated, withNotes(`📅 Rendez-vous déplacé : ${formatWhen(appt.date)} → ${formatWhen(when)}.`, notes));
   return res.json(updated);
 });
 
-// Annulation : sa propre proposition en attente, ou un rendez-vous confirmé (par l'une ou l'autre partie)
-app.post('/api/appointments/:id/cancel', requireAuth(), async (req, res) => {
+// Clara annule un rendez-vous
+app.post('/api/appointments/:id/cancel', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const me = currentUser(req);
   const appt = await findAppointmentFor(me, param(req, 'id'));
   if (!appt) return res.status(404).json({ error: 'Rendez-vous introuvable.' });
-  const allowed = appt.status === 'CONFIRMED' || (appt.status === 'PROPOSED' && appt.proposedById === me.id);
-  if (!allowed) return res.status(409).json({ error: 'Ce rendez-vous ne peut pas être annulé.' });
+  if (appt.status !== 'CONFIRMED') return res.status(409).json({ error: 'Ce rendez-vous ne peut pas être annulé.' });
 
   const updated = await prisma.appointment.update({ where: { id: appt.id }, data: { status: 'CANCELLED' }, include: appointmentInclude });
-  await broadcastAppointment(updated, me, 'a annulé le rendez-vous');
+  await announceAppointment(updated, appt.date.getTime() > Date.now() ? `📅 Rendez-vous du ${formatWhen(appt.date)} annulé.` : null);
   return res.json(updated);
 });
 
-// Objectifs du rendez-vous, fixés par Clara et visibles par le patient
+// Objectifs du rendez-vous fixés par Clara, envoyés au patient dans la discussion
 app.put('/api/appointments/:id/objectives', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const me = currentUser(req);
   const appt = await findAppointmentFor(me, param(req, 'id'));
   if (!appt) return res.status(404).json({ error: 'Rendez-vous introuvable.' });
 
-  const updated = await prisma.appointment.update({
-    where: { id: appt.id },
-    data: { objectives: optionalText(req.body?.objectives, 2000) },
-    include: appointmentInclude,
-  });
-  await broadcastAppointment(updated, me, '');
+  const objectives = optionalText(req.body?.objectives, 1800);
+  const updated = await prisma.appointment.update({ where: { id: appt.id }, data: { objectives }, include: appointmentInclude });
+  await announceAppointment(updated, objectives ? `🎯 Objectifs pour le rendez-vous du ${formatWhen(appt.date)} :\n${objectives}` : null);
   return res.json(updated);
 });
 
