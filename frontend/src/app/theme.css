@@ -1,85 +1,89 @@
-/* Thème « Paper cutout » (sombre) : collage de papiers découpés sur papier navy.
-   Papiers : vert feuille (accent), tomate (alertes, lipides), moutarde (glucides),
-   bleu ciel (protéines), lilas (étiquettes) ; texte crème.
+/* Thème « Alpage » (sombre) : collage de papiers découpés sur papier lie-de-vin.
+   Trio lie-de-vin #651C32, chartreuse #686F12, glacier #BEDAF5 (themes-ideas/hexcodes.txt).
+   Palette « Optimisé » : accent chartreuse claire, glucides chartreuse pure, protéines glacier,
+   alertes et lipides rose, étiquettes et fibres lie-de-vin pâle ; texte rosé presque blanc.
    Rôles des rampes inchangés : slate-950 = fond, slate-900 = feuilles, slate-100 = texte. */
 :root {
-  --paper-night: 27 32 52;
-  --paper-cream: 244 238 228;
+  --paper-night: 37 10 18;
+  --paper-cream: 244 231 234;
+  /* bandeau déchiré (texte crème dessus, encre de l'onglet actif) */
+  --paper-band: 74 79 18;
 
   --slate-50: 255 255 255;
-  --slate-100: 244 238 228;
-  --slate-200: 228 224 230;
-  --slate-300: 205 203 215;
-  --slate-400: 175 175 195;
-  --slate-500: 135 140 165;
-  --slate-600: 100 108 140;
-  --slate-700: 70 80 112;
-  --slate-800: 52 60 90;
-  --slate-900: 38 45 70;
-  --slate-950: 27 32 52;
+  --slate-100: 244 231 234;
+  --slate-200: 225 203 208;
+  --slate-300: 208 178 186;
+  --slate-400: 196 160 170;
+  --slate-500: 160 114 128;
+  --slate-600: 135 82 99;
+  --slate-700: 109 50 69;
+  --slate-800: 94 30 51;
+  --slate-900: 61 18 32;
+  --slate-950: 37 10 18;
 
-  --emerald-50: 225 245 228;
-  --emerald-100: 244 238 228;
-  --emerald-200: 190 230 195;
-  --emerald-300: 170 220 175;
-  --emerald-400: 140 205 150;
-  --emerald-500: 108 184 120;
-  --emerald-600: 70 140 90;
-  --emerald-700: 55 115 72;
-  --emerald-800: 42 90 56;
-  --emerald-900: 30 65 40;
-  --emerald-950: 18 40 25;
+  --emerald-50: 235 227 207;
+  --emerald-100: 229 223 186;
+  --emerald-200: 222 220 163;
+  --emerald-300: 214 216 139;
+  --emerald-400: 206 212 114;
+  --emerald-500: 201 209 98;
+  --emerald-600: 171 173 84;
+  --emerald-700: 142 137 69;
+  --emerald-800: 111 100 54;
+  --emerald-900: 83 66 40;
+  --emerald-950: 62 40 30;
 
-  --rose-50: 255 235 230;
-  --rose-100: 255 215 205;
-  --rose-200: 252 185 170;
-  --rose-300: 250 160 140;
-  --rose-400: 245 125 105;
-  --rose-500: 232 96 76;
-  --rose-600: 205 78 60;
-  --rose-700: 170 62 48;
-  --rose-800: 135 48 38;
-  --rose-900: 100 35 28;
-  --rose-950: 65 22 18;
+  --rose-50: 240 209 217;
+  --rose-100: 237 193 204;
+  --rose-200: 234 174 190;
+  --rose-300: 230 155 174;
+  --rose-400: 226 135 159;
+  --rose-500: 224 122 149;
+  --rose-600: 190 102 125;
+  --rose-700: 157 82 102;
+  --rose-800: 121 60 77;
+  --rose-900: 89 41 55;
+  --rose-950: 65 27 38;
 
-  --amber-50: 255 248 228;
-  --amber-100: 255 236 195;
-  --amber-200: 248 205 110;
-  --amber-300: 248 200 90;
-  --amber-400: 248 200 90;
-  --amber-500: 240 180 60;
-  --amber-600: 215 155 40;
-  --amber-700: 175 125 30;
-  --amber-800: 135 95 22;
-  --amber-900: 60 40 10;
-  --amber-950: 45 30 8;
+  --amber-50: 216 207 191;
+  --amber-100: 195 189 158;
+  --amber-200: 227 231 166;
+  --amber-300: 210 213 125;
+  --amber-400: 160 159 104;
+  --amber-500: 104 111 18;
+  --amber-600: 92 93 18;
+  --amber-700: 80 75 18;
+  --amber-800: 67 55 18;
+  --amber-900: 56 38 18;
+  --amber-950: 47 25 18;
 
-  --blue-50: 230 242 255;
-  --blue-100: 205 228 250;
-  --blue-200: 170 208 245;
-  --blue-300: 140 190 240;
-  --blue-400: 125 180 235;
-  --blue-500: 110 170 230;
-  --blue-600: 85 145 210;
-  --blue-700: 65 120 180;
-  --blue-800: 50 95 145;
-  --blue-900: 38 70 110;
-  --blue-950: 25 45 75;
+  --blue-50: 233 228 236;
+  --blue-100: 225 226 238;
+  --blue-200: 216 224 240;
+  --blue-300: 206 222 242;
+  --blue-400: 196 220 244;
+  --blue-500: 190 218 245;
+  --blue-600: 162 181 204;
+  --blue-700: 135 143 163;
+  --blue-800: 106 104 120;
+  --blue-900: 80 68 82;
+  --blue-950: 60 41 52;
 
-  --sky-50: 245 238 252;
-  --sky-100: 232 220 248;
-  --sky-200: 215 198 242;
-  --sky-300: 205 180 240;
-  --sky-400: 190 160 232;
-  --sky-500: 175 140 220;
-  --sky-600: 150 115 200;
-  --sky-700: 125 92 170;
-  --sky-800: 98 72 135;
-  --sky-900: 72 52 100;
-  --sky-950: 48 34 66;
+  --sky-50: 238 218 225;
+  --sky-100: 234 208 218;
+  --sky-200: 229 197 210;
+  --sky-300: 224 186 202;
+  --sky-400: 218 174 194;
+  --sky-500: 215 166 188;
+  --sky-600: 183 138 157;
+  --sky-700: 151 110 127;
+  --sky-800: 117 80 94;
+  --sky-900: 87 54 66;
+  --sky-950: 64 33 44;
 
-  --white: 244 238 228;
-  --black: 15 18 30;
+
+  --white: 244 231 234;
+  --black: 18 5 9;
 
   --radius-sm: 3px;
   --radius: 5px;
