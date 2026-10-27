@@ -97,3 +97,21 @@
   /* papier posé : ombre courte et nette + ombre longue et douce */
   --shadow-lg: 0 2px 2px rgb(0 0 0 / 0.35), 0 10px 22px rgb(0 0 0 / 0.35);
 }
+
+/* Palette « Glacier en accent » (sélecteur PaletteSwitch, attribut data-palette sur <html>) :
+   le glacier devient l'accent (boutons, « bon », liens), la chartreuse ne reste que pour les glucides et le post-it. */
+:root[data-palette='glacier'] {
+  --paper-band: 43 69 96;
+
+  --emerald-50: 233 228 236;
+  --emerald-100: 225 226 238;
+  --emerald-200: 216 224 240;
+  --emerald-300: 206 222 242;
+  --emerald-400: 196 220 244;
+  --emerald-500: 190 218 245;
+  --emerald-600: 162 181 204;
+  --emerald-700: 135 143 163;
+  --emerald-800: 106 104 120;
+  --emerald-900: 80 68 82;
+  --emerald-950: 60 41 52;
+}
