@@ -115,3 +115,101 @@
   --emerald-900: 80 68 82;
   --emerald-950: 60 41 52;
 }
+
+/* Thème clair (interrupteur ThemeToggle du bandeau, attribut data-theme sur <html>) — première version.
+   Même collage, posé sur papier rose poudré : les rampes sont inversées (slate-950 = fond clair,
+   slate-100 = texte lie-de-vin), les accents foncés pour rester lisibles sur le crème.
+   Le bandeau passe en lie-de-vin ; le post-it (amber-200 / amber-950) ne change pas. */
+:root[data-theme='light'] {
+  --paper-night: 226 186 182;
+  --paper-band: 101 28 50;
+
+  --slate-50: 40 8 20;
+  --slate-100: 62 18 34;
+  --slate-200: 84 34 52;
+  --slate-300: 104 52 70;
+  --slate-400: 124 76 92;
+  --slate-500: 150 108 120;
+  --slate-600: 176 124 136;
+  --slate-700: 206 162 168;
+  --slate-800: 234 202 198;
+  --slate-900: 248 230 224;
+  --slate-950: 238 204 196;
+
+  --emerald-50: 40 44 6;
+  --emerald-100: 52 57 8;
+  --emerald-200: 64 70 10;
+  --emerald-300: 76 82 12;
+  --emerald-400: 88 95 14;
+  --emerald-500: 104 111 18;
+  --emerald-600: 118 125 30;
+  --emerald-700: 160 166 76;
+  --emerald-800: 200 205 130;
+  --emerald-900: 226 229 178;
+  --emerald-950: 239 241 210;
+
+  --rose-50: 86 16 38;
+  --rose-100: 104 20 46;
+  --rose-200: 124 26 56;
+  --rose-300: 144 32 66;
+  --rose-400: 164 38 76;
+  --rose-500: 196 44 88;
+  --rose-600: 214 96 128;
+  --rose-700: 228 140 164;
+  --rose-800: 238 182 196;
+  --rose-900: 245 212 220;
+  --rose-950: 250 230 235;
+
+  --amber-50: 47 25 18;
+  --amber-100: 56 38 18;
+  --amber-300: 80 75 18;
+  --amber-400: 92 93 18;
+  --amber-600: 140 146 50;
+  --amber-700: 178 182 96;
+  --amber-800: 208 212 140;
+
+  --blue-50: 18 40 66;
+  --blue-100: 24 52 84;
+  --blue-200: 30 64 102;
+  --blue-300: 38 78 122;
+  --blue-400: 46 92 142;
+  --blue-500: 70 120 170;
+  --blue-600: 118 160 200;
+  --blue-700: 158 190 222;
+  --blue-800: 194 214 236;
+  --blue-900: 220 232 245;
+  --blue-950: 236 243 250;
+
+  --sky-50: 60 20 36;
+  --sky-100: 76 28 46;
+  --sky-200: 94 36 58;
+  --sky-300: 112 46 70;
+  --sky-400: 132 58 84;
+  --sky-500: 156 78 106;
+  --sky-600: 184 120 144;
+  --sky-700: 208 160 178;
+  --sky-800: 228 196 208;
+  --sky-900: 240 218 226;
+  --sky-950: 247 233 238;
+
+  --white: 255 255 255;
+
+  --shadow-lg: 0 1px 2px rgb(60 20 34 / 0.18), 0 8px 18px rgb(60 20 34 / 0.14);
+}
+
+/* Glacier en accent, version claire : glacier foncé pour rester lisible */
+:root[data-theme='light'][data-palette='glacier'] {
+  --paper-band: 43 69 96;
+
+  --emerald-50: 18 40 66;
+  --emerald-100: 24 52 84;
+  --emerald-200: 30 64 102;
+  --emerald-300: 38 78 122;
+  --emerald-400: 46 92 142;
+  --emerald-500: 58 106 156;
+  --emerald-600: 84 128 176;
+  --emerald-700: 140 176 212;
+  --emerald-800: 186 210 234;
+  --emerald-900: 216 230 244;
+  --emerald-950: 234 242 250;
+}

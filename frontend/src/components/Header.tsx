@@ -12,6 +12,7 @@ import { disconnectSharedSocket, useSocketEvent } from '@/lib/socket';
 import type { User } from '@/lib/types';
 import Avatar from './Avatar';
 import NavMenu, { type NavMenuItem } from './NavMenu';
+import ThemeToggle from './ThemeToggle';
 
 export default function Header() {
   const router = useRouter();
@@ -152,6 +153,7 @@ export default function Header() {
       </div>
 
       <div className="flex items-center gap-3">
+        <ThemeToggle />
         <div className="text-right hidden sm:block">
           <p className="text-sm font-bold text-slate-100">
             {user.firstName} {user.lastName}

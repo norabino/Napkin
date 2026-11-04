@@ -31,6 +31,8 @@ export default function Landing() {
       }
     >
       <div className="flex max-w-xl flex-col items-center gap-6 text-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo-framboise.png" alt="" className="h-20 w-20 drop-shadow-lg" />
         <p className="text-4xl font-bold tracking-tight sm:text-5xl">NutriApp</p>
         <p className="text-base text-white/85 sm:text-lg">
           Votre journal alimentaire, vos objectifs et le suivi de votre diététicienne, au même endroit.
