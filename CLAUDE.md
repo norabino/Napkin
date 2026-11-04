@@ -68,10 +68,28 @@ Prisma n'est pas installé sur l'hôte :
 
 Divers : le Dockerfile installe `openssl` (sinon Prisma ne charge pas sur Alpine). `backend/.env` = dev hors Docker uniquement ; `docker-compose.yml` fournit `DATABASE_URL` / `JWT_SECRET`. `NODE_ENV=production` sans `JWT_SECRET` plante volontairement.
 
+## Facturation (à implémenter, validé le 04/11/2026)
+
+Clara est en **micro-entreprise**. Modèle de facture validé :
+- **Émetteur** (réglages de Clara) : nom prénom, statut, adresse, email, n° RPPS, n° SIRET.
+- **Facturé à** : nom et email du patient.
+- **Facture n° `AAAA-NNNN`**, « du : » date de la facture.
+- **Statut** : « En attente de paiement » → « Réglée » quand Clara enregistre le paiement (date + **mode** : CB, chèque, espèces, virement) → la facture réglée est **envoyée au patient**.
+- **Lignes** : description (ex. « 1ère consultation »), quantité, prix unitaire, montant ; total.
+- **Pas de mention de TVA** pour l'instant (choix de Clara, à revoir plus tard).
+
+Règles techniques :
+- Numérotation **unique, chronologique, sans trou** : séquence par année, attribuée en transaction côté serveur. Numéro de départ réglable (Clara a déjà émis `2026-0001` avec Alivio).
+- Une facture émise n'est ni supprimée ni modifiée (correction = avoir, plus tard). Émetteur et patient sont **figés** sur la facture (copie JSON) : un changement d'adresse ou de nom ne réécrit pas les anciennes.
+- Montants en centimes (`Int`).
+- Accès : Clara (toutes) ; le patient, ses seules factures réglées, y compris archivé. L'archivage ne touche pas aux factures.
+- Micro-entreprise : recettes comptées **à l'encaissement** (date de paiement), pas à la date de facture.
+
 ## À valider / pas encore fait
 
 - Seuils provisoires à valider avec Clara : pastille de la veille (`DAY_CHECK`), repères de glycémie, sucres ≤ 10 % AET, horaires du cabinet (`CABINET_*` de `SlotPicker`).
 - Import Renpho à valider sur un vrai export.
+- Facturation : « n° patient » noté à côté du numéro de facture → numéro de facture = numéro du patient ? Impossible tel quel (deux consultations = deux factures) ; proposition : numéro continu `AAAA-NNNN` + n° patient affiché sur la facture. Envoi au patient : dans l'appli (onglet « Mes factures »), par email (aucun envoi d'email dans l'appli aujourd'hui), ou les deux ? Proposés, non validés : tarifs pré-remplis, facture créée depuis un RDV passé, total encaissé par mois / trimestre (déclaration URSSAF), livre des recettes exportable (PDF/CSV).
 - Alertes nutriments : pas encore.
 - Autres bases d'aliments (FatSecret / USDA / Edamam) : TODO dans `server.ts`, clés API requises.
 - Aucun test automatisé (`make typecheck` doit passer).
