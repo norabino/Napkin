@@ -24,6 +24,7 @@ import AppointmentsPanel from '@/components/AppointmentsPanel';
 import NutritionSettingsPanel from '@/components/NutritionSettingsPanel';
 import PatientJournal from '@/components/PatientJournal';
 import DayCheckPill from '@/components/DayCheckPill';
+import { RecipeFeedbackInbox } from '@/components/RecipeFeedback';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -137,6 +138,7 @@ export default function PatientPage() {
       <PatientTabs tab={tab} onChange={setTab} archived={Boolean(archivedAt)} />
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="space-y-6">
+        {tab === 'journal' && !archivedAt && <RecipeFeedbackInbox patientId={patient.id} />}
         {tab === 'journal' && <PatientJournal patient={patient} nutrientTargets={nutrientTargets} until={archivedAt} />}
 
         {tab === 'adjust' && !archivedAt && (

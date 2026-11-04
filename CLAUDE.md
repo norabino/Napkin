@@ -32,7 +32,7 @@ Le code est copié dans les images (pas de volume) : après modification, `docke
 - **Auth backend** : chaque route derrière `requireAuth()` (+ `requireRole('DIETITIAN')`). Utilisateur courant = `currentUser(req)` ; ne jamais faire confiance à un id envoyé dans le body.
 - **PENDING** : connexion refusée (403 `code: 'PENDING'`) ; le token d'inscription ne sert qu'à `/api/auth/me` (`allowPending`) et au socket.
 - **ARCHIVED** (fin de prise en charge, définitive) : routes patient normales, mais `resolveCorrespondent` → null (pas de Discussions ni RDV). Côté Clara : `findPatient` (écritures, `ACTIVE` seulement) vs `findPatientOrArchive` (lectures figées à `archivedAt`).
-- **Socket.IO** : auth `io(url, { auth: { token } })`, rooms `user:<id>` et `dietitians`. Toujours `io.to(...)`, jamais `io.emit`. Côté front, `useSocketEvent` sur la connexion partagée plutôt qu'une nouvelle connexion. Événements principaux : `log_updated`, `targets_updated`, `new_message` (destinataire **et** expéditeur), `appointment_updated`, `appointment_notice`, `patient_validated`, `patient_archived`.
+- **Socket.IO** : auth `io(url, { auth: { token } })`, rooms `user:<id>` et `dietitians`. Toujours `io.to(...)`, jamais `io.emit`. Côté front, `useSocketEvent` sur la connexion partagée plutôt qu'une nouvelle connexion. Événements principaux : `log_updated`, `targets_updated`, `new_message` (destinataire **et** expéditeur), `appointment_updated`, `appointment_notice`, `patient_validated`, `patient_archived`, `recipe_feedback_updated` (room `dietitians`).
 - **Express 5** : les erreurs async remontent seules au middleware d'erreur.
 - **Dates du journal** : `AAAA-MM-JJ` en date locale côté front (`todayKey()`), `@db.Date` côté back via `parseDay()`.
 - **`searchName`** : tout nouveau chemin qui crée un `Food` doit le remplir avec `normalizeSearch`.
@@ -48,6 +48,7 @@ Le code est copié dans les images (pas de volume) : après modification, `docke
 - **Étiquettes patient** (`PatientTag`) → suivi de nutriments (`src/tags.ts`), repères surchargeables (`nutrientOverrides`, AGS et sucres en % AET). Valeur `null` d'un aliment = 0 mais signalée. Pas d'alerte.
 - **Photos** (avatar obligatoire à l'inscription, photo de recette facultative) : recadrées dans le navigateur, data URL (≤ 1 Mo JSON), contrôlées (`parseAvatar` / `parseImage`), stockées en `bytea`, jamais renvoyées dans les objets JSON (`omit` global dans `src/prisma.ts`) ; `*UpdatedAt` public sert de clé de cache.
 - **Recettes** : créées par Clara ou le patient (pour lui seul). Étiquettes et catégorie modifiables par l'auteur seulement. Seule Clara partage (message avec `recipeId`) ; le patient l'« apprend » (`RecipeShare`) — les recettes reçues se retrouvent par `recipe_shares`, **jamais par les messages**. Recette envoyée non apprise = 404. Supprimer une recette laisse messages, consommations (`logged_recipes`, `recipeId` → NULL) et planning.
+- **Avis sur les recettes** (`RecipeFeedback`, un par recette et par patient) : pouce vert / rouge, seulement sur une recette de Clara apprise. Pouce rouge = au moins un ingrédient non aimé (`dislikedFoods`) + commentaire facultatif. Encart « Recettes non aimées » (tableau de bord de Clara + fiche patient) tant que `handledAt` est NULL : Clara envoie une autre recette (`/api/recipe-feedback/:id/replace` → message dans la Discussion, `replacementRecipeId`) ou écarte l'avis. Modifier l'avis le remet dans l'encart. Suggestions classées par `/api/recipe-feedback/:id/suggestions` (sans aliment non aimé, même catégorie, pas encore envoyée) : point d'entrée prévu pour un futur RAG.
 - **Produits saisis à la main** (`source: CUSTOM`) : privés à leur auteur (`visibleFoodWhere` / `findVisibleFood`), code dans `customBarcode` ; `barcode` reste réservé aux fiches publiques (`CIQUAL-<code>` pour CIQUAL).
 - **Open Food Facts** : API `search.openfoodfacts.org` ; fiches au nom `OFF_PLACEHOLDER` → autre nom de la fiche + `obsolete`.
 - **RDV** : fixés/déplacés/annulés par Clara, `CONFIRMED` d'office, chaque action laisse un message automatique (`announceAppointment`) + toast patient.
@@ -73,5 +74,6 @@ Divers : le Dockerfile installe `openssl` (sinon Prisma ne charge pas sur Alpine
 - Seuils provisoires à valider avec Clara : pastille de la veille (`DAY_CHECK`), repères de glycémie, sucres ≤ 10 % AET, horaires du cabinet (`CABINET_*` de `SlotPicker`).
 - Import Renpho à valider sur un vrai export.
 - Alertes nutriments : pas encore.
+- Suggestion automatique de recette de remplacement (RAG sur les recettes de Clara) : à brancher derrière `/api/recipe-feedback/:id/suggestions`.
 - Autres bases d'aliments (FatSecret / USDA / Edamam) : TODO dans `server.ts`, clés API requises.
 - Aucun test automatisé (`make typecheck` doit passer).

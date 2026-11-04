@@ -150,6 +150,7 @@ model User {
   appointmentsAsPatient   Appointment[] @relation("PatientAppointments")
   appointmentsAsDietitian Appointment[] @relation("DietitianAppointments")
   appointmentsProposed    Appointment[] @relation("AppointmentsProposed")
+  recipeFeedback          RecipeFeedback[]
 
   @@map("users")
 }
@@ -198,6 +199,7 @@ model Food {
   recipeIngredients RecipeIngredient[]
   shoppingItems     ShoppingItem[]
   plannedMeals      PlannedMeal[]
+  dislikedIn        RecipeFeedback[] @relation("RecipeFeedbackFoods")
 
   @@index([name])
   @@index([barcode])
@@ -281,6 +283,8 @@ model Recipe {
   logged       LoggedRecipe[]
   shares       RecipeShare[]
   planned      PlannedMeal[]
+  feedback     RecipeFeedback[] @relation("RecipeFeedback")
+  replacing    RecipeFeedback[] @relation("RecipeFeedbackReplacement")
 
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
@@ -315,6 +319,29 @@ model RecipeShare {
 
   @@id([recipeId, patientId])
   @@map("recipe_shares")
+}
+
+// Avis du patient sur une recette reçue de Clara : pouce vert / rouge (un avis par recette et par patient).
+// Pouce rouge : au moins un ingrédient non aimé (dislikedFoods) ; encart côté Clara tant que handledAt est NULL.
+// Clara le traite en envoyant une autre recette (replacementRecipeId) ou en l'écartant.
+model RecipeFeedback {
+  id                  String    @id @default(uuid())
+  recipeId            String
+  recipe              Recipe    @relation("RecipeFeedback", fields: [recipeId], references: [id], onDelete: Cascade)
+  patientId           String
+  patient             User      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  liked               Boolean
+  dislikedFoods       Food[]    @relation("RecipeFeedbackFoods")
+  comment             String?
+  handledAt           DateTime?
+  replacementRecipeId String?
+  replacementRecipe   Recipe?   @relation("RecipeFeedbackReplacement", fields: [replacementRecipeId], references: [id], onDelete: SetNull)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([recipeId, patientId])
+  @@index([liked, handledAt])
+  @@map("recipe_feedback")
 }
 
 // Planning alimentaire du patient : une recette (portions) ou un aliment (grammes) prévu pour un repas d'un jour.

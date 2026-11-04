@@ -9,6 +9,7 @@ import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import Avatar from '@/components/Avatar';
+import { RecipeFeedbackInbox } from '@/components/RecipeFeedback';
 import { useSocketEvent } from '@/lib/socket';
 import { formatAppointmentDate, type Appointment, type Notification, type User } from '@/lib/types';
 
@@ -163,6 +164,8 @@ export default function DietDashboard() {
           </ul>
         )}
       </section>
+
+      {session && <RecipeFeedbackInbox />}
 
       {session && <Schedule />}
 

@@ -426,6 +426,35 @@ export interface Recipe {
   ingredients: RecipeIngredient[];
 }
 
+// Avis d'un patient sur une recette de Clara (pouce vert / rouge) : GET|PUT /api/recipes/:id/feedback
+export interface RecipeFeedback {
+  id: string;
+  recipeId: string;
+  patientId: string;
+  liked: boolean;
+  dislikedFoods: { id: string; name: string }[]; // pouce rouge : au moins un aliment
+  comment: string | null;
+  handledAt: string | null; // traité par Clara (autre recette envoyée ou avis écarté)
+  replacementRecipeId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// Encart de Clara : GET /api/recipe-feedback
+export interface DietitianRecipeFeedback extends RecipeFeedback {
+  patient: Person;
+  recipe: Pick<Recipe, 'id' | 'name' | 'category' | 'photoUpdatedAt'>;
+  replacementRecipe: { id: string; name: string } | null;
+}
+
+// Recette proposable en remplacement : GET /api/recipe-feedback/:id/suggestions
+export interface FeedbackSuggestion {
+  recipe: Recipe;
+  conflicts: { name: string; exact: boolean }[]; // exact = aliment non aimé ; sinon aliment proche (même premier mot)
+  sameCategory: boolean;
+  alreadySent: boolean;
+}
+
 // Macros totales d'une recette (somme des ingrédients)
 // Élément du planning alimentaire : recette (portions) ou aliment (grammes) ; recipe null = recette supprimée
 export interface PlannedMeal {

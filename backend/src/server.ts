@@ -1702,6 +1702,184 @@ app.post('/api/messages/read', requireAuth(), async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Avis des patients sur les recettes de Clara : pouce vert / rouge
+// ---------------------------------------------------------------------------
+const feedbackInclude = {
+  dislikedFoods: { select: { id: true, name: true }, orderBy: { name: 'asc' } },
+} satisfies Prisma.RecipeFeedbackInclude;
+
+const feedbackForDietitianInclude = {
+  ...feedbackInclude,
+  patient: { select: personSelect },
+  recipe: { select: { id: true, name: true, category: true, photoUpdatedAt: true } },
+  replacementRecipe: { select: { id: true, name: true } },
+} satisfies Prisma.RecipeFeedbackInclude;
+
+// Seules les recettes de Clara apprises par le patient se notent (pas les siennes)
+const ratableRecipe = (me: PublicUser, id: string): Prisma.RecipeWhereInput => ({
+  id,
+  creatorId: { not: me.id },
+  shares: { some: { patientId: me.id } },
+});
+
+const notifyFeedbackChanged = (patientId: string) => io.to(DIETITIANS_ROOM).emit('recipe_feedback_updated', { patientId });
+
+// Avis du patient sur une recette (null s'il n'a rien mis)
+app.get('/api/recipes/:id/feedback', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const feedback = await prisma.recipeFeedback.findUnique({
+    where: { recipeId_patientId: { recipeId: param(req, 'id'), patientId: currentUser(req).id } },
+    include: feedbackInclude,
+  });
+  return res.json(feedback);
+});
+
+// { liked: boolean, foodIds?: string[], comment?: string } — pouce rouge : au moins un ingrédient de la recette.
+// Tout nouvel avis rouge (ou modifié) réapparaît dans l'encart de Clara.
+app.put('/api/recipes/:id/feedback', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  const recipe = await prisma.recipe.findFirst({
+    where: ratableRecipe(me, param(req, 'id')),
+    select: { id: true, ingredients: { select: { foodId: true } } },
+  });
+  if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
+
+  const liked = req.body?.liked;
+  if (typeof liked !== 'boolean') return res.status(400).json({ error: 'Avis invalide.' });
+
+  let foodIds: string[] = [];
+  let comment: string | null = null;
+  if (!liked) {
+    const ingredientIds = new Set(recipe.ingredients.map((i) => i.foodId));
+    const raw: unknown = req.body?.foodIds;
+    foodIds = Array.isArray(raw) ? [...new Set(raw.map(String))] : [];
+    if (foodIds.length === 0) return res.status(400).json({ error: 'Indiquez au moins un aliment que vous n’aimez pas.' });
+    if (foodIds.some((id) => !ingredientIds.has(id))) return res.status(400).json({ error: 'Cet aliment ne fait pas partie de la recette.' });
+    if (typeof req.body?.comment === 'string' && req.body.comment.trim()) comment = req.body.comment.trim().slice(0, 500);
+  }
+
+  const data = { liked, comment, handledAt: null, replacementRecipeId: null };
+  const feedback = await prisma.recipeFeedback.upsert({
+    where: { recipeId_patientId: { recipeId: recipe.id, patientId: me.id } },
+    create: { ...data, recipeId: recipe.id, patientId: me.id, dislikedFoods: { connect: foodIds.map((id) => ({ id })) } },
+    update: { ...data, dislikedFoods: { set: foodIds.map((id) => ({ id })) } },
+    include: feedbackInclude,
+  });
+  notifyFeedbackChanged(me.id);
+  return res.json(feedback);
+});
+
+app.delete('/api/recipes/:id/feedback', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  const result = await prisma.recipeFeedback.deleteMany({ where: { recipeId: param(req, 'id'), patientId: me.id } });
+  if (result.count > 0) notifyFeedbackChanged(me.id);
+  return res.status(204).end();
+});
+
+// Clara : avis des patients (actifs ou archivés) sur une de ses recettes
+app.get('/api/recipes/:id/feedbacks', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const feedbacks = await prisma.recipeFeedback.findMany({
+    where: { recipe: { id: param(req, 'id'), creatorId: currentUser(req).id }, patient: { status: { in: ['ACTIVE', 'ARCHIVED'] } } },
+    include: { ...feedbackInclude, patient: { select: personSelect } },
+    orderBy: { updatedAt: 'desc' },
+  });
+  return res.json(feedbacks);
+});
+
+// Encart de Clara : pouces rouges non traités des patients actifs (?patientId= pour un seul patient)
+app.get('/api/recipe-feedback', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patientId = typeof req.query.patientId === 'string' ? req.query.patientId : undefined;
+  const feedbacks = await prisma.recipeFeedback.findMany({
+    where: { liked: false, handledAt: null, patient: { status: 'ACTIVE', ...(patientId ? { id: patientId } : {}) } },
+    include: feedbackForDietitianInclude,
+    orderBy: { updatedAt: 'desc' },
+  });
+  return res.json(feedbacks);
+});
+
+const findOpenFeedback = (id: string) =>
+  prisma.recipeFeedback.findFirst({
+    where: { id, liked: false, patient: { status: 'ACTIVE' } },
+    include: { ...feedbackInclude, recipe: { select: { id: true, name: true, category: true } } },
+  });
+
+// Premier mot significatif d'un aliment (« Tomate, crue » → « tomate ») : repère les ingrédients proches
+const foodKey = (name: string) => searchTokens(name).find((t) => t.length >= 3) ?? null;
+
+// Recettes de Clara proposables en remplacement, les plus adaptées d'abord :
+// sans aliment non aimé, même catégorie, pas encore envoyées au patient.
+// Point d'entrée prévu pour une future suggestion automatique (RAG).
+app.get('/api/recipe-feedback/:id/suggestions', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const me = currentUser(req);
+  const feedback = await findOpenFeedback(param(req, 'id'));
+  if (!feedback) return res.status(404).json({ error: 'Avis introuvable.' });
+
+  const [recipes, shared, otherDislikes] = await Promise.all([
+    prisma.recipe.findMany({ where: { creatorId: me.id, id: { not: feedback.recipeId } }, include: recipeInclude }),
+    prisma.message.findMany({ where: { receiverId: feedback.patientId, senderId: me.id, recipeId: { not: null } }, select: { recipeId: true } }),
+    prisma.recipeFeedback.findMany({ where: { patientId: feedback.patientId, liked: false }, select: { recipeId: true } }),
+  ]);
+  const sentIds = new Set(shared.map((m) => m.recipeId));
+  const dislikedRecipeIds = new Set(otherDislikes.map((f) => f.recipeId));
+  const dislikedIds = new Set(feedback.dislikedFoods.map((f) => f.id));
+  const dislikedKeys = new Set(feedback.dislikedFoods.map((f) => foodKey(f.name)).filter((k) => k !== null));
+
+  const suggestions = recipes
+    .filter((r) => !dislikedRecipeIds.has(r.id))
+    .map((recipe) => {
+      const conflicts = recipe.ingredients.flatMap((i) => {
+        if (dislikedIds.has(i.foodId)) return [{ name: i.food.name, exact: true }];
+        const key = foodKey(i.food.name);
+        return key && dislikedKeys.has(key) ? [{ name: i.food.name, exact: false }] : [];
+      });
+      return { recipe, conflicts, sameCategory: recipe.category === feedback.recipe.category, alreadySent: sentIds.has(recipe.id) };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.conflicts.some((c) => c.exact)) - Number(b.conflicts.some((c) => c.exact)) ||
+        a.conflicts.length - b.conflicts.length ||
+        Number(b.sameCategory) - Number(a.sameCategory) ||
+        Number(a.alreadySent) - Number(b.alreadySent) ||
+        a.recipe.name.localeCompare(b.recipe.name, 'fr')
+    );
+  return res.json(suggestions);
+});
+
+// Clara envoie une autre recette au patient (message dans la Discussion) : { recipeId, content? }
+app.post('/api/recipe-feedback/:id/replace', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const me = currentUser(req);
+  const feedback = await findOpenFeedback(param(req, 'id'));
+  if (!feedback) return res.status(404).json({ error: 'Avis introuvable.' });
+  const replacement = await prisma.recipe.findFirst({
+    where: { id: String(req.body?.recipeId ?? ''), creatorId: me.id, NOT: { id: feedback.recipeId } },
+    select: { id: true, name: true },
+  });
+  if (!replacement) return res.status(404).json({ error: 'Recette introuvable.' });
+  const patient = await resolveCorrespondent(me, feedback.patientId);
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+
+  const typed = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+  if (typed.length > 2000) return res.status(400).json({ error: 'Message trop long (2 000 caractères max).' });
+  const content = typed || `Vous n’avez pas aimé « ${feedback.recipe.name} » : je vous propose « ${replacement.name} » à la place.`;
+
+  const [message] = await prisma.$transaction([
+    prisma.message.create({ data: { senderId: me.id, receiverId: patient.id, content, recipeId: replacement.id }, include: messageInclude }),
+    prisma.recipeFeedback.update({ where: { id: feedback.id }, data: { handledAt: new Date(), replacementRecipeId: replacement.id } }),
+  ]);
+  io.to(userRoom(patient.id)).to(userRoom(me.id)).emit('new_message', message);
+  notifyFeedbackChanged(patient.id);
+  return res.status(201).json(message);
+});
+
+// Clara écarte l'avis sans envoyer de recette
+app.post('/api/recipe-feedback/:id/dismiss', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const feedback = await findOpenFeedback(param(req, 'id'));
+  if (!feedback) return res.status(404).json({ error: 'Avis introuvable.' });
+  await prisma.recipeFeedback.update({ where: { id: feedback.id }, data: { handledAt: new Date() } });
+  notifyFeedbackChanged(feedback.patientId);
+  return res.status(204).end();
+});
+
+// ---------------------------------------------------------------------------
 // Rendez-vous fixés par Clara
 // ---------------------------------------------------------------------------
 // Clara fixe, déplace ou annule un rendez-vous, sans accord du patient. Chaque action laisse un message

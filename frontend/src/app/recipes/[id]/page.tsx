@@ -12,6 +12,7 @@ import { portionMacros, recipeTotals, type Recipe } from '@/lib/types';
 import RecipePhoto from '@/components/RecipePhoto';
 import { CategoryBadge, LogRecipeForm, RecipeTags } from '@/components/RecipeCard';
 import { AddRecipeToShopping } from '@/components/AddToShopping';
+import { RecipeFeedbackSummary, RecipeThumbs } from '@/components/RecipeFeedback';
 
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 
@@ -119,10 +120,13 @@ export default function RecipeDetailPage() {
 
           {isPatient && (
             <div className="space-y-2">
+              {/* Avis sur les recettes reçues de Clara (pas sur les siennes) */}
+              {!owner && <RecipeThumbs recipe={recipe} />}
               <LogRecipeForm recipe={recipe} />
               <AddRecipeToShopping recipe={recipe} />
             </div>
           )}
+          {!isPatient && owner && <RecipeFeedbackSummary recipeId={recipe.id} />}
           {owner && <DeleteRecipe recipe={recipe} onDeleted={() => router.push('/recipes')} />}
         </div>
       </div>
