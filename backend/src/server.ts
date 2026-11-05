@@ -14,6 +14,27 @@ import { offAisle } from './aisles';
 import { checkYesterday } from './dayCheck';
 import { parseRenphoCsv } from './renpho';
 import { nutrientTargets, TAG_KEYS, tagCatalog, nutrientSettings, OVERRIDABLE_NUTRIENTS } from './tags';
+import {
+  ISSUER_FIELDS,
+  InvoiceError,
+  PAYMENT_LABELS,
+  PAYMENT_METHODS,
+  formatDay,
+  formatEuros,
+  getIssuer,
+  issueInvoice,
+  ledgerCsv,
+  parisDayKey,
+  parseCents,
+  parseLines,
+  revenueOf,
+  sequenceState,
+  setNextNumber,
+  type InvoiceIssuer,
+  type InvoiceRecipient,
+} from './billing';
+import { invoiceFileName, renderInvoicePdf } from './invoicePdf';
+import { mailConfigured, sendMail } from './mailer';
 
 const app = express();
 const httpServer = createServer(app);
@@ -21,6 +42,8 @@ const corsOrigin = process.env.CORS_ORIGIN || '*';
 const io = new Server(httpServer, { cors: { origin: corsOrigin } });
 
 app.use(cors({ origin: corsOrigin }));
+// Documents du patient (ordonnance en PDF ou photo, ≤ 5 Mo) : data URL plus lourde que le reste de l'API
+app.use('/api/me/documents', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '1mb' })); // photo de profil en base64 à l'inscription
 
 // ---------------------------------------------------------------------------
@@ -2003,6 +2026,349 @@ app.put('/api/appointments/:id/objectives', requireAuth(), requireRole('DIETITIA
   const updated = await prisma.appointment.update({ where: { id: appt.id }, data: { objectives }, include: appointmentInclude });
   await announceAppointment(updated, objectives ? `🎯 Objectifs pour le rendez-vous du ${formatWhen(appt.date)} :\n${objectives}` : null);
   return res.json(updated);
+});
+
+// ---------------------------------------------------------------------------
+// Facturation (règles : CLAUDE.md, section « Facturation » ; logique : src/billing.ts)
+// ---------------------------------------------------------------------------
+// Clara voit toutes les factures ; le patient, ses seules factures réglées (y compris archivé).
+// Une facture émise est figée : seuls le paiement (une fois) et l'envoi par email s'y ajoutent.
+const invoicePatientSelect = { id: true, firstName: true, lastName: true, email: true, status: true, avatarUpdatedAt: true } satisfies Prisma.UserSelect;
+const invoiceInclude = {
+  patient: { select: invoicePatientSelect },
+  appointment: { select: { id: true, date: true } },
+} satisfies Prisma.InvoiceInclude;
+type InvoiceWithPatient = Prisma.InvoiceGetPayload<{ include: typeof invoiceInclude }>;
+
+// Le patient ne voit ni l'état d'envoi interne ni le RDV lié
+const toPatientInvoice = ({ emailError: _e, appointment: _a, appointmentId: _id, patient: _p, ...invoice }: InvoiceWithPatient) => invoice;
+
+const emitInvoiceUpdated = (invoice: InvoiceWithPatient) => io.to(DIETITIANS_ROOM).emit('invoice_updated', invoice);
+
+// Envoie la facture réglée au patient (PDF joint) et garde la trace de l'envoi ou de l'échec
+async function emailInvoice(invoice: InvoiceWithPatient): Promise<InvoiceWithPatient> {
+  const issuer = invoice.issuer as unknown as InvoiceIssuer;
+  const recipient = invoice.recipient as unknown as InvoiceRecipient;
+  try {
+    const pdf = await renderInvoicePdf(invoice);
+    const paidLine = invoice.paidAt && invoice.paymentMethod ? `, réglée le ${formatDay(invoice.paidAt)} (${PAYMENT_LABELS[invoice.paymentMethod].toLowerCase()})` : '';
+    await sendMail({
+      to: recipient.email,
+      fromName: issuer.fullName,
+      replyTo: issuer.email,
+      subject: `Votre facture ${invoice.number}`,
+      text: [
+        `Bonjour ${recipient.name},`,
+        '',
+        `Veuillez trouver ci-joint votre facture n° ${invoice.number} du ${formatDay(invoice.date)}, d'un montant de ${formatEuros(invoice.totalCents)}${paidLine}.`,
+        'Vous la retrouvez aussi dans l\'application NutriApp, menu « Mon suivi » → « Mes factures ».',
+        '',
+        'Cordialement,',
+        issuer.fullName,
+      ].join('\n'),
+      attachments: [{ filename: invoiceFileName(invoice), content: pdf, contentType: 'application/pdf' }],
+    });
+    return prisma.invoice.update({ where: { id: invoice.id }, data: { emailedAt: new Date(), emailError: null }, include: invoiceInclude });
+  } catch (err: any) {
+    console.error(`Envoi de la facture ${invoice.number} :`, err);
+    const emailError = String(err?.message ?? err).slice(0, 300);
+    return prisma.invoice.update({ where: { id: invoice.id }, data: { emailError }, include: invoiceInclude });
+  }
+}
+
+const currentYear = () => Number(parisDayKey().slice(0, 4));
+const SIRET_RE = /^\d{14}$/;
+const RPPS_RE = /^\d{11}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Réglages : émetteur, prochain numéro de l'année en cours, envoi d'emails configuré ou non
+app.get('/api/billing/settings', requireAuth(), requireRole('DIETITIAN'), async (_req, res) => {
+  const [issuer, sequence] = await Promise.all([getIssuer(), sequenceState(currentYear())]);
+  return res.json({ issuer, sequence, mailConfigured: mailConfigured() });
+});
+
+// { fullName, status, address, email, rpps, siret, nextNumber? } (les factures déjà émises gardent l'ancien émetteur)
+app.put('/api/billing/settings', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const body = req.body ?? {};
+  const data = {} as InvoiceIssuer;
+  for (const field of ISSUER_FIELDS) {
+    const v = typeof body[field] === 'string' ? body[field].trim() : '';
+    data[field] = v.slice(0, field === 'address' ? 300 : 120);
+  }
+  data.siret = data.siret.replace(/\s/g, '');
+  data.rpps = data.rpps.replace(/\s/g, '');
+  if (data.siret && !SIRET_RE.test(data.siret)) return res.status(400).json({ error: 'Le n° SIRET compte 14 chiffres.', field: 'siret' });
+  if (data.rpps && !RPPS_RE.test(data.rpps)) return res.status(400).json({ error: 'Le n° RPPS compte 11 chiffres.', field: 'rpps' });
+  if (data.email && !EMAIL_RE.test(data.email)) return res.status(400).json({ error: 'Email invalide.', field: 'email' });
+
+  if (body.nextNumber !== undefined && body.nextNumber !== null && body.nextNumber !== '') {
+    const result = await setNextNumber(currentYear(), Number(body.nextNumber));
+    if ('error' in result) return res.status(400).json({ error: result.error, field: 'nextNumber' });
+  }
+  await prisma.billingSettings.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data });
+  const [issuer, sequence] = await Promise.all([getIssuer(), sequenceState(currentYear())]);
+  return res.json({ issuer, sequence, mailConfigured: mailConfigured() });
+});
+
+// Tarifs pré-remplis
+const serviceSelect = { id: true, label: true, priceCents: true, position: true } satisfies Prisma.BillingServiceSelect;
+const listServices = () => prisma.billingService.findMany({ where: { archived: false }, select: serviceSelect, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] });
+
+function parseService(body: any, partial: boolean): { label?: string; priceCents?: number } | { error: string } {
+  const out: { label?: string; priceCents?: number } = {};
+  if (!partial || body?.label !== undefined) {
+    const label = typeof body?.label === 'string' ? body.label.trim().slice(0, 200) : '';
+    if (!label) return { error: 'Le libellé est obligatoire.' };
+    out.label = label;
+  }
+  if (!partial || body?.price !== undefined) {
+    const priceCents = parseCents(body?.price);
+    if (priceCents === null) return { error: 'Prix invalide.' };
+    out.priceCents = priceCents;
+  }
+  return out;
+}
+
+app.get('/api/billing/services', requireAuth(), requireRole('DIETITIAN'), async (_req, res) => res.json(await listServices()));
+
+app.post('/api/billing/services', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const parsed = parseService(req.body, false);
+  if ('error' in parsed) return res.status(400).json(parsed);
+  const count = await prisma.billingService.count({ where: { archived: false } });
+  await prisma.billingService.create({ data: { label: parsed.label!, priceCents: parsed.priceCents!, position: count } });
+  return res.status(201).json(await listServices());
+});
+
+app.patch('/api/billing/services/:id', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const parsed = parseService(req.body, true);
+  if ('error' in parsed) return res.status(400).json(parsed);
+  const { count } = await prisma.billingService.updateMany({ where: { id: param(req, 'id'), archived: false }, data: parsed });
+  if (!count) return res.status(404).json({ error: 'Tarif introuvable.' });
+  return res.json(await listServices());
+});
+
+// Retirer un tarif ne touche pas aux factures (les lignes y sont copiées)
+app.delete('/api/billing/services/:id', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  await prisma.billingService.updateMany({ where: { id: param(req, 'id') }, data: { archived: true } });
+  return res.json(await listServices());
+});
+
+// Factures de Clara (?patientId= &status=PENDING|PAID &year=), les plus récentes d'abord
+app.get('/api/invoices', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const where: Prisma.InvoiceWhereInput = {};
+  if (typeof req.query.patientId === 'string') where.patientId = req.query.patientId;
+  if (req.query.status === 'PENDING' || req.query.status === 'PAID') where.status = req.query.status;
+  const year = Number(req.query.year);
+  if (Number.isInteger(year) && year > 2000) where.year = year;
+  const invoices = await prisma.invoice.findMany({ where, include: invoiceInclude, orderBy: [{ year: 'desc' }, { seq: 'desc' }], take: 500 });
+  return res.json(invoices);
+});
+
+// Émission : { patientId, date (AAAA-MM-JJ), lines: [{ description, quantity, unitPriceCents }], appointmentId? }.
+// Patient suivi ou archivé (l'archivage ne touche pas à la facturation).
+app.post('/api/invoices', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatientOrArchive(String(req.body?.patientId ?? ''));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+
+  const date = parseDay(req.body?.date);
+  const today = parisDayKey();
+  if (!date || req.body.date > today) return res.status(400).json({ error: 'Date de facture invalide (au plus tard aujourd\'hui).', field: 'date' });
+  const lines = parseLines(req.body?.lines);
+  if ('error' in lines) return res.status(400).json({ error: lines.error, field: 'lines' });
+
+  let appointmentId: string | null = null;
+  if (req.body?.appointmentId) {
+    const appt = await prisma.appointment.findFirst({
+      where: { id: String(req.body.appointmentId), patientId: patient.id, status: 'CONFIRMED', date: { lte: new Date() } },
+      include: { invoices: { select: { number: true } } },
+    });
+    if (!appt) return res.status(404).json({ error: 'Rendez-vous introuvable (il doit être passé).' });
+    if (appt.invoices.length) return res.status(409).json({ error: `Ce rendez-vous est déjà facturé (${appt.invoices[0]!.number}).` });
+    appointmentId = appt.id;
+  }
+
+  try {
+    const created = await issueInvoice({
+      date,
+      patientId: patient.id,
+      recipient: { name: `${patient.firstName} ${patient.lastName}`.trim(), email: patient.email },
+      lines,
+      appointmentId,
+    });
+    const invoice = await prisma.invoice.findUniqueOrThrow({ where: { id: created.id }, include: invoiceInclude });
+    emitInvoiceUpdated(invoice);
+    return res.status(201).json(invoice);
+  } catch (err) {
+    if (err instanceof InvoiceError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
+});
+
+// Paiement : { paidAt (AAAA-MM-JJ), method } → « Réglée », visible par le patient et envoyée par email (PDF joint)
+app.post('/api/invoices/:id/pay', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const invoice = await prisma.invoice.findUnique({ where: { id: param(req, 'id') } });
+  if (!invoice) return res.status(404).json({ error: 'Facture introuvable.' });
+  if (invoice.status === 'PAID') return res.status(409).json({ error: 'Le paiement de cette facture est déjà enregistré.' });
+
+  const paidAt = parseDay(req.body?.paidAt);
+  if (!paidAt || req.body.paidAt > parisDayKey() || paidAt < invoice.date) {
+    return res.status(400).json({ error: 'Date de paiement invalide (entre la date de la facture et aujourd\'hui).', field: 'paidAt' });
+  }
+  const method = req.body?.method;
+  if (!isOneOf(PAYMENT_METHODS, method)) return res.status(400).json({ error: 'Mode de paiement invalide.', field: 'method' });
+
+  // updateMany sur PENDING : deux clics simultanés n'enregistrent qu'un paiement
+  const { count } = await prisma.invoice.updateMany({ where: { id: invoice.id, status: 'PENDING' }, data: { status: 'PAID', paidAt, paymentMethod: method } });
+  if (!count) return res.status(409).json({ error: 'Le paiement de cette facture est déjà enregistré.' });
+
+  let paid = await prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id }, include: invoiceInclude });
+  if (paid.patientId) {
+    io.to(userRoom(paid.patientId)).emit('invoice_paid', toPatientInvoice(paid));
+  }
+  if (mailConfigured()) paid = await emailInvoice(paid);
+  emitInvoiceUpdated(paid);
+  return res.json(paid);
+});
+
+// Renvoyer par email une facture réglée (échec précédent, ou demande du patient)
+app.post('/api/invoices/:id/send', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const invoice = await prisma.invoice.findUnique({ where: { id: param(req, 'id') }, include: invoiceInclude });
+  if (!invoice) return res.status(404).json({ error: 'Facture introuvable.' });
+  if (invoice.status !== 'PAID') return res.status(409).json({ error: 'Seule une facture réglée est envoyée au patient.' });
+  if (!mailConfigured()) return res.status(503).json({ error: 'L\'envoi d\'emails n\'est pas configuré sur le serveur (SMTP).' });
+  const sent = await emailInvoice(invoice);
+  emitInvoiceUpdated(sent);
+  if (sent.emailError) return res.status(502).json({ error: `Envoi impossible : ${sent.emailError}`, invoice: sent });
+  return res.json(sent);
+});
+
+// PDF : Clara, toutes ; le patient, ses factures réglées
+app.get('/api/invoices/:id/pdf', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const where: Prisma.InvoiceWhereInput = me.role === 'DIETITIAN' ? { id: param(req, 'id') } : { id: param(req, 'id'), patientId: me.id, status: 'PAID' };
+  const invoice = await prisma.invoice.findFirst({ where });
+  if (!invoice) return res.status(404).json({ error: 'Facture introuvable.' });
+  const pdf = await renderInvoicePdf(invoice);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${invoiceFileName(invoice)}"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  return res.send(pdf);
+});
+
+// Patient : ses factures réglées (y compris après la fin du suivi)
+app.get('/api/me/invoices', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  const invoices = await prisma.invoice.findMany({
+    where: { patientId: me.id, status: 'PAID' },
+    include: invoiceInclude,
+    orderBy: [{ year: 'desc' }, { seq: 'desc' }],
+  });
+  return res.json(invoices.map(toPatientInvoice));
+});
+
+// Rendez-vous passés (12 derniers mois) d'un patient pas encore facturés : « Facturer » pré-remplit la facture
+app.get('/api/users/:id/billable-appointments', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatientOrArchive(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const appointments = await prisma.appointment.findMany({
+    where: {
+      patientId: patient.id,
+      status: 'CONFIRMED',
+      date: { lte: new Date(), gte: new Date(Date.now() - 366 * DAY_MS) },
+      invoices: { none: {} },
+    },
+    select: { id: true, date: true, objectives: true },
+    orderBy: { date: 'desc' },
+  });
+  // Premier rendez-vous du patient (tous confondus) : la prestation proposée est alors « 1ère consultation »
+  const first = await prisma.appointment.findFirst({ where: { patientId: patient.id, status: 'CONFIRMED' }, orderBy: { date: 'asc' }, select: { id: true } });
+  return res.json(appointments.map((a) => ({ ...a, first: a.id === first?.id })));
+});
+
+// Chiffre d'affaires de l'année (à la date d'encaissement) : mois, trimestres, en attente
+app.get('/api/billing/revenue', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const year = Number(req.query.year);
+  return res.json(await revenueOf(Number.isInteger(year) && year > 2000 && year < 3000 ? year : currentYear()));
+});
+
+// Livre des recettes en CSV : ?from=AAAA-MM-JJ&to=AAAA-MM-JJ (dates d'encaissement, bornes incluses)
+app.get('/api/billing/ledger.csv', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const from = parseDay(req.query.from);
+  const to = parseDay(req.query.to);
+  if (!from || !to || from > to) return res.status(400).json({ error: 'Période invalide.' });
+  const csv = await ledgerCsv(from, to);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="livre-des-recettes_${req.query.from}_${req.query.to}.csv"`);
+  return res.send(csv);
+});
+
+// ---------------------------------------------------------------------------
+// Documents du patient (ordonnance…) : déposés par le patient, consultés par Clara sur la fiche
+// ---------------------------------------------------------------------------
+const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+const MAX_DOCUMENTS = 50;
+const DOCUMENT_SIGNATURES: Record<string, (b: Buffer) => boolean> = {
+  'application/pdf': (b) => b.subarray(0, 5).toString('latin1') === '%PDF-',
+  'image/jpeg': AVATAR_SIGNATURES['image/jpeg']!,
+  'image/png': AVATAR_SIGNATURES['image/png']!,
+};
+const documentSelect = { id: true, name: true, mime: true, size: true, createdAt: true } satisfies Prisma.PatientDocumentSelect;
+
+function parseDocument(body: any): { name: string; mime: string; data: Buffer } | { error: string } {
+  const name = typeof body?.name === 'string' ? body.name.trim().replace(/[\\/\r\n"]/g, '_').slice(0, 120) : '';
+  if (!name) return { error: 'Nom de fichier manquant.' };
+  const match = typeof body?.data === 'string' ? /^data:(application\/pdf|image\/jpeg|image\/png);base64,([A-Za-z0-9+/=]+)$/.exec(body.data) : null;
+  if (!match) return { error: 'Format accepté : PDF, JPEG ou PNG.' };
+  const mime = match[1]!;
+  const data = Buffer.from(match[2]!, 'base64');
+  if (data.length === 0 || !DOCUMENT_SIGNATURES[mime]?.(data)) return { error: 'Fichier illisible ou d\'un autre format.' };
+  if (data.length > MAX_DOCUMENT_BYTES) return { error: 'Fichier trop lourd (5 Mo maximum).' };
+  return { name, mime, data };
+}
+
+app.get('/api/me/documents', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  return res.json(await prisma.patientDocument.findMany({ where: { patientId: me.id }, select: documentSelect, orderBy: { createdAt: 'desc' } }));
+});
+
+// { name, data: data URL } (PDF, JPEG ou PNG ≤ 5 Mo)
+app.post('/api/me/documents', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  const parsed = parseDocument(req.body);
+  if ('error' in parsed) return res.status(400).json(parsed);
+  if ((await prisma.patientDocument.count({ where: { patientId: me.id } })) >= MAX_DOCUMENTS) {
+    return res.status(409).json({ error: `${MAX_DOCUMENTS} documents au maximum : supprimez-en un d'abord.` });
+  }
+  const doc = await prisma.patientDocument.create({ data: { patientId: me.id, ...parsed, size: parsed.data.length }, select: documentSelect });
+  io.to(DIETITIANS_ROOM).emit('documents_updated', { patientId: me.id });
+  return res.status(201).json(doc);
+});
+
+app.delete('/api/me/documents/:id', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  const { count } = await prisma.patientDocument.deleteMany({ where: { id: param(req, 'id'), patientId: me.id } });
+  if (!count) return res.status(404).json({ error: 'Document introuvable.' });
+  io.to(DIETITIANS_ROOM).emit('documents_updated', { patientId: me.id });
+  return res.status(204).end();
+});
+
+app.get('/api/users/:id/documents', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatientOrArchive(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  return res.json(await prisma.patientDocument.findMany({ where: { patientId: patient.id }, select: documentSelect, orderBy: { createdAt: 'desc' } }));
+});
+
+// Contenu du document : son auteur ou Clara
+app.get('/api/documents/:id/file', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const where: Prisma.PatientDocumentWhereInput = me.role === 'DIETITIAN' ? { id: param(req, 'id') } : { id: param(req, 'id'), patientId: me.id };
+  const doc = await prisma.patientDocument.findFirst({ where, select: { name: true, mime: true, data: true } });
+  if (!doc) return res.status(404).json({ error: 'Document introuvable.' });
+  res.setHeader('Content-Type', doc.mime);
+  res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(doc.name)}`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.send(Buffer.from(doc.data));
 });
 
 // ---------------------------------------------------------------------------

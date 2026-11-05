@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Archive, ArrowLeft, CalendarDays, Check, Gauge, Loader2, MessagesSquare, NotebookPen, Pencil, Save, Scale, SlidersHorizontal, StickyNote, Tags, Trash2, Utensils, X, type LucideIcon } from 'lucide-react';
+import { Archive, ArrowLeft, CalendarDays, Check, Gauge, Loader2, MessagesSquare, NotebookPen, Paperclip, Pencil, ReceiptEuro, Save, Scale, SlidersHorizontal, StickyNote, Tags, Trash2, Utensils, X, type LucideIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import {
@@ -25,6 +25,8 @@ import NutritionSettingsPanel from '@/components/NutritionSettingsPanel';
 import PatientJournal from '@/components/PatientJournal';
 import DayCheckPill from '@/components/DayCheckPill';
 import { RecipeFeedbackInbox } from '@/components/RecipeFeedback';
+import PatientBillingPanel from '@/components/PatientBillingPanel';
+import PatientDocuments from '@/components/PatientDocuments';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -176,6 +178,10 @@ export default function PatientPage() {
 
         {tab === 'appointments' && !archivedAt && <AppointmentsPanel patientId={patient.id} />}
 
+        {/* Factures et documents : l'archivage n'y touche pas */}
+        {tab === 'billing' && <PatientBillingPanel patientId={patient.id} />}
+        {tab === 'documents' && <PatientDocuments patientId={patient.id} />}
+
         {tab === 'notes' &&
           (archivedAt ? (
             <NotesSection patientId={patient.id} notes={notes} onChange={() => {}} readOnly />
@@ -191,13 +197,15 @@ export default function PatientPage() {
   );
 }
 
-type Tab = 'journal' | 'adjust' | 'weights' | 'appointments' | 'notes';
+type Tab = 'journal' | 'adjust' | 'weights' | 'appointments' | 'billing' | 'documents' | 'notes';
 
 const TABS: { key: Tab; label: string; Icon: LucideIcon; archived: boolean }[] = [
   { key: 'journal', label: 'Journal', Icon: Utensils, archived: true },
   { key: 'adjust', label: 'Ajustements', Icon: SlidersHorizontal, archived: false },
   { key: 'weights', label: 'Pesées', Icon: Scale, archived: true },
   { key: 'appointments', label: 'Rendez-vous', Icon: CalendarDays, archived: false },
+  { key: 'billing', label: 'Factures', Icon: ReceiptEuro, archived: true },
+  { key: 'documents', label: 'Documents', Icon: Paperclip, archived: true },
   { key: 'notes', label: 'Notes', Icon: NotebookPen, archived: true },
 ];
 
@@ -217,7 +225,7 @@ function useTab(): [Tab, (t: Tab) => void] {
   return [tab, setTab];
 }
 
-// Sous-onglets de la fiche (client archivé : seulement Journal, Pesées et Notes, en lecture seule)
+// Sous-onglets de la fiche (client archivé : Journal, Pesées et Notes en lecture seule, Factures et Documents)
 function PatientTabs({ tab, onChange, archived }: { tab: Tab; onChange: (t: Tab) => void; archived: boolean }) {
   const shown = TABS.filter((t) => !archived || t.archived);
   const current = shown.some((t) => t.key === tab) ? tab : 'journal';

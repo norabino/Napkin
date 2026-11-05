@@ -4,7 +4,7 @@ Un patient s'inscrit, la diététicienne (Clara) valide son compte en lui attrib
 
 ## Stack et lancement
 
-- Docker Compose : `postgres` (5432), `backend` (4000), `frontend` (3000).
+- Docker Compose : `postgres` (5432), `backend` (4000), `frontend` (3000), `mailpit` (boîte mail de dev : SMTP 1025, interface http://localhost:8025).
 - Backend : Node 20 / Express 5 / TypeScript via `tsx` (pas de build), Prisma 5 + PostgreSQL 16, Socket.IO. `tsconfig` en `noEmit` : il ne sert qu'au typecheck.
 - Frontend : Next.js 14 (App Router), Tailwind, `lucide-react`, `react-hot-toast`, `socket.io-client`.
 
@@ -21,8 +21,8 @@ Le code est copié dans les images (pas de volume) : après modification, `docke
 
 ## Repères dans le code
 
-- `backend/src/server.ts` : **toutes** les routes Express + Socket.IO. `auth.ts` (requireAuth / requireRole, toPublicUser), `token.ts` (JWT HS256 fait main), `nutrition.ts` (MB, macros, `recomputeProfile`), `tags.ts` (étiquettes → nutriments, `NUTRIENTS`), `dayCheck.ts`, `renpho.ts`, `aisles.ts`, `search.ts`, `ciqual/`.
-- `frontend/src/lib/` : `api.ts`, `session.ts`, `socket.ts`, `authImage.ts`, `image.ts`, `search.ts`, `types.ts` (types partagés, `sumMacros`, `todayKey`, `RECIPE_TAG_LABELS`…).
+- `backend/src/server.ts` : **toutes** les routes Express + Socket.IO. `auth.ts` (requireAuth / requireRole, toPublicUser), `token.ts` (JWT HS256 fait main), `nutrition.ts` (MB, macros, `recomputeProfile`), `tags.ts` (étiquettes → nutriments, `NUTRIENTS`), `dayCheck.ts`, `renpho.ts`, `aisles.ts`, `search.ts`, `ciqual/`, `billing.ts` (numérotation, CA, CSV), `invoicePdf.ts` (pdfkit), `mailer.ts` (nodemailer).
+- `frontend/src/lib/` : `api.ts`, `session.ts`, `socket.ts`, `authImage.ts`, `image.ts`, `search.ts`, `billing.ts` (types facturation, `downloadAuthFile` / `openAuthFile` pour les fichiers protégés), `types.ts` (types partagés, `sumMacros`, `todayKey`, `RECIPE_TAG_LABELS`…).
 - Les fichiers du front sont en français et commentés ; lire le composant plutôt que supposer.
 
 ## Conventions
@@ -32,7 +32,7 @@ Le code est copié dans les images (pas de volume) : après modification, `docke
 - **Auth backend** : chaque route derrière `requireAuth()` (+ `requireRole('DIETITIAN')`). Utilisateur courant = `currentUser(req)` ; ne jamais faire confiance à un id envoyé dans le body.
 - **PENDING** : connexion refusée (403 `code: 'PENDING'`) ; le token d'inscription ne sert qu'à `/api/auth/me` (`allowPending`) et au socket.
 - **ARCHIVED** (fin de prise en charge, définitive) : routes patient normales, mais `resolveCorrespondent` → null (pas de Discussions ni RDV). Côté Clara : `findPatient` (écritures, `ACTIVE` seulement) vs `findPatientOrArchive` (lectures figées à `archivedAt`).
-- **Socket.IO** : auth `io(url, { auth: { token } })`, rooms `user:<id>` et `dietitians`. Toujours `io.to(...)`, jamais `io.emit`. Côté front, `useSocketEvent` sur la connexion partagée plutôt qu'une nouvelle connexion. Événements principaux : `log_updated`, `targets_updated`, `new_message` (destinataire **et** expéditeur), `appointment_updated`, `appointment_notice`, `patient_validated`, `patient_archived`, `recipe_feedback_updated` (room `dietitians`).
+- **Socket.IO** : auth `io(url, { auth: { token } })`, rooms `user:<id>` et `dietitians`. Toujours `io.to(...)`, jamais `io.emit`. Côté front, `useSocketEvent` sur la connexion partagée plutôt qu'une nouvelle connexion. Événements principaux : `log_updated`, `targets_updated`, `new_message` (destinataire **et** expéditeur), `appointment_updated`, `appointment_notice`, `patient_validated`, `patient_archived`, `recipe_feedback_updated` (room `dietitians`), `invoice_updated` / `documents_updated` (room `dietitians`), `invoice_paid` (patient).
 - **Express 5** : les erreurs async remontent seules au middleware d'erreur.
 - **Dates du journal** : `AAAA-MM-JJ` en date locale côté front (`todayKey()`), `@db.Date` côté back via `parseDay()`.
 - **`searchName`** : tout nouveau chemin qui crée un `Food` doit le remplir avec `normalizeSearch`.
@@ -69,7 +69,7 @@ Prisma n'est pas installé sur l'hôte :
 
 Divers : le Dockerfile installe `openssl` (sinon Prisma ne charge pas sur Alpine). `backend/.env` = dev hors Docker uniquement ; `docker-compose.yml` fournit `DATABASE_URL` / `JWT_SECRET`. `NODE_ENV=production` sans `JWT_SECRET` plante volontairement.
 
-## Facturation (à implémenter, validé le 04/11/2026)
+## Facturation (validé le 04/11/2026)
 
 Clara est en **micro-entreprise**. Modèle de facture validé :
 - **Émetteur** (réglages de Clara) : nom prénom, statut, adresse, email, n° RPPS, n° SIRET.
@@ -86,11 +86,18 @@ Règles techniques :
 - Accès : Clara (toutes) ; le patient, ses seules factures réglées, y compris archivé. L'archivage ne touche pas aux factures.
 - Micro-entreprise : recettes comptées **à l'encaissement** (date de paiement), pas à la date de facture.
 
+Implémentation :
+- Pas de n° patient sur la facture (choix du 04/11/2026). Numéro attribué par `issueInvoice` (`InvoiceSequence` verrouillée `FOR UPDATE`, même transaction que la création) ; date de facture ≤ aujourd'hui et ≥ date de la dernière facture de l'année. Réglages (`BillingSettings`, ligne `default`) obligatoires avant la première facture ; « prochain numéro » réglable, jamais en arrière.
+- Trigger SQL `invoices_immutable` : DELETE interdit, champs figés non modifiables, paiement enregistré une seule fois. Seuls `status`/`paidAt`/`paymentMethod` (PENDING → PAID), `emailedAt`/`emailError` et les FK mises à NULL bougent.
+- Clara : page `/billing` (Factures · Tarifs · Réglages), sous-onglet « Factures » de la fiche (aussi pour un archivé, avec les RDV passés non facturés → « Facturer », un RDV = une facture), page `/revenue` (trimestres, courbe mensuelle / cumulée, livre des recettes CSV `;` + BOM). Patient : « Mes factures » (`/invoices`, réglées seulement).
+- PDF généré à la volée (`GET /api/invoices/:id/pdf`), joint à l'email envoyé au patient au paiement (renvoi possible). SMTP par variables d'env (`SMTP_HOST`… dans `docker-compose.yml`, Mailpit par défaut) ; sans `SMTP_HOST`, pas d'email, la facture reste dans l'appli.
+- **Documents patient** (`PatientDocument`, ordonnance…) : déposés par le patient (`/documents`, PDF/JPEG/PNG ≤ 5 Mo, photos réduites côté navigateur, limite JSON 8 Mo sur `/api/me/documents`), consultés par Clara (sous-onglet « Documents »), `data` jamais renvoyé (`omit`).
+
 ## À valider / pas encore fait
 
 - Seuils provisoires à valider avec Clara : pastille de la veille (`DAY_CHECK`), repères de glycémie, sucres ≤ 10 % AET, horaires du cabinet (`CABINET_*` de `SlotPicker`).
 - Import Renpho à valider sur un vrai export.
-- Facturation : « n° patient » noté à côté du numéro de facture → numéro de facture = numéro du patient ? Impossible tel quel (deux consultations = deux factures) ; proposition : numéro continu `AAAA-NNNN` + n° patient affiché sur la facture. Envoi au patient : dans l'appli (onglet « Mes factures »), par email (aucun envoi d'email dans l'appli aujourd'hui), ou les deux ? Proposés, non validés : tarifs pré-remplis, facture créée depuis un RDV passé, total encaissé par mois / trimestre (déclaration URSSAF), livre des recettes exportable (PDF/CSV).
+- Facturation : avoirs (correction d'une facture émise) pas encore faits ; mention de TVA à revoir avec Clara ; SMTP de production à configurer (`.env` racine).
 - Alertes nutriments : pas encore.
 - Suggestion automatique de recette de remplacement (RAG sur les recettes de Clara) : à brancher derrière `/api/recipe-feedback/:id/suggestions`.
 - Autres bases d'aliments (FatSecret / USDA / Edamam) : TODO dans `server.ts`, clés API requises.

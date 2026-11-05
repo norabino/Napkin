@@ -30,8 +30,25 @@ services:
       DATABASE_URL: postgresql://postgres:postgrespassword@postgres:5432/appli_db?schema=public
       # Secret de signature des tokens : surcharger via un fichier .env à la racine (JWT_SECRET=...)
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me}
+      # Emails (factures au patient, PDF joint). Par défaut : Mailpit (dev), interface sur http://localhost:8025.
+      # En production, surcharger dans le .env racine (SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, SMTP_FROM).
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-factures@nutriapp.local}
     ports:
       - "4000:4000"
+
+  # Boîte mail de dev : capture tous les emails envoyés par le backend (rien ne part vraiment)
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: appli_mailpit
+    restart: always
+    ports:
+      - "8025:8025"
+      - "1025:1025"
 
   frontend:
     build:

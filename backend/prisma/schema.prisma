@@ -151,6 +151,8 @@ model User {
   appointmentsAsDietitian Appointment[] @relation("DietitianAppointments")
   appointmentsProposed    Appointment[] @relation("AppointmentsProposed")
   recipeFeedback          RecipeFeedback[]
+  invoices                Invoice[]
+  documents               PatientDocument[]
 
   @@map("users")
 }
@@ -415,6 +417,7 @@ model Appointment {
   patient     User     @relation("PatientAppointments", fields: [patientId], references: [id], onDelete: Cascade)
   dietitian   User     @relation("DietitianAppointments", fields: [dietitianId], references: [id], onDelete: Cascade)
   proposedBy  User     @relation("AppointmentsProposed", fields: [proposedById], references: [id], onDelete: Cascade)
+  invoices    Invoice[]
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -502,4 +505,98 @@ model PatientNote {
 
   @@index([patientId])
   @@map("patient_notes")
+}
+
+// ---------------------------------------------------------------------------
+// Facturation (Clara est en micro-entreprise : recettes comptées à l'encaissement, pas de TVA affichée)
+// ---------------------------------------------------------------------------
+// PENDING : « En attente de paiement » ; PAID : « Réglée » (paidAt + paymentMethod), envoyée au patient
+enum InvoiceStatus {
+  PENDING
+  PAID
+}
+
+enum PaymentMethod {
+  CARD     // CB
+  CHECK    // chèque
+  CASH     // espèces
+  TRANSFER // virement
+}
+
+// Réglages de facturation de Clara (une seule ligne, id "default") : l'émetteur est copié sur chaque facture
+model BillingSettings {
+  id        String   @id @default("default")
+  fullName  String   @default("") // nom prénom
+  status    String   @default("") // statut (ex. « Diététicienne-nutritionniste, micro-entreprise »)
+  address   String   @default("") // plusieurs lignes
+  email     String   @default("")
+  rpps      String   @default("")
+  siret     String   @default("")
+  updatedAt DateTime @updatedAt
+
+  @@map("billing_settings")
+}
+
+// Prochain numéro de facture de l'année : incrémenté dans la transaction qui crée la facture (pas de trou)
+model InvoiceSequence {
+  year Int @id
+  next Int @default(1)
+
+  @@map("invoice_sequences")
+}
+
+// Tarifs pré-remplis de Clara (« 1ère consultation » · 60 €) ; archivés plutôt que supprimés
+model BillingService {
+  id         String   @id @default(uuid())
+  label      String
+  priceCents Int
+  position   Int      @default(0)
+  archived   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@map("billing_services")
+}
+
+// Facture émise : ni modifiée ni supprimée (seuls le paiement et l'envoi s'y ajoutent).
+// Émetteur, destinataire et lignes sont figés (JSON) : un changement d'adresse ou de nom ne réécrit pas les anciennes.
+model Invoice {
+  id            String         @id @default(uuid())
+  number        String         @unique // AAAA-NNNN
+  year          Int
+  seq           Int
+  date          DateTime       @db.Date // « du : »
+  issuer        Json           // { fullName, status, address, email, rpps, siret }
+  recipient     Json           // { name, email }
+  lines         Json           // [{ description, quantity, unitPriceCents, amountCents }]
+  totalCents    Int
+  status        InvoiceStatus  @default(PENDING)
+  paidAt        DateTime?      @db.Date // date d'encaissement (chiffre d'affaires)
+  paymentMethod PaymentMethod?
+  patientId     String?
+  patient       User?          @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  appointmentId String?
+  appointment   Appointment?   @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  emailedAt     DateTime?      // dernier envoi réussi au patient
+  emailError    String?        // dernier échec d'envoi
+  createdAt     DateTime       @default(now())
+
+  @@unique([year, seq])
+  @@index([patientId])
+  @@index([paidAt])
+  @@map("invoices")
+}
+
+// Documents déposés par le patient (ordonnance…), visibles par Clara sur la fiche ; contenu jamais chargé par défaut
+model PatientDocument {
+  id        String   @id @default(uuid())
+  patientId String
+  patient   User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  name      String
+  mime      String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([patientId])
+  @@map("patient_documents")
 }

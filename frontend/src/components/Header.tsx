@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { CalendarDays, ChefHat, History, LayoutDashboard, LogOut, MessagesSquare, NotebookText, ShoppingCart, TrendingUp, Users } from 'lucide-react';
+import { CalendarDays, ChartNoAxesCombined, ChefHat, History, LayoutDashboard, LogOut, MessagesSquare, NotebookText, Paperclip, ReceiptEuro, ShoppingCart, TrendingUp, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiFetch } from '@/lib/api';
 import { toSquareJpeg } from '@/lib/image';
@@ -44,6 +44,11 @@ export default function Header() {
     else toast(message, options);
   });
 
+  // Patient : facture réglée par Clara (elle est dans « Mes factures », et envoyée par email si le serveur est configuré)
+  useSocketEvent<{ id: string; number: string }>('invoice_paid', ({ id, number }) => {
+    toast(`Votre facture ${number} est disponible dans « Mes factures ».`, { id: `invoice-${id}`, duration: 8000, icon: '🧾' });
+  });
+
   // Fin de prise en charge décidée par Clara : l'onglet Discussions disparaît, le post-it aussi
   useSocketEvent<{ user: User }>('patient_archived', ({ user: fresh }) => {
     updateSessionUser(fresh);
@@ -73,7 +78,7 @@ export default function Header() {
   if (!user || pathname === '/') return null;
 
   const home = user.role === 'DIETITIAN' ? '/diet-dashboard' : '/journal';
-  // Clara : Tableau de bord, Patients, Recettes, Discussions.
+  // Clara : Tableau de bord, Patients, Recettes, Discussions, Facturation, Chiffre d'affaires.
   // Patient : Journal, menu déroulant « Mon suivi » (Historique, Planning, Recettes, Courses, Progression), Discussions.
   type NavLink = { href: string; label: string; Icon: typeof NotebookText; badge?: number };
   const discussions: NavLink = { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread };
@@ -84,6 +89,8 @@ export default function Header() {
           { href: '/patients', label: 'Patients', Icon: Users },
           { href: '/recipes', label: 'Recettes', Icon: ChefHat },
           discussions,
+          { href: '/billing', label: 'Facturation', Icon: ReceiptEuro },
+          { href: '/revenue', label: 'Chiffre d’affaires', Icon: ChartNoAxesCombined },
         ]
       : [{ href: home, label: 'Journal', Icon: NotebookText }];
   const trailing: NavLink[] = user.role === 'PATIENT' && !archived ? [discussions] : [];
@@ -93,6 +100,8 @@ export default function Header() {
     { href: '/recipes', label: 'Recettes', description: 'Les vôtres et celles de Clara', Icon: ChefHat },
     { href: '/shopping', label: 'Liste de courses', description: 'À acheter et dans le panier', Icon: ShoppingCart },
     { href: '/progress', label: 'Progression', description: 'Poids, pesées et activité', Icon: TrendingUp },
+    { href: '/invoices', label: 'Mes factures', description: 'Vos factures réglées, en PDF', Icon: ReceiptEuro },
+    { href: '/documents', label: 'Mes documents', description: 'Ordonnance et documents pour Clara', Icon: Paperclip },
   ];
 
   const navLink = ({ href, label, Icon, badge }: NavLink) => {

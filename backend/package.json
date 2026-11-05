@@ -18,6 +18,8 @@
     "csv-parse": "^5.5.6",
     "dotenv": "^16.4.5",
     "express": "^5.2.1",
+    "nodemailer": "^10.3.1",
+    "pdfkit": "^0.17.2",
     "socket.io": "^4.8.4"
   },
   "devDependencies": {
@@ -25,6 +27,8 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^20.11.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.7",
     "prisma": "^5.22.0",
     "tsx": "^4.7.1",
     "typescript": "^5.9.3"
