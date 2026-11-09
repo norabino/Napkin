@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Couleurs NutriApp</title>
+<style>
+  :root {
+    --bg: #15171c; --panel: #1d2027; --line: #2c303a; --text: #e8e6e1; --muted: #8b8f9a;
+    --accent: #7cc489; --warn: #e8b04c; --err: #e8604c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  header {
+    position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    padding: 10px 16px; background: rgba(21,23,28,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; }
+  .spacer { flex: 1; }
+  button, select {
+    font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 12px; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: #444a57; }
+  button.primary { background: var(--accent); color: #102014; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .toggle { display: flex; align-items: center; gap: 6px; user-select: none; cursor: pointer; color: var(--muted); }
+  .toggle input { accent-color: var(--accent); }
+  #status { font-size: 12px; color: var(--muted); min-width: 140px; }
+  #status.dirty { color: var(--warn); } #status.err { color: var(--err); } #status.ok { color: var(--accent); }
+
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { order: -1; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+  section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
+
+  .ramp { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  .ramp:first-of-type { border-top: 0; }
+  .ramp .name b { display: block; font-size: 14px; }
+  .ramp .name small { color: var(--muted); }
+  .ramp .name button { margin-top: 6px; padding: 3px 8px; font-size: 12px; }
+  .steps { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; }
+  @media (max-width: 640px) { .ramp { grid-template-columns: 1fr; } .steps { grid-template-columns: repeat(6, 1fr); } }
+
+  .sw { position: relative; display: flex; flex-direction: column; gap: 3px; }
+  .chip {
+    position: relative; height: 42px; border-radius: 6px; border: 1px solid rgba(255,255,255,.12); cursor: pointer; overflow: hidden;
+  }
+  .chip input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+  .sw.changed .chip::after {
+    content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--warn); box-shadow: 0 0 0 2px rgba(0,0,0,.5);
+  }
+  .sw .lbl { font-size: 11px; color: var(--muted); text-align: center; }
+  .sw .hex {
+    width: 100%; font: 11px ui-monospace, monospace; text-align: center; color: var(--text);
+    background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 1px 0;
+  }
+  .sw .hex:hover, .sw .hex:focus { border-color: var(--line); outline: none; background: var(--bg); }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+  .cards .chip { height: 56px; }
+  .cards .lbl { text-align: left; color: var(--text); font-size: 12px; }
+  .cards .lbl small { display: block; color: var(--muted); font-size: 11px; }
+
+  aside { position: sticky; top: 64px; align-self: start; }
+  .preview { border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: rgb(var(--slate-950)); color: rgb(var(--slate-100)); }
+  .pv-band { background: rgb(var(--paper-band)); color: rgb(var(--paper-cream)); padding: 10px 12px; font-weight: 700; display: flex; gap: 8px; align-items: center; }
+  .pv-tab { margin-left: auto; background: rgb(var(--paper-cream)); color: rgb(var(--paper-band)); padding: 2px 8px; border-radius: 4px; font-size: 12px; }
+  .pv-body { padding: 12px; display: grid; gap: 10px; background: rgb(var(--paper-night)); }
+  .pv-card { background: rgb(var(--slate-900)); border: 1px solid rgb(var(--slate-800)); border-radius: 8px; padding: 10px; }
+  .pv-card h3 { margin: 0 0 4px; font-size: 14px; }
+  .pv-card p { margin: 0 0 8px; color: rgb(var(--slate-400)); font-size: 12px; }
+  .pv-btn { background: rgb(var(--emerald-500)); color: rgb(var(--slate-950)); border: 0; padding: 5px 10px; border-radius: 5px; font-weight: 600; font-size: 12px; }
+  .pv-bars { display: grid; gap: 6px; }
+  .pv-bar { display: grid; grid-template-columns: 70px 1fr; gap: 8px; align-items: center; font-size: 11px; color: rgb(var(--slate-300)); }
+  .pv-bar span { height: 8px; border-radius: 99px; background: rgb(var(--slate-800)); overflow: hidden; }
+  .pv-bar i { display: block; height: 100%; border-radius: 99px; }
+  .pv-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pv-tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgb(var(--sky-500) / .2); color: rgb(var(--sky-300)); }
+  .pv-alert { font-size: 12px; padding: 6px 8px; border-radius: 6px; background: rgb(var(--rose-500) / .15); color: rgb(var(--rose-300)); border: 1px solid rgb(var(--rose-500) / .4); }
+  .pv-postit { background: rgb(var(--amber-200)); color: rgb(var(--amber-950)); padding: 8px; font-size: 12px; border-radius: 3px; transform: rotate(-1deg); }
+  .hint { color: var(--muted); font-size: 12px; margin: 10px 2px 0; }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎨 Couleurs NutriApp</h1>
+  <select id="preset" title="Charger les couleurs d'une branche (pas enregistré tant que vous ne sauvegardez pas)">
+    <option value="">Charger une palette…</option>
+  </select>
+  <span class="spacer"></span>
+  <span id="status">Chargement…</span>
+  <label class="toggle" title="Enregistre à chaque changement : le front se recharge en direct">
+    <input type="checkbox" id="auto"> Sauvegarde auto
+  </label>
+  <button id="revert" title="Annuler les modifications non enregistrées">Annuler</button>
+  <button id="restore" title="Remettre les fichiers tels qu'au lancement de l'éditeur">Restaurer l'original</button>
+  <button id="save" class="primary">Enregistrer <kbd>Ctrl S</kbd></button>
+</header>
+
+<main>
+  <div>
+    <section><h2>Papiers & base</h2><div class="cards" id="base"></div></section>
+    <section><h2>Palettes Tailwind</h2><div id="ramps"></div></section>
+    <section><h2>Décors SVG (collines, logo de fond) — theme-style.css</h2><div class="cards" id="svg"></div></section>
+  </div>
+  <aside>
+    <div class="preview" id="pv">
+      <div class="pv-band">🍃 NutriApp <span class="pv-tab">Journal</span></div>
+      <div class="pv-body">
+        <div class="pv-card">
+          <h3>Objectifs du jour</h3>
+          <p>1 840 / 2 100 kcal</p>
+          <div class="pv-bars">
+            <div class="pv-bar">Protéines <span><i style="width:70%;background:rgb(var(--blue-500))"></i></span></div>
+            <div class="pv-bar">Glucides <span><i style="width:55%;background:rgb(var(--amber-500))"></i></span></div>
+            <div class="pv-bar">Lipides <span><i style="width:82%;background:rgb(var(--rose-500))"></i></span></div>
+            <div class="pv-bar">Fibres <span><i style="width:40%;background:rgb(var(--emerald-500))"></i></span></div>
+          </div>
+        </div>
+        <div class="pv-card">
+          <div class="pv-tags"><span class="pv-tag">sans gluten</span><span class="pv-tag">diabète</span></div>
+          <p style="margin-top:8px">Texte secondaire sur une feuille.</p>
+          <button class="pv-btn">Ajouter un repas</button>
+        </div>
+        <div class="pv-alert">Attention : lipides au-dessus de l'objectif</div>
+        <div class="pv-postit">Pensez à boire 1,5 L d'eau 💧</div>
+      </div>
+    </div>
+    <p class="hint">Aperçu approximatif : la vraie appli (localhost:3000) se recharge à chaud à chaque enregistrement.
+      Cliquez sur une pastille pour ouvrir le sélecteur, ou tapez/collez un code hex dessous.</p>
+  </aside>
+</main>
+
+<script>
+const STEPS = ['50','100','200','300','400','500','600','700','800','900','950'];
+const RAMPS = {
+  slate:   ['Neutres', '950 fond · 900 feuilles · 100 texte'],
+  emerald: ['Vert feuille', 'accent, boutons, fibres'],
+  rose:    ['Tomate', 'alertes, lipides'],
+  amber:   ['Moutarde', 'glucides, post-it'],
+  blue:    ['Bleu ciel', 'protéines'],
+  sky:     ['Lilas', 'étiquettes, pesées maison'],
+};
+const BASE_LABELS = {
+  'paper-night': ['Papier de fond', 'derrière les feuilles'],
+  'paper-cream': ['Crème', 'texte du bandeau, onglets'],
+  'paper-band':  ['Bandeau', 'barre du haut, encre des onglets'],
+  'white': ['« white »', 'classe text-white…'],
+  'black': ['« black »', 'ombres, overlays'],
+};
+
+let saved = {}, cur = {}, svgSaved = [], svgCur = {}, presets = {};
+let saveTimer = null, saving = false;
+
+const $ = (s) => document.querySelector(s);
+const toHex = (rgb) => '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
+const fromHex = (h) => { h = h.trim().replace(/^#/, ''); if (h.length === 3) h = [...h].map((c) => c + c).join('');
+  return /^[0-9a-f]{6}$/i.test(h) ? [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) : null; };
+const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+
+function diff() {
+  const vars = {}; for (const k in cur) if (!same(cur[k], saved[k])) vars[k] = cur[k];
+  const svg = {}; for (const { hex } of svgSaved) if (svgCur[hex] !== hex) svg[hex] = svgCur[hex];
+  return { vars, svg };
+}
+const isDirty = () => { const d = diff(); return Object.keys(d.vars).length + Object.keys(d.svg).length > 0; };
+
+function setStatus(text, cls = '') { const s = $('#status'); s.textContent = text; s.className = cls; }
+function refreshStatus() {
+  const dirty = isDirty();
+  $('#save').disabled = !dirty; $('#revert').disabled = !dirty;
+  if (dirty) setStatus('Modifications non enregistrées', 'dirty');
+}
+
+function swatch({ label, sub, get, set, isChanged, cls = '' }) {
+  const el = document.createElement('div');
+  el.className = 'sw ' + cls;
+  el.innerHTML = `<div class="chip"><input type="color"></div><input class="hex" spellcheck="false"><div class="lbl"></div>`;
+  el.querySelector('.lbl').innerHTML = label + (sub ? `<small>${sub}</small>` : '');
+  const chip = el.querySelector('.chip'), picker = el.querySelector('input[type=color]'), hex = el.querySelector('.hex');
+  el.update = () => {
+    const h = get(); chip.style.background = h; picker.value = h;
+    if (document.activeElement !== hex) hex.value = h;
+    el.classList.toggle('changed', isChanged());
+  };
+  picker.addEventListener('input', () => { set(picker.value); changed(); });
+  hex.addEventListener('input', () => { const rgb = fromHex(hex.value); if (rgb) { set(toHex(rgb)); changed(); } });
+  hex.addEventListener('blur', () => el.update());
+  hex.addEventListener('keydown', (e) => { if (e.key === 'Enter') hex.blur(); });
+  el.update();
+  return el;
+}
+
+const swatches = [];
+function render() {
+  swatches.length = 0;
+  const varSwatch = (name, label, sub) => {
+    const s = swatch({ label, sub, get: () => toHex(cur[name]), set: (h) => (cur[name] = fromHex(h)),
+      isChanged: () => !same(cur[name], saved[name]) });
+    swatches.push(s); return s;
+  };
+
+  const base = $('#base'); base.innerHTML = '';
+  const rampVars = new Set(Object.keys(RAMPS).flatMap((r) => STEPS.map((s) => `${r}-${s}`)));
+  for (const name of Object.keys(cur)) {
+    if (rampVars.has(name)) continue;
+    const [l, s] = BASE_LABELS[name] || [`--${name}`, ''];
+    base.append(varSwatch(name, l, s));
+  }
+
+  const ramps = $('#ramps'); ramps.innerHTML = '';
+  for (const [r, [title, role]] of Object.entries(RAMPS)) {
+    if (!cur[`${r}-500`]) continue;
+    const row = document.createElement('div'); row.className = 'ramp';
+    row.innerHTML = `<div class="name"><b>${title}</b><small>${r} — ${role}</small><br>
+      <button title="Recalcule les 10 autres nuances à partir de la 500">Dégradé depuis 500</button></div><div class="steps"></div>`;
+    const steps = row.querySelector('.steps');
+    for (const s of STEPS) if (cur[`${r}-${s}`]) steps.append(varSwatch(`${r}-${s}`, s));
+    row.querySelector('button').onclick = () => { generateRamp(r); changed(); };
+    ramps.append(row);
+  }
+
+  const svg = $('#svg'); svg.innerHTML = '';
+  svgSaved.forEach(({ hex, count }, i) => {
+    const s = swatch({ label: `Décor ${i + 1}`, sub: `${count} occurrence${count > 1 ? 's' : ''}`,
+      get: () => svgCur[hex], set: (h) => (svgCur[hex] = h.toLowerCase()), isChanged: () => svgCur[hex] !== hex });
+    swatches.push(s); svg.append(s);
+  });
+  applyPreview(); refreshStatus();
+}
+
+function applyPreview() {
+  const pv = $('#pv');
+  for (const k in cur) pv.style.setProperty(`--${k}`, cur[k].join(' '));
+}
+
+// Dégradé : mélange avec le blanc (nuances claires) ou le noir (foncées), en conservant la 500
+function generateRamp(r) {
+  const base = cur[`${r}-500`];
+  const mix = (c, t, f) => c.map((v, i) => Math.round(v + (t[i] - v) * f));
+  const light = { 50: .92, 100: .82, 200: .64, 300: .46, 400: .24 };
+  const dark = { 600: .16, 700: .32, 800: .48, 900: .62, 950: .76 };
+  for (const [s, f] of Object.entries(light)) cur[`${r}-${s}`] = mix(base, [255, 255, 255], f);
+  for (const [s, f] of Object.entries(dark)) cur[`${r}-${s}`] = mix(base, [10, 10, 14], f);
+}
+
+function changed() {
+  swatches.forEach((s) => s.update()); applyPreview(); refreshStatus();
+  if ($('#auto').checked) { clearTimeout(saveTimer); saveTimer = setTimeout(save, 350); }
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json(); if (!res.ok) throw new Error(data.error || res.statusText); return data;
+}
+
+function load(data, keepEdits = false) {
+  saved = data.vars; svgSaved = data.svg; presets = data.presets || presets;
+  if (!keepEdits) { cur = structuredClone(saved); svgCur = Object.fromEntries(svgSaved.map(({ hex }) => [hex, hex])); }
+  render();
+}
+
+async function save() {
+  if (saving || !isDirty()) return;
+  saving = true; setStatus('Enregistrement…');
+  try {
+    const d = diff();
+    const data = await api('/api/save', d);
+    // les nouvelles couleurs SVG deviennent les clés de référence
+    load(data);
+    const where = { docker: ' → conteneur Docker', 'docker-error': ' (copie Docker échouée)', local: '' }[data.sync] || '';
+    setStatus(`Enregistré ${new Date().toLocaleTimeString()}${where}`, data.sync === 'docker-error' ? 'err' : 'ok');
+  } catch (e) { setStatus('Erreur : ' + e.message, 'err'); }
+  saving = false;
+  if (isDirty() && $('#auto').checked) save();
+}
+
+$('#save').onclick = save;
+$('#revert').onclick = () => { load({ vars: saved, svg: svgSaved }); setStatus('Modifications annulées'); };
+$('#restore').onclick = async () => {
+  try { load(await api('/api/restore', {})); setStatus('Fichiers restaurés', 'ok'); } catch (e) { setStatus('Erreur : ' + e.message, 'err'); }
+};
+$('#auto').onchange = (e) => { try { localStorage.setItem('theme-auto', e.target.checked ? '1' : ''); } catch {} if (e.target.checked) save(); };
+$('#preset').onchange = (e) => {
+  const p = presets[e.target.value]; e.target.value = '';
+  if (!p) return;
+  for (const k in p) if (k in cur) cur[k] = [...p[k]];
+  changed();
+};
+document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); } });
+window.addEventListener('beforeunload', (e) => { if (isDirty()) e.preventDefault(); });
+
+try { $('#auto').checked = localStorage.getItem('theme-auto') === '1'; } catch {}
+api('/api/state').then((data) => {
+  load(data);
+  for (const name of Object.keys(data.presets)) $('#preset').add(new Option(`Palette de la branche « ${name} »`, name));
+  setStatus('Prêt');
+}).catch((e) => setStatus('Erreur : ' + e.message, 'err'));
+</script>
+</body>
+</html>
