@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { CalendarDays, ChartNoAxesCombined, ChefHat, History, LayoutDashboard, LogOut, MessagesSquare, NotebookText, Paperclip, ReceiptEuro, ShoppingCart, TrendingUp, Users } from 'lucide-react';
+import { CalendarDays, ChartNoAxesCombined, ChefHat, History, LayoutDashboard, MessagesSquare, NotebookText, Paperclip, ReceiptEuro, ShoppingCart, TrendingUp, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { apiFetch } from '@/lib/api';
 import { toSquareJpeg } from '@/lib/image';
 import { clearSession, updateSessionUser, useSession } from '@/lib/session';
 import { disconnectSharedSocket, useSocketEvent } from '@/lib/socket';
 import type { User } from '@/lib/types';
-import Avatar from './Avatar';
+import AccountMenu from './AccountMenu';
 import NavMenu, { type NavMenuItem } from './NavMenu';
 
 export default function Header() {
@@ -163,40 +163,25 @@ export default function Header() {
         )}
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        <div className="text-right hidden lg:block">
-          <p className="text-sm font-bold text-slate-100">
-            {user.firstName} {user.lastName}
-          </p>
-          <p className="text-xs text-slate-400">{user.role === 'DIETITIAN' ? 'Diététicienne' : archived ? 'Suivi terminé' : 'Patient'}</p>
-        </div>
-        {user.role === 'PATIENT' ? (
-          <>
-            <button onClick={() => fileInput.current?.click()} title="Changer ma photo" aria-label="Changer ma photo">
-              <Avatar user={user} />
-            </button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                changePhoto(e.target.files?.[0]);
-                e.target.value = '';
-              }}
-            />
-          </>
-        ) : (
-          <Avatar user={user} />
+      <div className="flex items-center shrink-0">
+        <AccountMenu
+          user={user}
+          subtitle={user.role === 'DIETITIAN' ? 'Diététicienne' : archived ? 'Suivi terminé' : 'Patient'}
+          onChangePhoto={user.role === 'PATIENT' ? () => fileInput.current?.click() : undefined}
+          onLogout={logout}
+        />
+        {user.role === 'PATIENT' && (
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              changePhoto(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
         )}
-        <button
-          onClick={logout}
-          className="p-2 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
-          aria-label="Déconnexion"
-          title="Déconnexion"
-        >
-          <LogOut className="w-4 h-4" />
-        </button>
       </div>
     </header>
   );

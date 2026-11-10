@@ -343,6 +343,78 @@ app.put('/api/auth/me/avatar', requireAuth(), async (req, res) => {
   return res.json({ user: toPublicUser(user) });
 });
 
+// ---------------------------------------------------------------------------
+// Paramètres du compte (menu du compte, en haut à droite) : email, couleurs du thème, suppression (patient)
+// ---------------------------------------------------------------------------
+const ACCOUNT_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Vérifie le mot de passe actuel (changement d'email, suppression du compte)
+async function checkPassword(userId: string, password: unknown) {
+  if (typeof password !== 'string' || !password) return false;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+  return Boolean(user && (await bcrypt.compare(password, user.passwordHash)));
+}
+
+app.put('/api/auth/me/email', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!ACCOUNT_EMAIL_RE.test(email) || email.length > 254) return res.status(400).json({ error: 'Adresse email invalide.', field: 'email' });
+  if (!(await checkPassword(me.id, req.body?.password))) return res.status(400).json({ error: 'Mot de passe incorrect.', field: 'password' });
+  if (email === me.email) return res.json({ user: me });
+  try {
+    const user = await prisma.user.update({ where: { id: me.id }, data: { email } });
+    return res.json({ user: toPublicUser(user) });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      return res.status(400).json({ error: 'Cette adresse email est déjà utilisée.', field: 'email' });
+    }
+    throw err;
+  }
+});
+
+// Couleurs du thème : { accent, background, band, highlight } en #rrggbb, ou null pour revenir au thème par défaut
+const THEME_KEYS = ['accent', 'background', 'band', 'highlight'] as const;
+const HEX_RE = /^#[0-9a-f]{6}$/;
+app.put('/api/auth/me/theme', requireAuth(), async (req, res) => {
+  const raw = req.body?.colors;
+  let themeColors: Prisma.InputJsonValue | typeof Prisma.DbNull = Prisma.DbNull;
+  if (raw !== null && raw !== undefined) {
+    if (typeof raw !== 'object') return res.status(400).json({ error: 'Couleurs invalides.' });
+    const colors: Record<string, string> = {};
+    for (const key of THEME_KEYS) {
+      const v = typeof raw[key] === 'string' ? raw[key].toLowerCase() : '';
+      if (!HEX_RE.test(v)) return res.status(400).json({ error: 'Couleurs invalides (format #rrggbb attendu).' });
+      colors[key] = v;
+    }
+    themeColors = colors;
+  }
+  const user = await prisma.user.update({ where: { id: currentUser(req).id }, data: { themeColors } });
+  return res.json({ user: toPublicUser(user) });
+});
+
+// Suppression du compte par le patient (RGPD, droit à l'effacement) : le compte et toutes ses données
+// partent (cascade : journal, pesées, activités, glycémie, planning, courses, recettes, messages, RDV,
+// documents, notes de Clara, ration…), ainsi que ses produits saisis à la main et les notifications
+// qui le concernent. Seules les factures émises restent (obligation légale de conservation comptable,
+// art. 17.3.b RGPD) : détachées du compte (patientId → NULL), avec le nom et l'email figés dessus.
+app.delete('/api/auth/me', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  if (!(await checkPassword(me.id, req.body?.password))) return res.status(400).json({ error: 'Mot de passe incorrect.', field: 'password' });
+
+  const customFoods = await prisma.food.findMany({ where: { createdById: me.id }, select: { id: true } });
+  await prisma.$transaction([
+    prisma.notification.deleteMany({ where: { patientId: me.id } }),
+    prisma.user.delete({ where: { id: me.id } }),
+    // Après le compte : ses repas, recettes, planning et courses (qui les utilisaient) sont déjà supprimés
+    prisma.food.deleteMany({ where: { id: { in: customFoods.map((f) => f.id) } } }),
+  ]);
+
+  io.in(userRoom(me.id)).disconnectSockets(true);
+  io.to(DIETITIANS_ROOM).emit('patient_deleted', { patientId: me.id });
+  io.to(DIETITIANS_ROOM).emit('notifications_changed');
+  return res.status(204).end();
+});
+
 // Photo d'un utilisateur : visible par lui-même et par la diététicienne
 app.get('/api/users/:id/avatar', requireAuth(), async (req, res) => {
   const me = currentUser(req);

@@ -39,6 +39,7 @@ export interface User {
   macroFatPct: number | null;
   fiberGoal: number | null;
   nutrientOverrides: Record<string, number> | null;
+  themeColors: import('./theme').ThemeColors | null; // couleurs du thème choisies dans les paramètres
   tags: PatientTag[];
 }
 
