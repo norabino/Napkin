@@ -59,8 +59,9 @@ mobile:
 	@# Autorise temporairement le site vu depuis le téléphone (make up revient au CORS du .env)
 	CORS_ORIGIN="http://localhost:3000,http://$(IP):3000" docker compose up -d backend
 	@echo "📱 Site : http://$(IP):3000 — scannez le QR code avec Expo Go (Android) ou l'appareil photo (iOS)"
+	@# --offline : manifeste anonyme, Expo Go n'exige pas d'être connecté au même compte Expo que le PC
 	@# Expo demande Node >= 22 (version dans mobile/.nvmrc, installée par nvm si besoin)
 	cd mobile && if [ -s "$${NVM_DIR:-$$HOME/.nvm}/nvm.sh" ]; then . "$${NVM_DIR:-$$HOME/.nvm}/nvm.sh" && nvm install >/dev/null && nvm use >/dev/null; fi; \
 		node -e 'process.exit(Number(process.versions.node.split(".")[0] < 22))' || { echo "Node >= 22 requis pour Expo (nvm install 22)"; exit 1; }; \
 		test -d node_modules || npm install; \
-		EXPO_PUBLIC_SITE_URL=http://$(IP):3000 npx expo start --lan --clear
+		EXPO_PUBLIC_SITE_URL=http://$(IP):3000 npx expo start --lan --offline --clear

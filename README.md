@@ -84,7 +84,7 @@ Le code est copié dans les images Docker : après une modification, `docker com
 make mobile
 ```
 
-La commande démarre la stack, autorise temporairement l'adresse locale du PC dans le CORS du backend, puis lance Expo, qui affiche un QR code dans le terminal. Il faut scanner ce QR code avec Expo Go (Android) ou l'appareil photo (iOS) : la petite application de `mobile/` affiche alors le site dans une WebView.
+La commande démarre la stack, autorise temporairement l'adresse locale du PC dans le CORS du backend, puis lance Expo, qui affiche un QR code dans le terminal. Il faut scanner ce QR code avec Expo Go (Android) ou l'appareil photo (iOS) : la petite application de `mobile/` affiche alors le site dans une WebView. Aucun compte Expo n'est nécessaire : Expo est lancé en `--offline`, donc n'importe quel téléphone sur le même Wi-Fi peut scanner le QR code.
 
 - Le téléphone doit être sur le **même réseau Wi-Fi** que l'ordinateur. Le pare-feu du PC doit laisser passer les ports 3000, 4000 et 8081.
 - L'IP locale est détectée automatiquement. Pour la forcer : `make mobile IP=192.168.1.42`.
