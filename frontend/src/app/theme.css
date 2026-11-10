@@ -4,7 +4,7 @@
    Rôles des rampes inchangés : slate-950 = fond, slate-900 = feuilles, slate-100 = texte. */
 :root {
   --paper-night: 27 32 52;
-  --paper-cream: 246 211 45;
+  --paper-cream: 255 255 255;
   /* bandeau déchiré (et encre de l'onglet actif posé sur crème) */
   --paper-band: 42 90 56;
 

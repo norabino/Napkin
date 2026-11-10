@@ -16,7 +16,7 @@ export const THEME_LABELS: Record<keyof ThemeColors, { label: string; hint: stri
   highlight: { label: 'Surlignage', hint: 'Onglet actif, titres mis en avant' },
 };
 
-export const DEFAULT_THEME: ThemeColors = { accent: '#6cb878', background: '#1b2034', band: '#2a5a38', highlight: '#f6d32d' };
+export const DEFAULT_THEME: ThemeColors = { accent: '#6cb878', background: '#1b2034', band: '#2a5a38', highlight: '#ffffff' };
 
 export const THEME_PRESETS: { name: string; colors: ThemeColors }[] = [
   { name: 'Papier (par défaut)', colors: DEFAULT_THEME },
