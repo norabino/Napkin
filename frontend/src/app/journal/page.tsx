@@ -12,6 +12,7 @@ import AddToJournal from '@/components/AddToJournal';
 import GlucoseCard from '@/components/GlucoseCard';
 import ActivitiesCard from '@/components/ActivitiesCard';
 import DayJournal from '@/components/DayJournal';
+import ReceivedRationPlans from '@/components/ReceivedRationPlans';
 import Empty from '@/components/Empty';
 import { sumMacros, todayKey, type Activity, type DayLog, type GlucoseReading, type MealItem, type NutrientTarget, type User } from '@/lib/types';
 import { gaugeStyle, useGaugePop } from '@/lib/gauge';
@@ -203,6 +204,9 @@ export default function Dashboard() {
 
       {/* Nutriments suivis selon les étiquettes posées par Clara */}
       <NutrientTracking targets={nutrientTargets} items={items} />
+
+      {/* Plans alimentaires envoyés par Clara */}
+      <ReceivedRationPlans />
 
       {/* Journal */}
       <section className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">

@@ -35,6 +35,24 @@ import {
 } from './billing';
 import { invoiceFileName, renderInvoicePdf } from './invoicePdf';
 import { mailConfigured, sendMail } from './mailer';
+import {
+  DEFAULT_COLUMNS,
+  DEFAULT_MEALS,
+  DEFAULT_ROWS,
+  FIXED_COLUMNS,
+  RATION_COLUMNS,
+  RATION_COLUMN_KEYS,
+  ciqualBarcode,
+  computeRation,
+  isRationColumn,
+  sheetColumns,
+  parseRationInput,
+  rationPlanFileName,
+  renderRationPdf,
+  rowValues,
+  type RationColumn,
+  type RationPlanData,
+} from './ration';
 
 const app = express();
 const httpServer = createServer(app);
@@ -346,6 +364,8 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
   const me = currentUser(req);
   const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const barcode = typeof req.query.barcode === 'string' ? req.query.barcode.trim() : '';
+  // ?ciqual=1 : base CIQUAL seule, sans Open Food Facts (« Ration et répartition »)
+  const ciqualOnly = req.query.ciqual === '1';
 
   // 1. Recherche par code-barres : produit saisi à la main par l'utilisateur, puis base publique, puis Open Food Facts
   if (barcode) {
@@ -372,7 +392,7 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
   // "Riz blanc, cuit"), puis seulement les sous-chaînes ("pasteurized") pour compléter.
   const tokens = searchTokens(query);
   if (tokens.length === 0) return res.json([]);
-  const visible = visibleFoodWhere(me);
+  const visible: Prisma.FoodWhereInput = ciqualOnly ? { source: 'CIQUAL' } : visibleFoodWhere(me);
   const wordStart = await prisma.food.findMany({
     where: { AND: [visible, ...tokens.map((t) => ({ searchName: { contains: ' ' + t } }))] },
     take: 200,
@@ -387,7 +407,7 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
   const foods = rankFoods([...wordStart, ...substring], query).slice(0, 20);
 
   // 3. Peu de résultats : on complète avec Open Food Facts et on met en cache
-  if (foods.length < 5) {
+  if (foods.length < 5 && !ciqualOnly) {
     try {
       // API de recherche Open Food Facts (search-a-licious) : l'ancien /cgi/search.pl répond 503
       const data = await fetchJson(
@@ -748,7 +768,7 @@ app.get('/api/users/patients', requireAuth(), requireRole('DIETITIAN'), async (_
   return res.json(patients.map((p) => ({ ...p, yesterday: checks.get(p.id) ?? null })));
 });
 
-// Clients archivés (fin de prise en charge), du plus récemment archivé
+// Patients archivés (fin de prise en charge), du plus récemment archivé
 app.get('/api/users/archived', requireAuth(), requireRole('DIETITIAN'), async (_req, res) => {
   const archived = await prisma.user.findMany({
     where: { role: 'PATIENT', status: 'ARCHIVED' },
@@ -1596,7 +1616,11 @@ app.post('/api/planning/shopping', requireAuth(), async (req, res) => {
 // Discussions privées patient ↔ Clara
 // ---------------------------------------------------------------------------
 const personSelect = { id: true, firstName: true, lastName: true, role: true, avatarUpdatedAt: true } satisfies Prisma.UserSelect;
-const messageInclude = { sender: { select: personSelect }, recipe: { include: recipeInclude } } satisfies Prisma.MessageInclude;
+const messageInclude = {
+  sender: { select: personSelect },
+  recipe: { include: recipeInclude },
+  rationPlan: { select: { id: true, createdAt: true } },
+} satisfies Prisma.MessageInclude;
 
 // Clara est l'unique diététicienne : c'est l'interlocutrice implicite de tous les patients
 const getDietitian = () => prisma.user.findFirst({ where: { role: 'DIETITIAN' }, select: personSelect });
@@ -2369,6 +2393,231 @@ app.get('/api/documents/:id/file', requireAuth(), async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   return res.send(Buffer.from(doc.data));
+});
+
+// ---------------------------------------------------------------------------
+// « Ration et répartition » (Clara, fiche patient) — règles dans src/ration.ts et CLAUDE.md.
+// Tableau propre à chaque patient (colonnes et lignes enregistrées, grammages non) ;
+// répartitions enregistrées à la demande, PDF à la volée, envoi au patient par message.
+// ---------------------------------------------------------------------------
+const rationPlanSelect = { id: true, createdAt: true, sentAt: true, data: true } satisfies Prisma.RationPlanSelect;
+const listRationPlans = (patientId: string) =>
+  prisma.rationPlan.findMany({ where: { patientId }, select: rationPlanSelect, orderBy: { createdAt: 'desc' } });
+
+// Tableau du patient, créé avec la table de Clara à la première ouverture
+async function ensureRationSheet(patientId: string) {
+  const include = { rows: { orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] } } satisfies Prisma.RationSheetInclude;
+  const existing = await prisma.rationSheet.findUnique({ where: { patientId }, include });
+  if (existing) return existing;
+  try {
+    return await prisma.rationSheet.create({
+      data: {
+        patientId,
+        nutrients: DEFAULT_COLUMNS,
+        meals: DEFAULT_MEALS,
+        rows: { create: DEFAULT_ROWS.map((r, position) => ({ ...r, position })) },
+      },
+      include,
+    });
+  } catch (err) {
+    // Deux ouvertures simultanées : l'autre requête l'a créé
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      return prisma.rationSheet.findUniqueOrThrow({ where: { patientId }, include });
+    }
+    throw err;
+  }
+}
+
+// Lignes avec leurs valeurs pour 100 g (table de Clara, sinon fiche CIQUAL rattachée)
+async function rationRows(sheet: Awaited<ReturnType<typeof ensureRationSheet>>) {
+  const foods = await prisma.food.findMany({ where: { barcode: { in: sheet.rows.map((r) => ciqualBarcode(r.ciqualCode)) } } });
+  const byBarcode = new Map(foods.map((f) => [f.barcode, f]));
+  return sheet.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    ciqualCode: r.ciqualCode,
+    per100: rowValues(r.reference, byBarcode.get(ciqualBarcode(r.ciqualCode)) ?? null),
+  }));
+}
+
+const rationObjectives = (p: { targetCalories: number; targetProteins: number; targetCarbs: number; targetFats: number } & Parameters<typeof macroSettings>[0]) => ({
+  aet: p.targetCalories,
+  split: macroSettings(p).split,
+  proteins: p.targetProteins,
+  carbs: p.targetCarbs,
+  fats: p.targetFats,
+  fiber: macroSettings(p).fiber,
+});
+
+async function rationState(patientId: string) {
+  const sheet = await ensureRationSheet(patientId);
+  return { nutrients: sheetColumns(sheet.nutrients), meals: sheet.meals, rows: await rationRows(sheet) };
+}
+
+// Page de Clara : tableau, catalogue des colonnes, objectifs et répartitions enregistrées.
+// Patient archivé : lecture seule, seulement les répartitions enregistrées.
+app.get('/api/users/:id/ration', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatientOrArchive(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const readOnly = patient.status !== 'ACTIVE';
+  return res.json({
+    patient: { id: patient.id, firstName: patient.firstName, lastName: patient.lastName, archivedAt: patient.archivedAt },
+    readOnly,
+    sheet: readOnly ? null : await rationState(patient.id),
+    columns: RATION_COLUMN_KEYS.map((key) => ({ key, ...RATION_COLUMNS[key], fixed: FIXED_COLUMNS.includes(key) })),
+    objectives: rationObjectives(patient),
+    plans: await listRationPlans(patient.id),
+  });
+});
+
+// Ajout d'une ligne : un aliment de la base CIQUAL { foodId }
+app.post('/api/users/:id/ration/rows', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const food = typeof req.body?.foodId === 'string' ? await prisma.food.findFirst({ where: { id: req.body.foodId, source: 'CIQUAL' } }) : null;
+  const code = food?.barcode?.startsWith('CIQUAL-') ? food.barcode.slice('CIQUAL-'.length) : null;
+  if (!food || !code) return res.status(400).json({ error: 'Aliment CIQUAL introuvable.' });
+  const sheet = await ensureRationSheet(patient.id);
+  const position = Math.max(-1, ...sheet.rows.map((r) => r.position)) + 1;
+  await prisma.rationRow.create({ data: { patientId: patient.id, name: food.name, ciqualCode: code, position } });
+  return res.status(201).json(await rationState(patient.id));
+});
+
+app.delete('/api/users/:id/ration/rows/:rowId', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const { count } = await prisma.rationRow.deleteMany({ where: { id: param(req, 'rowId'), patientId: patient.id } });
+  if (!count) return res.status(404).json({ error: 'Ligne introuvable.' });
+  return res.json(await rationState(patient.id));
+});
+
+// Ajout d'une colonne : un nutriment du catalogue { key }
+app.post('/api/users/:id/ration/columns', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  if (!isRationColumn(req.body?.key)) return res.status(400).json({ error: 'Nutriment inconnu.' });
+  const sheet = await ensureRationSheet(patient.id);
+  const nutrients = sheetColumns(sheet.nutrients);
+  if (nutrients.includes(req.body.key)) return res.status(409).json({ error: 'Cette colonne est déjà dans le tableau.' });
+  await prisma.rationSheet.update({ where: { patientId: patient.id }, data: { nutrients: [...nutrients, req.body.key] } });
+  return res.status(201).json(await rationState(patient.id));
+});
+
+app.delete('/api/users/:id/ration/columns/:key', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const key = param(req, 'key');
+  if (!isRationColumn(key)) return res.status(404).json({ error: 'Colonne introuvable.' });
+  if (FIXED_COLUMNS.includes(key)) return res.status(400).json({ error: 'Protides, lipides, glucides et fibres servent au calcul des calories : colonne non supprimable.' });
+  const sheet = await ensureRationSheet(patient.id);
+  await prisma.rationSheet.update({ where: { patientId: patient.id }, data: { nutrients: sheetColumns(sheet.nutrients).filter((k) => k !== key) } });
+  return res.json(await rationState(patient.id));
+});
+
+// Ajout d'une colonne repas { name } (ex. « Collation »)
+app.post('/api/users/:id/ration/meals', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
+  if (!name || name.length > 40) return res.status(400).json({ error: 'Nom du repas requis (40 caractères max).' });
+  const sheet = await ensureRationSheet(patient.id);
+  if (sheet.meals.some((m) => m.toLowerCase() === name.toLowerCase())) return res.status(409).json({ error: 'Ce repas existe déjà.' });
+  await prisma.rationSheet.update({ where: { patientId: patient.id }, data: { meals: [...sheet.meals, name] } });
+  return res.status(201).json(await rationState(patient.id));
+});
+
+app.delete('/api/users/:id/ration/meals/:name', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const name = param(req, 'name');
+  const sheet = await ensureRationSheet(patient.id);
+  if (!sheet.meals.includes(name)) return res.status(404).json({ error: 'Repas introuvable.' });
+  await prisma.rationSheet.update({ where: { patientId: patient.id }, data: { meals: sheet.meals.filter((m) => m !== name) } });
+  return res.json(await rationState(patient.id));
+});
+
+// Calcul figé à partir des grammages envoyés { grams, meals } (recalculé ici, rien n'est repris du front)
+async function rationSnapshot(patient: NonNullable<Awaited<ReturnType<typeof findPatient>>>, body: unknown) {
+  const sheet = await ensureRationSheet(patient.id);
+  const rows = await rationRows(sheet);
+  const columns = sheetColumns(sheet.nutrients);
+  const input = parseRationInput(body, rows.map((r) => r.id), sheet.meals);
+  if ('error' in input) return input;
+  const data: RationPlanData = {
+    patient: { firstName: patient.firstName, lastName: patient.lastName },
+    columns: columns.map((key: RationColumn) => ({ key, ...RATION_COLUMNS[key] })),
+    ...computeRation(rows, columns, sheet.meals, input),
+    objectives: rationObjectives(patient),
+  };
+  return { data };
+}
+
+const sendPdf = (res: Response, pdf: Buffer, filename: string) => {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  return res.send(pdf);
+};
+
+// Export PDF des colonnes repas, sans enregistrer
+app.post('/api/users/:id/ration/pdf', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const snap = await rationSnapshot(patient, req.body);
+  if ('error' in snap) return res.status(400).json({ error: snap.error });
+  if (!snap.data.meals.some((m) => m.items.length)) return res.status(400).json({ error: 'Aucune quantité dans les colonnes repas.' });
+  const now = new Date();
+  return sendPdf(res, await renderRationPdf(snap.data, now), rationPlanFileName(now));
+});
+
+// Enregistre la répartition (calcul figé)
+app.post('/api/users/:id/ration/plans', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const snap = await rationSnapshot(patient, req.body);
+  if ('error' in snap) return res.status(400).json({ error: snap.error });
+  if (snap.data.rows.length === 0) return res.status(400).json({ error: 'Aucun grammage renseigné.' });
+  const plan = await prisma.rationPlan.create({
+    data: { patientId: patient.id, data: snap.data as unknown as Prisma.InputJsonValue },
+    select: rationPlanSelect,
+  });
+  return res.status(201).json(plan);
+});
+
+// PDF d'une répartition enregistrée : Clara, toutes ; le patient, celles qu'il a reçues
+app.get('/api/ration-plans/:id/pdf', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const where: Prisma.RationPlanWhereInput =
+    me.role === 'DIETITIAN' ? { id: param(req, 'id') } : { id: param(req, 'id'), patientId: me.id, sentAt: { not: null } };
+  const plan = await prisma.rationPlan.findFirst({ where });
+  if (!plan) return res.status(404).json({ error: 'Plan alimentaire introuvable.' });
+  return sendPdf(res, await renderRationPdf(plan.data as unknown as RationPlanData, plan.createdAt), rationPlanFileName(plan.createdAt));
+});
+
+// Envoi au patient par message (il le retrouve aussi dans son journal)
+app.post('/api/ration-plans/:id/send', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const me = currentUser(req);
+  const plan = await prisma.rationPlan.findUnique({ where: { id: param(req, 'id') }, select: { id: true, patientId: true, createdAt: true, sentAt: true } });
+  if (!plan) return res.status(404).json({ error: 'Plan alimentaire introuvable.' });
+  const other = await resolveCorrespondent(me, plan.patientId);
+  if (!other) return res.status(404).json({ error: 'Destinataire introuvable.' });
+
+  const content = `Votre plan alimentaire du ${plan.createdAt.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}`;
+  const [message, updated] = await prisma.$transaction([
+    prisma.message.create({ data: { senderId: me.id, receiverId: other.id, content, rationPlanId: plan.id }, include: messageInclude }),
+    prisma.rationPlan.update({ where: { id: plan.id }, data: { sentAt: plan.sentAt ?? new Date() }, select: rationPlanSelect }),
+  ]);
+  io.to(userRoom(other.id)).to(userRoom(me.id)).emit('new_message', message);
+  io.to(userRoom(other.id)).emit('ration_plans_updated');
+  return res.json(updated);
+});
+
+// Patient : plans alimentaires reçus (y compris après la fin du suivi)
+app.get('/api/me/ration-plans', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  const plans = await prisma.rationPlan.findMany({ where: { patientId: me.id, sentAt: { not: null } }, select: rationPlanSelect, orderBy: { sentAt: 'desc' } });
+  // Le patient ne reçoit que les repas (pas le tableau de calcul ni les objectifs)
+  return res.json(plans.map(({ data, ...p }) => ({ ...p, meals: (data as unknown as RationPlanData).meals.filter((m) => m.items.length) })));
 });
 
 // ---------------------------------------------------------------------------

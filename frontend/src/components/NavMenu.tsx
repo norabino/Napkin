@@ -7,7 +7,7 @@ import { Check, ChevronDown, LayoutGrid, type LucideIcon } from 'lucide-react';
 
 export type NavMenuItem = { href: string; label: string; description: string; Icon: LucideIcon };
 
-// Menu déroulant de la navigation (onglets secondaires du patient : Historique, Planning…).
+// Menu déroulant de la navigation (onglets secondaires : « Mon suivi » du patient, « Cabinet » de Clara).
 // Le bouton affiche l'onglet ouvert s'il fait partie du menu. Clavier : ↓/↑ pour parcourir,
 // Début/Fin, Échap pour fermer (le focus revient au bouton) ; clic à l'extérieur ou changement de page : fermeture.
 export default function NavMenu({ label, items }: { label: string; items: NavMenuItem[] }) {
@@ -72,12 +72,12 @@ export default function NavMenu({ label, items }: { label: string; items: NavMen
         data-active={current ? '' : undefined}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onButtonKey}
-        className={`flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg transition-colors ${
+        className={`flex items-center gap-1.5 text-sm px-2 sm:px-3 py-1.5 rounded-lg transition-colors ${
           current || open ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
         }`}
       >
         <ButtonIcon className="w-4 h-4" />
-        <span className="hidden sm:inline">{current?.label ?? label}</span>
+        <span className="hidden md:inline">{current?.label ?? label}</span>
         <ChevronDown className={`w-3.5 h-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>
 
@@ -87,7 +87,7 @@ export default function NavMenu({ label, items }: { label: string; items: NavMen
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKey}
-          className="absolute left-0 top-full mt-2 z-50 w-72 max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:mt-0 max-sm:w-auto origin-top-left rounded-xl border border-slate-800 bg-slate-900 p-1.5 shadow-lg motion-safe:animate-[menu-in_120ms_ease-out]"
+          className="absolute left-0 top-full mt-2 z-50 w-72 max-sm:fixed max-sm:inset-x-3 max-sm:top-[calc(var(--header-h,4rem)+0.25rem)] max-sm:mt-0 max-sm:w-auto origin-top-left rounded-xl border border-slate-800 bg-slate-900 p-1.5 shadow-lg motion-safe:animate-[menu-in_120ms_ease-out]"
         >
           {items.map(({ href, label: itemLabel, description, Icon }, index) => {
             const active = current?.href === href;

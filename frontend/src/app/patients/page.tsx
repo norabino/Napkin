@@ -16,7 +16,7 @@ import DayCheckPill from '@/components/DayCheckPill';
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 // Onglet Patients (Clara) : tous les patients suivis, recherche, accès à la fiche ;
-// dossier « Clients archivés » (fin de prise en charge, fiches en lecture seule)
+// dossier « Patients archivés » (fin de prise en charge, fiches en lecture seule)
 export default function PatientsPage() {
   const router = useRouter();
   const { session, ready } = useSession();
@@ -59,7 +59,7 @@ export default function PatientsPage() {
   const matches = (p: User) => norm(`${p.firstName} ${p.lastName} ${p.email} ${p.tags.map((t) => tagLabels[t] ?? t).join(' ')}`).includes(q);
   const shown = q ? patients.filter(matches) : patients;
   const shownArchived = q ? archived.filter(matches) : archived;
-  // Une recherche qui trouve un client archivé ouvre le dossier
+  // Une recherche qui trouve un patient archivé ouvre le dossier
   const archivedOpen = showArchived || (q !== '' && shownArchived.length > 0);
 
   return (
@@ -114,13 +114,13 @@ export default function PatientsPage() {
             className="w-full flex items-center justify-between text-sm font-semibold uppercase tracking-wide text-slate-400 hover:text-slate-200"
           >
             <span className="flex items-center gap-2">
-              <Archive className="w-4 h-4" /> Clients archivés ({q ? `${shownArchived.length} / ${archived.length}` : archived.length})
+              <Archive className="w-4 h-4" /> Patients archivés ({q ? `${shownArchived.length} / ${archived.length}` : archived.length})
             </span>
             <ChevronDown className={`w-4 h-4 transition-transform ${archivedOpen ? 'rotate-180' : ''}`} />
           </button>
           {archivedOpen &&
             (shownArchived.length === 0 ? (
-              <p className="text-slate-500 text-sm">Aucun client archivé ne correspond.</p>
+              <p className="text-slate-500 text-sm">Aucun patient archivé ne correspond.</p>
             ) : (
               <ul className="space-y-2">
                 {shownArchived.map((p) => (

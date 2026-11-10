@@ -353,6 +353,8 @@ export interface Message {
   sender: Person;
   recipeId: string | null;
   recipe: Recipe | null; // recette partagée par Clara (null si supprimée depuis)
+  rationPlanId?: string | null;
+  rationPlan?: { id: string; createdAt: string } | null; // plan alimentaire envoyé par Clara (« Ration et répartition »)
 }
 
 // GET /api/messages/conversations

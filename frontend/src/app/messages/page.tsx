@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, BookOpenCheck, CheckCheck, ChefHat, ExternalLink, Loader2, MessagesSquare, Send, UserRound, X } from 'lucide-react';
+import { ArrowLeft, BookOpenCheck, CheckCheck, ChefHat, ExternalLink, FileDown, Loader2, MessagesSquare, Send, UserRound, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
@@ -12,6 +12,8 @@ import type { Conversation, Message, Person, Recipe, User } from '@/lib/types';
 import Avatar from '@/components/Avatar';
 import RecipeCard from '@/components/RecipeCard';
 import Empty from '@/components/Empty';
+import { openAuthFile } from '@/lib/billing';
+import { rationPlanPdfPath } from '@/lib/ration';
 
 // Discussions privées patient ↔ Clara, avec les rendez-vous à côté du fil.
 // Clara : liste de ses patients à gauche (?with=<id> pour en ouvrir un) ; patient : directement sa discussion avec Clara.
@@ -268,6 +270,15 @@ function ChatThread({ me, other }: { me: User; other: Person }) {
                       />
                     ) : (
                       m.recipeId && <p className="text-xs italic opacity-80">Recette supprimée par Clara.</p>
+                    )}
+                    {/* Plan alimentaire envoyé par Clara (« Ration et répartition ») */}
+                    {m.rationPlan && (
+                      <button
+                        onClick={() => openAuthFile(rationPlanPdfPath(m.rationPlan!)).catch((err) => toast.error(err.message))}
+                        className={`mb-1 flex items-center gap-1.5 text-xs font-semibold underline-offset-2 hover:underline ${mine ? 'text-white' : 'text-emerald-400'}`}
+                      >
+                        <FileDown className="w-4 h-4" /> Ouvrir le plan alimentaire (PDF)
+                      </button>
                     )}
                     {m.content}
                     <span className={`block text-[10px] mt-1 text-right ${mine ? 'text-emerald-100/80' : 'text-slate-400'}`}>

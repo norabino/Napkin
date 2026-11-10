@@ -291,22 +291,34 @@ function MonthTable({ data }: { data: Revenue }) {
 }
 
 // ---------------------------------------------------------------------------
-// Export du livre des recettes (CSV) : année, trimestre ou période libre
+// Export du livre des recettes (CSV) : un mois (déclaration URSSAF mensuelle), l'année ou une période libre
 // ---------------------------------------------------------------------------
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+// Par défaut : le mois précédent (celui qu'on déclare), s'il appartient à l'année affichée
+function defaultPeriod(year: number) {
+  const now = new Date();
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return prev.getFullYear() === year ? String(prev.getMonth()) : 'year';
+}
+
 function LedgerExport({ year }: { year: number }) {
-  const [period, setPeriod] = useState<string>('year');
+  const [period, setPeriod] = useState<string>(() => defaultPeriod(year)); // '0'…'11' (mois), 'year' ou 'custom'
   const [from, setFrom] = useState(`${year}-01-01`);
   const [to, setTo] = useState(todayKey());
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => setPeriod('year'), [year]);
+  useEffect(() => setPeriod(defaultPeriod(year)), [year]);
+
+  const now = new Date();
+  const isFuture = (month: number) => year > now.getFullYear() || (year === now.getFullYear() && month > now.getMonth());
 
   const range = (): [string, string] => {
     if (period === 'year') return [`${year}-01-01`, `${year}-12-31`];
     if (period === 'custom') return [from, to];
-    const q = Number(period);
-    const end = new Date(Date.UTC(year, q * 3, 0)).getUTCDate();
-    return [`${year}-${String(q * 3 - 2).padStart(2, '0')}-01`, `${year}-${String(q * 3).padStart(2, '0')}-${end}`];
+    const m = Number(period);
+    const end = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
+    return [`${year}-${pad2(m + 1)}-01`, `${year}-${pad2(m + 1)}-${end}`];
   };
 
   const exportCsv = async () => {
@@ -322,6 +334,13 @@ function LedgerExport({ year }: { year: number }) {
     }
   };
 
+  const chip = (active: boolean) =>
+    `rounded-lg px-2.5 py-1.5 text-sm border disabled:opacity-40 disabled:cursor-not-allowed ${
+      active ? 'bg-emerald-500 border-emerald-500 text-slate-950 font-semibold' : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-emerald-500'
+    }`;
+  const label =
+    period === 'year' ? `l'année ${year}` : period === 'custom' ? 'la période choisie' : `${MONTH_LONG[Number(period)]} ${year}`;
+
   return (
     <section className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
       <div>
@@ -330,19 +349,24 @@ function LedgerExport({ year }: { year: number }) {
           Une ligne par encaissement : date, n° de facture, client, prestation, montant, mode de règlement (CSV, s&apos;ouvre dans Excel ou LibreOffice).
         </p>
       </div>
+      <div className="space-y-2">
+        <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 gap-1.5" role="group" aria-label={`Mois ${year}`}>
+          {MONTH_SHORT.map((m, i) => (
+            <button key={m} type="button" onClick={() => setPeriod(String(i))} disabled={isFuture(i)} aria-pressed={period === String(i)} className={chip(period === String(i))}>
+              {m}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" onClick={() => setPeriod('year')} aria-pressed={period === 'year'} className={chip(period === 'year')}>
+            Année {year}
+          </button>
+          <button type="button" onClick={() => setPeriod('custom')} aria-pressed={period === 'custom'} className={chip(period === 'custom')}>
+            Période libre…
+          </button>
+        </div>
+      </div>
       <div className="flex flex-wrap items-end gap-2">
-        <label className="text-xs text-slate-400 space-y-1">
-          <span className="block">Période</span>
-          <select value={period} onChange={(e) => setPeriod(e.target.value)} className={inputClass}>
-            <option value="year">Année {year}</option>
-            {[1, 2, 3, 4].map((q) => (
-              <option key={q} value={q}>
-                {q === 1 ? '1er' : `${q}e`} trimestre {year}
-              </option>
-            ))}
-            <option value="custom">Période libre…</option>
-          </select>
-        </label>
         {period === 'custom' && (
           <>
             <label className="text-xs text-slate-400 space-y-1">
@@ -360,7 +384,7 @@ function LedgerExport({ year }: { year: number }) {
           disabled={busy}
           className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg px-3 py-2 text-sm flex items-center gap-1.5 disabled:opacity-50"
         >
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Exporter (CSV)
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Exporter {label} (CSV)
         </button>
       </div>
     </section>

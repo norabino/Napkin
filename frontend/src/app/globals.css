@@ -4,6 +4,15 @@
 
 body {
   @apply bg-slate-950 text-slate-100 min-h-screen font-sans;
+  /* Un mot très long (email, lien) passe à la ligne au lieu d'élargir la page */
+  overflow-wrap: break-word;
+}
+
+/* Jamais de défilement horizontal de la page : les tableaux larges défilent dans leur propre cadre
+   (overflow-x-auto). `clip` plutôt que `hidden` pour ne pas casser les barres collantes (sticky). */
+html,
+body {
+  overflow-x: clip;
 }
 
 /* Masquer les flèches (spinners) des inputs de type number */

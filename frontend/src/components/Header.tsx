@@ -78,7 +78,7 @@ export default function Header() {
   if (!user || pathname === '/') return null;
 
   const home = user.role === 'DIETITIAN' ? '/diet-dashboard' : '/journal';
-  // Clara : Tableau de bord, Patients, Recettes, Discussions, Facturation, Chiffre d'affaires.
+  // Clara : Tableau de bord, Patients, menu déroulant « Cabinet » (Recettes, Facturation, Chiffre d'affaires), Discussions.
   // Patient : Journal, menu déroulant « Mon suivi » (Historique, Planning, Recettes, Courses, Progression), Discussions.
   type NavLink = { href: string; label: string; Icon: typeof NotebookText; badge?: number };
   const discussions: NavLink = { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread };
@@ -87,13 +87,14 @@ export default function Header() {
       ? [
           { href: home, label: 'Tableau de bord', Icon: LayoutDashboard },
           { href: '/patients', label: 'Patients', Icon: Users },
-          { href: '/recipes', label: 'Recettes', Icon: ChefHat },
-          discussions,
-          { href: '/billing', label: 'Facturation', Icon: ReceiptEuro },
-          { href: '/revenue', label: 'Chiffre d’affaires', Icon: ChartNoAxesCombined },
         ]
       : [{ href: home, label: 'Journal', Icon: NotebookText }];
-  const trailing: NavLink[] = user.role === 'PATIENT' && !archived ? [discussions] : [];
+  const trailing: NavLink[] = user.role === 'DIETITIAN' || !archived ? [discussions] : [];
+  const dietitianMenu: NavMenuItem[] = [
+    { href: '/recipes', label: 'Recettes', description: 'Vos recettes à partager aux patients', Icon: ChefHat },
+    { href: '/billing', label: 'Facturation', description: 'Factures, tarifs et réglages', Icon: ReceiptEuro },
+    { href: '/revenue', label: 'Chiffre d’affaires', description: 'Encaissements et livre des recettes', Icon: ChartNoAxesCombined },
+  ];
   const patientMenu: NavMenuItem[] = [
     { href: '/history', label: 'Historique', description: 'Vos journaux des jours passés', Icon: History },
     { href: '/planning', label: 'Planning', description: 'Menus de la semaine', Icon: CalendarDays },
@@ -111,12 +112,13 @@ export default function Header() {
         key={href}
         href={href}
         aria-current={active ? 'page' : undefined}
-        className={`relative flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg transition-colors ${
+        title={label}
+        className={`relative flex items-center gap-1.5 text-sm px-2 sm:px-3 py-1.5 rounded-lg transition-colors ${
           active ? 'bg-slate-800 text-slate-100' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
         }`}
       >
         <Icon className="w-4 h-4" />
-        <span className="hidden sm:inline">{label}</span>
+        <span className="hidden md:inline">{label}</span>
         {badge ? (
           <span className="text-[10px] bg-emerald-500 text-slate-950 font-bold rounded-full min-w-4 h-4 px-1 flex items-center justify-center" aria-label={`${badge} message(s) non lu(s)`}>
             {badge}
@@ -146,22 +148,23 @@ export default function Header() {
   };
 
   return (
-    <header ref={headerRef} className="sticky top-0 z-40 bg-slate-900 border-b border-slate-800 px-6 py-4 flex justify-between items-center mb-6">
-      <div className="flex items-center gap-6">
-        <Link href={home} className="font-bold text-lg text-emerald-400">
+    <header ref={headerRef} className="sticky top-0 z-40 bg-slate-900 border-b border-slate-800 px-3 sm:px-6 py-3 sm:py-4 flex justify-between items-center gap-2 mb-6">
+      {/* Étroit : logo masqué (l'accueil reste dans la navigation), libellés des onglets à partir de md, nom à partir de lg */}
+      <div className="flex items-center gap-2 sm:gap-6 min-w-0">
+        <Link href={home} className="hidden sm:inline font-bold text-lg text-emerald-400">
           NutriApp
         </Link>
         {loggedIn && (
-          <nav className="flex items-center gap-1" aria-label="Navigation principale">
+          <nav className="flex items-center gap-0.5 sm:gap-1" aria-label="Navigation principale">
             {links.map(navLink)}
-            {user.role === 'PATIENT' && <NavMenu label="Mon suivi" items={patientMenu} />}
+            {user.role === 'PATIENT' ? <NavMenu label="Mon suivi" items={patientMenu} /> : <NavMenu label="Cabinet" items={dietitianMenu} />}
             {trailing.map(navLink)}
           </nav>
         )}
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="text-right hidden sm:block">
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="text-right hidden lg:block">
           <p className="text-sm font-bold text-slate-100">
             {user.firstName} {user.lastName}
           </p>

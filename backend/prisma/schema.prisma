@@ -153,6 +153,8 @@ model User {
   recipeFeedback          RecipeFeedback[]
   invoices                Invoice[]
   documents               PatientDocument[]
+  rationSheet             RationSheet?
+  rationPlans             RationPlan[]
 
   @@map("users")
 }
@@ -254,10 +256,12 @@ model Message {
   receiverId String
   content    String
   recipeId   String?
+  rationPlanId String? // plan alimentaire envoyé par Clara (« Ration et répartition »)
 
   sender     User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
   receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
   recipe     Recipe?  @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  rationPlan RationPlan? @relation(fields: [rationPlanId], references: [id], onDelete: SetNull)
 
   createdAt  DateTime @default(now())
   readAt     DateTime? // lu par le destinataire
@@ -599,4 +603,53 @@ model PatientDocument {
 
   @@index([patientId])
   @@map("patient_documents")
+}
+
+// « Ration et répartition » (outil de Clara, fiche patient) : tableau propre à chaque patient.
+// Les colonnes et les lignes sont enregistrées ; les grammages ne le sont pas (calcul ponctuel),
+// sauf quand Clara enregistre une répartition (RationPlan).
+model RationSheet {
+  patientId String      @id
+  nutrients String[]    // colonnes de nutriments, dans l'ordre (clés de src/ration.ts)
+  meals     String[]    // colonnes repas, dans l'ordre (« Petit-déjeuner »…)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  patient   User        @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  rows      RationRow[]
+
+  @@map("ration_sheets")
+}
+
+model RationRow {
+  id         String      @id @default(uuid())
+  patientId  String
+  name       String
+  ciqualCode String      // fiche CIQUAL (foods.barcode = "CIQUAL-<code>") qui fournit les valeurs pour 100 g
+  // Aliments de départ : valeurs pour 100 g validées par Clara (protides, lipides, glucides, calcium, fer, fibres),
+  // prioritaires sur la fiche CIQUAL ; null pour un aliment ajouté depuis CIQUAL
+  reference  Json?
+  position   Int
+  createdAt  DateTime    @default(now())
+
+  sheet      RationSheet @relation(fields: [patientId], references: [patientId], onDelete: Cascade)
+
+  @@index([patientId, position])
+  @@map("ration_rows")
+}
+
+// Répartition enregistrée par Clara : calcul figé (colonnes, lignes, repas, totaux, objectifs du moment), PDF généré à la volée.
+// Envoyée au patient par message (sentAt) : il la retrouve dans son journal.
+model RationPlan {
+  id        String    @id @default(uuid())
+  patientId String
+  data      Json
+  createdAt DateTime  @default(now())
+  sentAt    DateTime?
+
+  patient   User      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  messages  Message[]
+
+  @@index([patientId, createdAt])
+  @@map("ration_plans")
 }

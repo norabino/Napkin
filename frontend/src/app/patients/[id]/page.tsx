@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Archive, ArrowLeft, CalendarDays, Check, Gauge, Loader2, MessagesSquare, NotebookPen, Paperclip, Pencil, ReceiptEuro, Save, Scale, SlidersHorizontal, StickyNote, Tags, Trash2, Utensils, X, type LucideIcon } from 'lucide-react';
+import { Archive, ArrowLeft, Calculator, CalendarDays, Check, Gauge, Loader2, MessagesSquare, NotebookPen, Paperclip, Pencil, ReceiptEuro, Save, Scale, SlidersHorizontal, StickyNote, Tags, Trash2, Utensils, X, type LucideIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import {
@@ -117,21 +117,30 @@ export default function PatientPage() {
               </ul>
             )}
           </div>
-          {!archivedAt && (
+          <div className="self-start flex flex-col gap-2">
+            {!archivedAt && (
+              <Link
+                href={`/messages?with=${patient.id}`}
+                className="text-sm text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 rounded-lg px-3 py-1.5 flex items-center gap-1.5"
+              >
+                <MessagesSquare className="w-4 h-4" /> Discussion
+              </Link>
+            )}
+            {/* Outil de calcul de la ration (archivé : répartitions enregistrées en lecture seule) */}
             <Link
-              href={`/messages?with=${patient.id}`}
-              className="self-start text-sm text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 rounded-lg px-3 py-1.5 flex items-center gap-1.5"
+              href={`/patients/${patient.id}/ration`}
+              className="text-sm text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 rounded-lg px-3 py-1.5 flex items-center gap-1.5"
             >
-              <MessagesSquare className="w-4 h-4" /> Discussion
+              <Calculator className="w-4 h-4" /> Ration et répartition
             </Link>
-          )}
+          </div>
         </div>
       </div>
 
       {archivedAt && (
         <p className="bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-slate-300 flex items-center gap-2">
           <Archive className="w-4 h-4 text-slate-400 flex-shrink-0" />
-          Client archivé le {archivedAt.toLocaleDateString('fr-FR')} : fiche en lecture seule, figée à cette date.
+          Patient archivé le {archivedAt.toLocaleDateString('fr-FR')} : fiche en lecture seule, figée à cette date.
         </p>
       )}
 
@@ -225,7 +234,7 @@ function useTab(): [Tab, (t: Tab) => void] {
   return [tab, setTab];
 }
 
-// Sous-onglets de la fiche (client archivé : Journal, Pesées et Notes en lecture seule, Factures et Documents)
+// Sous-onglets de la fiche (patient archivé : Journal, Pesées et Notes en lecture seule, Factures et Documents)
 function PatientTabs({ tab, onChange, archived }: { tab: Tab; onChange: (t: Tab) => void; archived: boolean }) {
   const shown = TABS.filter((t) => !archived || t.archived);
   const current = shown.some((t) => t.key === tab) ? tab : 'journal';
@@ -514,7 +523,7 @@ function ReminderPostIt({ patientId, initial }: { patientId: string; initial: st
 }
 
 // Fin de prise en charge (avec confirmation) : le patient garde l'application pour un suivi alimentaire
-// sans but médical ; Clara garde une archive en lecture seule (« Clients archivés »)
+// sans but médical ; Clara garde une archive en lecture seule (« Patients archivés »)
 function EndOfCare({ patient, onArchived }: { patient: User; onArchived: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -539,7 +548,7 @@ function EndOfCare({ patient, onArchived }: { patient: User; onArchived: () => v
       <p className="text-sm text-slate-400">
         Le compte n&apos;est pas supprimé : le patient garde son journal, son historique, ses recettes (y compris celles reçues) et son suivi
         spécifique tel qu&apos;il est aujourd&apos;hui. Il perd l&apos;accès aux Discussions, ses rendez-vous à venir sont annulés et le post-it est
-        retiré. Vous gardez une archive en lecture seule dans « Clients archivés ».
+        retiré. Vous gardez une archive en lecture seule dans « Patients archivés ».
       </p>
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">
