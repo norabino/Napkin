@@ -56,7 +56,8 @@ import {
 
 const app = express();
 const httpServer = createServer(app);
-const corsOrigin = process.env.CORS_ORIGIN || '*';
+// Origines autorisées, séparées par des virgules (ex. http://localhost:3000,http://192.168.1.10:3000)
+const corsOrigin = (process.env.CORS_ORIGIN || 'http://localhost:3000').split(',').map((o) => o.trim()).filter(Boolean);
 const io = new Server(httpServer, { cors: { origin: corsOrigin } });
 
 app.disable('x-powered-by');

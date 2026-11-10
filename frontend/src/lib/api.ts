@@ -1,6 +1,14 @@
 import { clearSession, getSession } from './session';
 
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/$/, '');
+// URL de l'API : NEXT_PUBLIC_API_URL si défini, sinon la même machine que la page, port 4000
+// (http://localhost:4000 sur l'ordinateur, http://<ip-du-pc>:4000 depuis un téléphone du réseau local).
+function resolveApiBaseUrl() {
+  const configured = process.env.NEXT_PUBLIC_API_URL;
+  if (configured) return configured.replace(/\/$/, '');
+  if (typeof window !== 'undefined') return `${window.location.protocol}//${window.location.hostname}:4000`;
+  return 'http://localhost:4000';
+}
+const API_BASE_URL = resolveApiBaseUrl();
 
 export const apiUrl = (path: string) => {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;

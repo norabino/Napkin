@@ -1,0 +1,153 @@
+# NutriApp
+
+Plateforme de suivi diététique entre une diététicienne et ses patients : journal alimentaire, objectifs nutritionnels calculés, recettes, messagerie, rendez-vous et facturation.
+
+Un patient s'inscrit, la diététicienne valide son compte en lui attribuant un niveau d'activité physique (NAP), puis le patient tient son journal alimentaire à partir des bases [CIQUAL](https://ciqual.anses.fr/) (ANSES) et [Open Food Facts](https://fr.openfoodfacts.org/).
+
+## Fonctionnalités
+
+**Côté patient**
+- Journal alimentaire par repas (recherche CIQUAL / Open Food Facts, scan de code-barres, produits saisis à la main), hydratation, glycémie, activité physique
+- Objectifs du jour : métabolisme de base (formule de Black) × NAP, répartition protéines / glucides / lipides, fibres, nutriments suivis selon le profil
+- Historique, pesées à domicile, recettes (personnelles ou reçues de la diététicienne, avec avis), planning de la semaine, liste de courses
+- Messagerie en temps réel, rendez-vous, plans alimentaires reçus, factures réglées, dépôt de documents (ordonnances…)
+- Paramètres : email, mot de passe, couleurs du thème, suppression du compte (RGPD)
+
+**Côté diététicienne**
+- Validation des inscriptions, fiche patient (objectifs, pesées cabinet avec import Renpho CSV, étiquettes de suivi, notes privées, archivage)
+- Tableau « Ration et répartition » par patient avec export PDF et envoi au patient
+- Recettes partagées et suivi des recettes non aimées
+- Agenda des rendez-vous
+- Facturation (micro-entreprise) : numérotation chronologique sans trou, factures PDF envoyées par email au paiement, chiffre d'affaires par trimestre, livre des recettes exportable en CSV
+
+## Stack
+
+| Partie | Technologies |
+| --- | --- |
+| Backend | Node.js 20, Express 5, TypeScript (`tsx`), Prisma 5, PostgreSQL 16, Socket.IO, pdfkit, nodemailer |
+| Frontend | Next.js 14 (App Router), React 18, Tailwind CSS, lucide-react, socket.io-client |
+| Aperçu mobile | Expo (Expo Go) + WebView |
+| Infra de dev | Docker Compose, Mailpit (boîte mail de test) |
+
+## Démarrage
+
+Prérequis : Docker et Docker Compose, `make`. Pour l'aperçu mobile : Node.js ≥ 22 (ou [nvm](https://github.com/nvm-sh/nvm)) et l'application **Expo Go** sur le téléphone.
+
+```bash
+git clone <url-du-depot> nutriapp && cd nutriapp
+
+# 1. Secrets : copier le modèle puis remplacer chaque "change-me"
+cp .env.example .env
+#    openssl rand -hex 24      → POSTGRES_PASSWORD, SEED_PASSWORD
+#    openssl rand -base64 48   → JWT_SECRET (32 caractères minimum)
+
+# 2. Lancer la stack (les migrations sont appliquées au démarrage du backend)
+make up
+
+# 3. Importer la base CIQUAL puis créer les comptes de démonstration
+make db-import
+make db-seed
+```
+
+| Service | Adresse |
+| --- | --- |
+| Application | http://localhost:3000 |
+| API | http://localhost:4000 |
+| Boîte mail de test (Mailpit) | http://localhost:8025 |
+
+Comptes de démonstration créés par `make db-seed` (mot de passe : la valeur de `SEED_PASSWORD` du `.env`) :
+- diététicienne : `admin@diet.com`
+- patient : `patient@test.com`
+
+## Commandes
+
+| Commande | Effet |
+| --- | --- |
+| `make up` | Construit et démarre PostgreSQL, le backend, le frontend et Mailpit |
+| `make down` | Arrête les conteneurs |
+| `make db-import` | Importe la table de composition CIQUAL |
+| `make db-seed` | Crée les comptes de démonstration |
+| `make db-translate` | Réapplique les noms français CIQUAL |
+| `make typecheck` | Vérifie les types (backend en mode strict, frontend) |
+| `make mobile` | Aperçu sur téléphone via un QR code dans le terminal (voir plus bas) |
+| `make theme` | Éditeur de couleurs du thème (http://127.0.0.1:5050) |
+| `make fclean` | Arrête tout et **supprime la base de données** et les `node_modules` |
+| `make re` | `fclean` puis réinstallation complète |
+
+Le code est copié dans les images Docker : après une modification, `docker compose up --build -d backend` (ou `frontend`).
+
+## Aperçu sur téléphone
+
+```bash
+make mobile
+```
+
+La commande démarre la stack, autorise temporairement l'adresse locale du PC dans le CORS du backend, puis lance Expo, qui affiche un QR code dans le terminal. Il faut scanner ce QR code avec Expo Go (Android) ou l'appareil photo (iOS) : la petite application de `mobile/` affiche alors le site dans une WebView.
+
+- Le téléphone doit être sur le **même réseau Wi-Fi** que l'ordinateur. Le pare-feu du PC doit laisser passer les ports 3000, 4000 et 8081.
+- L'IP locale est détectée automatiquement. Pour la forcer : `make mobile IP=192.168.1.42`.
+- Le site est servi en HTTP sur le réseau local : le scan de code-barres par la caméra (qui exige HTTPS) n'y est pas disponible.
+- `make up` remet le CORS défini dans le `.env`.
+
+## Configuration
+
+Toute la configuration passe par le fichier `.env` à la racine. Il n'est **jamais versionné** ; le modèle est `.env.example`.
+
+| Variable | Rôle |
+| --- | --- |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Base PostgreSQL |
+| `JWT_SECRET` | Signature des sessions. Obligatoire, 32 caractères minimum : le backend refuse de démarrer sans |
+| `CORS_ORIGIN` | Origines autorisées à appeler l'API, séparées par des virgules |
+| `SEED_PASSWORD` | Mot de passe des comptes de démonstration |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Envoi des factures par email (Mailpit par défaut). Sans `SMTP_HOST`, aucun email ne part |
+| `NEXT_PUBLIC_API_URL` | URL de l'API vue par le navigateur. Vide = même machine que la page, port 4000 |
+
+Pour lancer le backend hors Docker, `backend/.env` doit fournir `DATABASE_URL`, `JWT_SECRET` et `SEED_PASSWORD`.
+
+## Structure
+
+```
+backend/
+  src/server.ts       routes Express et Socket.IO
+  src/auth.ts         authentification, rôles
+  src/token.ts        jetons JWT (HS256)
+  src/nutrition.ts    métabolisme de base, objectifs, macros
+  src/billing.ts      numérotation des factures, chiffre d'affaires, CSV
+  src/ration.ts       ration et répartition (calcul, PDF)
+  prisma/             schéma et migrations
+  importCiqual.ts     import de la base CIQUAL
+  seed.ts             comptes de démonstration
+frontend/
+  src/app/            pages (App Router)
+  src/components/     composants
+  src/lib/            client API, session, socket, thème, types
+mobile/               aperçu Expo (WebView)
+theme-editor/         éditeur de couleurs du thème
+```
+
+## Migrations de base de données
+
+Prisma tourne dans le conteneur backend :
+
+```bash
+# après avoir modifié backend/prisma/schema.prisma
+docker compose cp backend/prisma/schema.prisma backend:/app/prisma/schema.prisma
+docker compose exec backend npx prisma migrate dev --create-only --name <nom>
+docker compose cp backend:/app/prisma/migrations/<dossier> backend/prisma/migrations/
+docker compose up --build -d backend
+```
+
+## Sécurité
+
+- Mots de passe hachés avec bcrypt. Sessions en JWT HS256 signées avec un secret obligatoire.
+- Toutes les routes métier exigent une session. Chaque accès à une donnée vérifie qu'elle appartient bien à l'utilisateur.
+- Connexion, inscription et vérifications de mot de passe limitées par IP.
+- Fichiers envoyés (photos, documents) contrôlés sur leur type et leur contenu réel. Ils ne sont jamais renvoyés dans les réponses JSON.
+- Les factures émises sont rendues non modifiables par un trigger SQL.
+- PostgreSQL et Mailpit n'écoutent que sur la machine locale.
+
+La configuration Docker fournie est une configuration de **développement** (frontend en `next dev`, pas de HTTPS). Une mise en production demande un build Next.js (`next build && next start`), un reverse proxy HTTPS, un vrai serveur SMTP et des secrets propres à l'environnement.
+
+## Données
+
+Les valeurs nutritionnelles proviennent de la table CIQUAL de l'ANSES et d'Open Food Facts (licence ODbL).

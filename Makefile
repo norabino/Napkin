@@ -1,4 +1,4 @@
-.PHONY: all up down clean fclean re install db-import db-seed db-translate typecheck theme
+.PHONY: all up down clean fclean re install db-import db-seed db-translate typecheck theme mobile
 
 all: up
 
@@ -47,3 +47,19 @@ typecheck:
 # Éditeur de couleurs du thème (http://127.0.0.1:5050), recharge le front à chaud
 theme:
 	python3 theme-editor/theme_editor.py
+
+# Aperçu sur téléphone (Expo Go) : QR code dans le terminal, téléphone sur le même Wi-Fi que le PC.
+# Le site reste servi par Docker ; l'appli Expo (mobile/) l'affiche dans une WebView.
+# IP détectée automatiquement, surcharge possible : make mobile IP=192.168.1.42
+IP ?= $(shell ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($$i=="src") {print $$(i+1); exit}}')
+mobile:
+	@test -n "$(IP)" || (echo "IP locale introuvable : make mobile IP=<ip-du-pc>" && exit 1)
+	docker compose up -d
+	@# Autorise temporairement le site vu depuis le téléphone (make up revient au CORS du .env)
+	CORS_ORIGIN="http://localhost:3000,http://$(IP):3000" docker compose up -d backend
+	@echo "📱 Site : http://$(IP):3000 — scannez le QR code avec Expo Go (Android) ou l'appareil photo (iOS)"
+	@# Expo demande Node >= 22 (version dans mobile/.nvmrc, installée par nvm si besoin)
+	cd mobile && if [ -s "$${NVM_DIR:-$$HOME/.nvm}/nvm.sh" ]; then . "$${NVM_DIR:-$$HOME/.nvm}/nvm.sh" && nvm install >/dev/null && nvm use >/dev/null; fi; \
+		node -e 'process.exit(Number(process.versions.node.split(".")[0] < 22))' || { echo "Node >= 22 requis pour Expo (nvm install 22)"; exit 1; }; \
+		test -d node_modules || npm install; \
+		EXPO_PUBLIC_SITE_URL=http://$(IP):3000 npx expo start --lan --clear
