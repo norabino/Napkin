@@ -4,22 +4,24 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode, typ
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ChefHat, Coffee, Cookie, Loader2, Plus, Search, SearchX, Send, Tag, UserRound, UtensilsCrossed, X, type LucideIcon } from 'lucide-react';
+import { ChefHat, Loader2, Plus, Search, SearchX, UtensilsCrossed, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { matchesSearch, normalizeSearch, useDebounced } from '@/lib/search';
-import { RECIPE_CATEGORY_LABELS, RECIPE_TAGS, RECIPE_TAG_LABELS, recipeTotals, type Recipe, type RecipeCategory, type RecipeTag } from '@/lib/types';
+import { normalizeSearch, useDebounced } from '@/lib/search';
+import { RECIPE_CATEGORY_LABELS, RECIPE_TAGS, RECIPE_TAG_LABELS, recipeTotals, type Recipe } from '@/lib/types';
 import RecipePhoto from '@/components/RecipePhoto';
 import Empty from '@/components/Empty';
 import RecipeCarousel, { useWebGL2 } from '@/components/RecipeCarousel';
+import { ActiveRecipeFilters, EMPTY_FILTERS, RecipeFilterButton, activeFilterCount, matchesRecipe, type RecipeFilterState } from '@/components/RecipeFilters';
 
 // Onglet Recettes.
 // - Clara : ses recettes, à partager aux patients depuis l'onglet Discussions ; vignettes, un clic ouvre la vue détaillée /recipes/[id] ;
 // - patient : ses recettes et celles apprises de Clara, en galerie circulaire plein écran (RecipeCarousel ;
-//   vignettes si le navigateur n'a pas WebGL2), filtrables par origine.
+//   vignettes si le navigateur n'a pas WebGL2).
 // ?recipe=<id> (patient) : la galerie s'ouvre centrée sur cette recette (redirection après « Apprendre la recette »).
-// Filtres : recherche par nom (sans accents ni casse, appliquée après un court délai : la galerie est remontée
-// à chaque changement de filtre), catégorie (une seule) et étiquettes (la recette doit les avoir toutes).
+// Recherche par nom (sans accents ni casse, appliquée après un court délai : la galerie est remontée à chaque
+// changement de filtre) + bouton « Filtres » (components/RecipeFilters : origine pour le patient, catégorie,
+// saisons, atouts nutritionnels, régime), les filtres actifs s'affichent en pastilles retirables.
 export default function RecipesPage() {
   return (
     <Suspense
@@ -39,8 +41,7 @@ function Recipes() {
   const params = useSearchParams();
   const { session, ready } = useSession();
   const [recipes, setRecipes] = useState<Recipe[] | null>(null);
-  const [category, setCategory] = useState<Filter>('ALL');
-  const [tags, setTags] = useState<RecipeTag[]>([]);
+  const [filters, setFilters] = useState<Omit<RecipeFilterState, 'query'>>(EMPTY_FILTERS);
   const [search, setSearch] = useState('');
   const query = useDebounced(normalizeSearch(search));
   const isDietitian = session?.user.role === 'DIETITIAN';
@@ -63,7 +64,8 @@ function Recipes() {
   }, [session?.user.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const meId = session?.user.id;
-  const filter = { category, tags, query };
+  const filter: RecipeFilterState = { ...filters, query };
+  const setFilter = ({ query: _q, ...f }: RecipeFilterState) => setFilters(f);
 
   if (!recipes || !session) {
     return (
@@ -94,10 +96,9 @@ function Recipes() {
         meId={meId}
         focusId={params.get('recipe')}
         filter={filter}
+        onFilter={setFilter}
         search={search}
         onSearch={setSearch}
-        onCategory={setCategory}
-        onTags={setTags}
         webgl={webgl}
       >
         {heading}
@@ -108,19 +109,20 @@ function Recipes() {
   return (
     <div className="max-w-5xl mx-auto px-4 pb-10 space-y-5">
       {heading}
-      <SearchBox value={search} onChange={setSearch} />
-      <FilterBar recipes={recipes} value={category} onChange={setCategory} />
-      <TagFilterBar recipes={recipes} value={tags} onChange={setTags} />
+      <div className="space-y-2">
+        <Toolbar search={search} onSearch={setSearch}>
+          <RecipeFilterButton recipes={recipes} value={filter} onChange={setFilter} />
+        </Toolbar>
+        <ActiveRecipeFilters value={filter} onChange={setFilter} />
+      </div>
       <p className="text-sm text-slate-400">
         Touchez une recette pour la voir en détail. Partagez-la depuis l&apos;onglet Discussions (bouton toque sous le fil) : le patient la retrouve dans
         ses recettes.
       </p>
-      <RecipeGrid recipes={recipes} filter={filter} empty="Aucune recette pour le moment" />
+      <RecipeGrid recipes={recipes} filter={filter} empty="Aucune recette pour le moment" onFilter={setFilter} />
     </div>
   );
 }
-
-type Origin = 'ALL' | 'CLARA' | 'MINE';
 
 // Patient : la galerie occupe toute la largeur et le reste de la hauteur de l'écran ; elle est remontée à
 // chaque filtre pour repartir de la recette du milieu (ou de la recette demandée par ?recipe=)
@@ -129,51 +131,39 @@ function PatientRecipes({
   meId,
   focusId,
   filter,
+  onFilter,
   search,
   onSearch,
-  onCategory,
-  onTags,
   webgl,
   children,
 }: {
   recipes: Recipe[];
   meId: string;
   focusId: string | null;
-  filter: Filters;
+  filter: RecipeFilterState;
+  onFilter: (f: RecipeFilterState) => void;
   search: string;
   onSearch: (search: string) => void;
-  onCategory: (f: Filter) => void;
-  onTags: (tags: RecipeTag[]) => void;
   webgl: boolean | null;
   children: ReactNode;
 }) {
-  const [origin, setOrigin] = useState<Origin>('ALL');
   const ref = useRef<HTMLDivElement>(null);
   const height = useFillHeight(ref);
-  const mine = recipes.filter((r) => r.creatorId === meId);
-  const fromClara = recipes.filter((r) => r.creatorId !== meId);
-  const byOrigin = origin === 'ALL' ? recipes : origin === 'MINE' ? mine : fromClara;
-  const shown = byOrigin.filter((r) => matches(r, filter));
-  const label = origin === 'MINE' ? 'Mes recettes' : origin === 'CLARA' ? 'Recettes envoyées par Clara' : 'Recettes';
+  const shown = recipes.filter((r) => matchesRecipe(r, filter, meId));
+  const label = filter.origin === 'MINE' ? 'Mes recettes' : filter.origin === 'CLARA' ? 'Recettes envoyées par Clara' : 'Recettes';
 
   let body: ReactNode;
-  if (byOrigin.length === 0) {
-    const title =
-      origin === 'MINE'
-        ? 'Vous n’avez pas encore créé de recette'
-        : origin === 'CLARA'
-          ? 'Aucune recette de Clara pour le moment : « Apprendre la recette » dans les Discussions l’ajoute ici'
-          : 'Aucune recette pour le moment';
-    body = <Empty icon={ChefHat} title={title} compact />;
+  if (recipes.length === 0) {
+    body = <Empty icon={ChefHat} title="Aucune recette pour le moment : « Apprendre la recette » dans les Discussions ajoute ici celles de Clara" compact />;
   } else if (shown.length === 0) {
-    body = <NoMatch filter={filter} />;
+    body = <NoMatch filter={filter} onReset={() => onFilter({ ...filter, ...EMPTY_FILTERS })} />;
   } else if (webgl === false) {
-    body = <RecipeGrid recipes={byOrigin} filter={filter} empty="" />;
+    body = <RecipeGrid recipes={recipes} filter={filter} meId={meId} empty="" onFilter={onFilter} />;
   } else if (webgl) {
     body = (
       <div className="h-full w-screen ml-[calc(50%-50vw)]">
         <RecipeCarousel
-          key={`${origin}-${filter.category}-${filter.tags.join(',')}-${filter.query}`}
+          key={`${filter.origin}-${filter.category}-${filter.tags.join(',')}-${filter.query}`}
           recipes={shown}
           meId={meId}
           focusId={focusId}
@@ -187,20 +177,12 @@ function PatientRecipes({
     <div ref={ref} style={height ? { height } : undefined} className="flex flex-col">
       <div className="px-4 pb-2 space-y-3">
         {children}
-        <SearchBox value={search} onChange={onSearch} />
-        <PillGroup<Origin>
-          label="Filtrer par origine"
-          value={origin}
-          onChange={setOrigin}
-          options={[
-            { value: 'ALL', label: 'Toutes', Icon: ChefHat, count: recipes.length },
-            { value: 'CLARA', label: 'Envoyées par Clara', Icon: Send, count: fromClara.length },
-            { value: 'MINE', label: 'Mes recettes', Icon: UserRound, count: mine.length },
-          ]}
-        />
-        {/* « Toutes » une seule fois à l'écran : la 2e rangée dit « Toutes catégories » */}
-        <FilterBar recipes={byOrigin} value={filter.category} onChange={onCategory} allLabel="Toutes catégories" />
-        <TagFilterBar recipes={byOrigin} value={filter.tags} onChange={onTags} />
+        <div className="space-y-2">
+          <Toolbar search={search} onSearch={onSearch}>
+            <RecipeFilterButton recipes={recipes} value={filter} onChange={onFilter} meId={meId} />
+          </Toolbar>
+          <ActiveRecipeFilters value={filter} onChange={onFilter} />
+        </div>
       </div>
       <div className={`min-h-0 flex-1 ${webgl === false ? 'overflow-y-auto px-4 pb-6' : ''}`}>{body}</div>
     </div>
@@ -224,16 +206,21 @@ function useFillHeight(ref: RefObject<HTMLElement>) {
   return height;
 }
 
-type Filter = 'ALL' | RecipeCategory;
-// query : saisie normalisée (normalizeSearch)
-type Filters = { category: Filter; tags: RecipeTag[]; query: string };
-
-const matches = (r: Recipe, { category, tags, query }: Filters) =>
-  (category === 'ALL' || r.category === category) && tags.every((t) => r.tags.includes(t)) && matchesSearch(r.name, query);
+// Recherche + bouton « Filtres » sur une ligne
+function Toolbar({ search, onSearch, children }: { search: string; onSearch: (v: string) => void; children: ReactNode }) {
+  return (
+    <div className="flex items-stretch gap-2 max-w-xl">
+      <div className="min-w-0 flex-1">
+        <SearchBox value={search} onChange={onSearch} />
+      </div>
+      {children}
+    </div>
+  );
+}
 
 function SearchBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <div className="relative max-w-md">
+    <div className="relative">
       <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden />
       <input
         type="text"
@@ -252,112 +239,38 @@ function SearchBox({ value, onChange }: { value: string; onChange: (v: string) =
   );
 }
 
-// Aucun résultat : la recherche, ou les pastilles
-function NoMatch({ filter }: { filter: Filters }) {
+// Aucun résultat : la recherche, ou les filtres (avec un raccourci pour les retirer)
+function NoMatch({ filter, onReset }: { filter: RecipeFilterState; onReset: () => void }) {
+  const action = activeFilterCount(filter) > 0 && (
+    <button onClick={onReset} className="text-sm font-medium text-emerald-400 hover:text-emerald-300">
+      Retirer les filtres
+    </button>
+  );
   return filter.query ? (
-    <Empty icon={SearchX} title="Aucune recette ne correspond à votre recherche" compact>
+    <Empty icon={SearchX} title="Aucune recette ne correspond à votre recherche" action={action} compact>
       Vérifiez l&apos;orthographe ou retirez des filtres.
     </Empty>
   ) : (
-    <Empty icon={UtensilsCrossed} title="Aucune recette ne correspond à ces filtres" compact />
+    <Empty icon={UtensilsCrossed} title="Aucune recette ne correspond à ces filtres" action={action} compact />
   );
 }
 
-const FILTERS: { value: Filter; label: string; Icon: LucideIcon }[] = [
-  { value: 'ALL', label: 'Toutes', Icon: ChefHat },
-  { value: 'BREAKFAST', label: 'Petit-déjeuner', Icon: Coffee },
-  { value: 'SNACK', label: 'Collations', Icon: Cookie },
-  { value: 'MEAL', label: 'Repas', Icon: UtensilsCrossed },
-];
-
-// Pastilles de filtre par catégorie, avec le nombre de recettes de chacune
-function FilterBar({ recipes, value, onChange, allLabel }: { recipes: Recipe[]; value: Filter; onChange: (f: Filter) => void; allLabel?: string }) {
-  return (
-    <PillGroup
-      label="Filtrer par catégorie"
-      value={value}
-      onChange={onChange}
-      options={FILTERS.map((f) => ({
-        ...f,
-        label: f.value === 'ALL' && allLabel ? allLabel : f.label,
-        count: f.value === 'ALL' ? recipes.length : recipes.filter((r) => r.category === f.value).length,
-      }))}
-    />
-  );
-}
-
-function PillGroup<T extends string>({
-  label,
-  value,
-  onChange,
-  options,
+function RecipeGrid({
+  recipes,
+  filter,
+  meId,
+  empty,
+  onFilter,
 }: {
-  label: string;
-  value: T;
-  onChange: (v: T) => void;
-  options: { value: T; label: string; Icon: LucideIcon; count: number }[];
+  recipes: Recipe[];
+  filter: RecipeFilterState;
+  meId?: string;
+  empty: string;
+  onFilter: (f: RecipeFilterState) => void;
 }) {
-  return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
-      {options.map(({ value: v, label, Icon, count }) => {
-        const active = value === v;
-        return (
-          <button
-            key={v}
-            onClick={() => onChange(v)}
-            aria-pressed={active}
-            className={`text-sm rounded-full px-3.5 py-1.5 border flex items-center gap-1.5 transition-colors ${
-              active
-                ? 'bg-emerald-500 text-slate-950 border-emerald-500 font-semibold'
-                : 'border-slate-700 text-slate-300 hover:border-emerald-500/50 hover:text-slate-100'
-            }`}
-          >
-            <Icon className="w-4 h-4" /> {label}
-            <span className={`text-xs ${active ? 'text-slate-950/70' : 'text-slate-500'}`}>{count}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// Pastilles des étiquettes présentes dans les recettes (plusieurs à la fois : la recette doit toutes les avoir)
-function TagFilterBar({ recipes, value, onChange }: { recipes: Recipe[]; value: RecipeTag[]; onChange: (tags: RecipeTag[]) => void }) {
-  const used = RECIPE_TAGS.filter((t) => value.includes(t) || recipes.some((r) => r.tags.includes(t)));
-  if (used.length === 0) return null;
-  const toggle = (t: RecipeTag) => onChange(value.includes(t) ? value.filter((x) => x !== t) : [...value, t]);
-  return (
-    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrer par étiquette">
-      <Tag className="w-4 h-4 text-slate-500 mr-0.5" aria-hidden />
-      {used.map((t) => {
-        const active = value.includes(t);
-        const count = recipes.filter((r) => r.tags.includes(t)).length;
-        return (
-          <button
-            key={t}
-            onClick={() => toggle(t)}
-            aria-pressed={active}
-            className={`text-xs rounded-full px-2.5 py-1 border transition-colors ${
-              active ? 'bg-sky-500/20 border-sky-500/50 text-sky-200 font-semibold' : 'border-slate-700 text-slate-400 hover:border-sky-500/50 hover:text-slate-200'
-            }`}
-          >
-            {RECIPE_TAG_LABELS[t]} <span className="opacity-70">{count}</span>
-          </button>
-        );
-      })}
-      {value.length > 0 && (
-        <button onClick={() => onChange([])} className="text-xs text-slate-400 hover:text-slate-200 inline-flex items-center gap-0.5 ml-1">
-          <X className="w-3.5 h-3.5" /> Effacer
-        </button>
-      )}
-    </div>
-  );
-}
-
-function RecipeGrid({ recipes, filter, empty }: { recipes: Recipe[]; filter: Filters; empty: string }) {
   if (recipes.length === 0) return <Empty icon={ChefHat} title={empty} compact />;
-  const shown = recipes.filter((r) => matches(r, filter));
-  if (shown.length === 0) return <NoMatch filter={filter} />;
+  const shown = recipes.filter((r) => matchesRecipe(r, filter, meId));
+  if (shown.length === 0) return <NoMatch filter={filter} onReset={() => onFilter({ ...filter, ...EMPTY_FILTERS })} />;
   return (
     <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
       {shown.map((r) => (
