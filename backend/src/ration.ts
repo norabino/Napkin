@@ -41,7 +41,7 @@ export const DEFAULT_MEALS = ['Petit-déjeuner', 'Déjeuner', 'Goûter', 'Dîner
 
 // Table de composition simplifiée de Clara (MAJ novembre 2024, avec Mmes Baches et Mailloles), valeurs pour 100 g.
 // Chaque aliment est rattaché à une fiche CIQUAL qui fournit les colonnes ajoutées (sel, AGS…) ;
-// les six valeurs ci-dessous restent prioritaires. Rattachement à valider avec Clara (CLAUDE.md).
+// les six valeurs ci-dessous restent prioritaires. Rattachement à valider avec Clara.
 type Reference = Partial<Record<RationColumn, number>>;
 const ref = (proteins: number, fats: number, carbs: number, calcium: number, iron: number, fiber: number): Reference => ({
   proteins,

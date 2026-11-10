@@ -2,7 +2,7 @@ import type { Invoice, PaymentMethod, Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 
 // ---------------------------------------------------------------------------
-// Facturation de Clara (micro-entreprise) : règles dans CLAUDE.md, section « Facturation ».
+// Facturation de Clara (micro-entreprise) : numérotation, chiffre d'affaires, livre des recettes.
 // Montants en centimes. Une facture émise est figée (trigger SQL invoices_immutable).
 // ---------------------------------------------------------------------------
 

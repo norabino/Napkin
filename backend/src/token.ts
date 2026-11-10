@@ -8,21 +8,15 @@ export interface TokenPayload {
   exp: number;
 }
 
-const DEV_FALLBACK_SECRET = 'dev-only-secret-change-me';
 const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 jours
 
-function getSecret(): string {
-  const secret = process.env.JWT_SECRET;
-  if (secret) return secret;
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('JWT_SECRET doit être défini en production.');
-  }
-  return DEV_FALLBACK_SECRET;
+// Secret obligatoire (fichier .env) : pas de valeur par défaut, sinon n'importe qui
+// connaissant le code source pourrait forger des tokens.
+const SECRET = process.env.JWT_SECRET ?? '';
+if (SECRET.length < 32) {
+  throw new Error('JWT_SECRET manquant ou trop court (32 caractères min.) : définissez-le dans le .env.');
 }
-
-if (!process.env.JWT_SECRET && process.env.NODE_ENV !== 'production') {
-  console.warn('⚠️  JWT_SECRET non défini : utilisation d\'un secret de développement.');
-}
+const getSecret = () => SECRET;
 
 const b64url = (input: Buffer | string) => Buffer.from(input).toString('base64url');
 

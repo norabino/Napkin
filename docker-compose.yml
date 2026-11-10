@@ -1,18 +1,20 @@
+# Les secrets viennent du fichier .env à la racine (non versionné) : cp .env.example .env
 services:
   postgres:
     image: postgres:16-alpine
     container_name: appli_postgres
     restart: always
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword
-      POSTGRES_DB: appli_db
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:-appli_db}
+    # Exposé seulement sur la machine locale (pas sur le réseau)
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d appli_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -27,11 +29,11 @@ services:
         condition: service_healthy
     environment:
       PORT: 4000
-      DATABASE_URL: postgresql://postgres:postgrespassword@postgres:5432/appli_db?schema=public
-      # Secret de signature des tokens : surcharger via un fichier .env à la racine (JWT_SECRET=...)
-      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-appli_db}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans .env}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
       # Emails (factures au patient, PDF joint). Par défaut : Mailpit (dev), interface sur http://localhost:8025.
-      # En production, surcharger dans le .env racine (SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, SMTP_FROM).
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_SECURE: ${SMTP_SECURE:-false}
@@ -47,8 +49,8 @@ services:
     container_name: appli_mailpit
     restart: always
     ports:
-      - "8025:8025"
-      - "1025:1025"
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
 
   frontend:
     build:
@@ -58,7 +60,7 @@ services:
     depends_on:
       - backend
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
     ports:
       - "3000:3000"
 

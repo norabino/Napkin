@@ -59,7 +59,45 @@ const httpServer = createServer(app);
 const corsOrigin = process.env.CORS_ORIGIN || '*';
 const io = new Server(httpServer, { cors: { origin: corsOrigin } });
 
+app.disable('x-powered-by');
 app.use(cors({ origin: corsOrigin }));
+// En-têtes de sécurité de base (API JSON : rien à afficher en iframe ni à interpréter comme script)
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+  next();
+});
+
+// Limitation des tentatives (connexion, inscription, vérification du mot de passe) : fenêtre glissante
+// en mémoire par IP + clé, suffisante pour un seul processus backend.
+function rateLimit(name: string, max: number, windowMs: number) {
+  const hits = new Map<string, number[]>();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, list] of hits) {
+      const kept = list.filter((t) => now - t < windowMs);
+      if (kept.length) hits.set(k, kept);
+      else hits.delete(k);
+    }
+  }, windowMs).unref();
+  return (req: Request, res: Response, next: NextFunction) => {
+    const key = `${name}:${req.ip}`;
+    const now = Date.now();
+    const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+    if (list.length >= max) {
+      res.setHeader('Retry-After', String(Math.ceil((list[0]! + windowMs - now) / 1000)));
+      return res.status(429).json({ error: 'Trop de tentatives, réessayez dans quelques minutes.' });
+    }
+    list.push(now);
+    hits.set(key, list);
+    next();
+  };
+}
+const loginLimiter = rateLimit('login', 10, 15 * 60 * 1000);
+const registerLimiter = rateLimit('register', 5, 60 * 60 * 1000);
+const passwordCheckLimiter = rateLimit('password', 10, 15 * 60 * 1000);
 // Documents du patient (ordonnance en PDF ou photo, ≤ 5 Mo) : data URL plus lourde que le reste de l'API
 app.use('/api/me/documents', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '1mb' })); // photo de profil en base64 à l'inscription
@@ -240,7 +278,7 @@ app.get('/api/health', (_req, res) => {
 // ---------------------------------------------------------------------------
 // Authentification
 // ---------------------------------------------------------------------------
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', registerLimiter, async (req, res) => {
   const { email, password, firstName, lastName, age, weight, height, sex, photo } = req.body ?? {};
 
   if (!email || !password || !firstName || !lastName || !age || !weight || !height || !sex) {
@@ -305,7 +343,7 @@ app.post('/api/auth/register', async (req, res) => {
   return res.status(201).json({ message: 'Compte créé avec succès', user, token: signToken(user.id, user.role) });
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', loginLimiter, async (req, res) => {
   const { email, password } = req.body ?? {};
   if (!email || !password) {
     return res.status(400).json({ error: 'Email et mot de passe requis.' });
@@ -355,7 +393,7 @@ async function checkPassword(userId: string, password: unknown) {
   return Boolean(user && (await bcrypt.compare(password, user.passwordHash)));
 }
 
-app.put('/api/auth/me/email', requireAuth(), async (req, res) => {
+app.put('/api/auth/me/email', passwordCheckLimiter, requireAuth(), async (req, res) => {
   const me = currentUser(req);
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   if (!ACCOUNT_EMAIL_RE.test(email) || email.length > 254) return res.status(400).json({ error: 'Adresse email invalide.', field: 'email' });
@@ -373,7 +411,7 @@ app.put('/api/auth/me/email', requireAuth(), async (req, res) => {
 });
 
 // Mot de passe : l'actuel est demandé ; même règle qu'à l'inscription (8 caractères minimum)
-app.put('/api/auth/me/password', requireAuth(), async (req, res) => {
+app.put('/api/auth/me/password', passwordCheckLimiter, requireAuth(), async (req, res) => {
   const me = currentUser(req);
   const next = req.body?.newPassword;
   if (!(await checkPassword(me.id, req.body?.currentPassword))) return res.status(400).json({ error: 'Mot de passe actuel incorrect.', field: 'currentPassword' });
@@ -408,7 +446,7 @@ app.put('/api/auth/me/theme', requireAuth(), async (req, res) => {
 // documents, notes de Clara, ration…), ainsi que ses produits saisis à la main et les notifications
 // qui le concernent. Seules les factures émises restent (obligation légale de conservation comptable,
 // art. 17.3.b RGPD) : détachées du compte (patientId → NULL), avec le nom et l'email figés dessus.
-app.delete('/api/auth/me', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+app.delete('/api/auth/me', passwordCheckLimiter, requireAuth(), requireRole('PATIENT'), async (req, res) => {
   const me = currentUser(req);
   if (!(await checkPassword(me.id, req.body?.password))) return res.status(400).json({ error: 'Mot de passe incorrect.', field: 'password' });
 
@@ -2136,7 +2174,7 @@ app.put('/api/appointments/:id/objectives', requireAuth(), requireRole('DIETITIA
 });
 
 // ---------------------------------------------------------------------------
-// Facturation (règles : CLAUDE.md, section « Facturation » ; logique : src/billing.ts)
+// Facturation (logique : src/billing.ts)
 // ---------------------------------------------------------------------------
 // Clara voit toutes les factures ; le patient, ses seules factures réglées (y compris archivé).
 // Une facture émise est figée : seuls le paiement (une fois) et l'envoi par email s'y ajoutent.
@@ -2479,7 +2517,7 @@ app.get('/api/documents/:id/file', requireAuth(), async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// « Ration et répartition » (Clara, fiche patient) — règles dans src/ration.ts et CLAUDE.md.
+// « Ration et répartition » (Clara, fiche patient) — règles dans src/ration.ts.
 // Tableau propre à chaque patient (colonnes et lignes enregistrées, grammages non) ;
 // répartitions enregistrées à la demande, PDF à la volée, envoi au patient par message.
 // ---------------------------------------------------------------------------

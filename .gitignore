@@ -17,6 +17,5 @@ dist
 # Outils / IDE
 .windsurf
 .agents
-.claude
 .vscode
 .idea

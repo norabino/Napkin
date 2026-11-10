@@ -2,7 +2,7 @@ import { apiUrl } from './api';
 import { clearSession, getSession } from './session';
 
 // ---------------------------------------------------------------------------
-// Facturation (règles : CLAUDE.md, section « Facturation ») — montants en centimes
+// Facturation — montants en centimes
 // ---------------------------------------------------------------------------
 
 export type PaymentMethod = 'CARD' | 'CHECK' | 'CASH' | 'TRANSFER';

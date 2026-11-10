@@ -4,6 +4,13 @@ import { recomputeProfile } from './src/nutrition';
 
 const prisma = new PrismaClient();
 
+// Mot de passe des comptes de démo : fourni par le .env (SEED_PASSWORD), jamais écrit dans le code
+const SEED_PASSWORD = process.env.SEED_PASSWORD ?? '';
+if (SEED_PASSWORD.length < 8) {
+  console.error('SEED_PASSWORD manquant ou trop court (8 caractères min.) : définissez-le dans le .env.');
+  process.exit(1);
+}
+
 async function main() {
   console.log('--- Nettoyage du cache Open Food Facts ---');
   // On ne supprime que les aliments qui ne sont utilisés ni dans un journal ni dans une recette
@@ -30,7 +37,7 @@ async function main() {
     update: dietData,
     create: {
       email,
-      passwordHash: await bcrypt.hash('password123', 10),
+      passwordHash: await bcrypt.hash(SEED_PASSWORD, 10),
       ...dietData,
       age: 35,
       weight: 65,
@@ -57,7 +64,7 @@ async function main() {
   });
   
   if (!patient) {
-    const passwordHash = await bcrypt.hash('password123', 10);
+    const passwordHash = await bcrypt.hash(SEED_PASSWORD, 10);
     patient = await prisma.user.create({
       data: {
         email: patientEmail,
