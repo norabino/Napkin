@@ -372,6 +372,17 @@ app.put('/api/auth/me/email', requireAuth(), async (req, res) => {
   }
 });
 
+// Mot de passe : l'actuel est demandé ; même règle qu'à l'inscription (8 caractères minimum)
+app.put('/api/auth/me/password', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const next = req.body?.newPassword;
+  if (!(await checkPassword(me.id, req.body?.currentPassword))) return res.status(400).json({ error: 'Mot de passe actuel incorrect.', field: 'currentPassword' });
+  if (typeof next !== 'string' || next.length < 8) return res.status(400).json({ error: 'Le nouveau mot de passe doit contenir au moins 8 caractères.', field: 'newPassword' });
+  if (next.length > 200) return res.status(400).json({ error: 'Mot de passe trop long (200 caractères max).', field: 'newPassword' });
+  await prisma.user.update({ where: { id: me.id }, data: { passwordHash: await bcrypt.hash(next, 10) } });
+  return res.status(204).end();
+});
+
 // Couleurs du thème : { accent, background, band, highlight } en #rrggbb, ou null pour revenir au thème par défaut
 const THEME_KEYS = ['accent', 'background', 'band', 'highlight'] as const;
 const HEX_RE = /^#[0-9a-f]{6}$/;

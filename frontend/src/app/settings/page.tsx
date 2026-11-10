@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { AlertTriangle, Check, Loader2, Mail, Palette, RotateCcw, Settings, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, KeyRound, Loader2, Mail, Palette, RotateCcw, Settings, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { clearSession, getSession, updateSessionUser, useSession } from '@/lib/session';
 import { disconnectSharedSocket } from '@/lib/socket';
@@ -44,6 +44,7 @@ export default function SettingsPage() {
         <Settings className="w-6 h-6 text-emerald-400" /> Paramètres
       </h1>
       <EmailSection user={user} />
+      <PasswordSection />
       <ThemeSection user={user} />
       {user.role === 'PATIENT' && <DeleteAccountSection />}
     </div>
@@ -104,6 +105,64 @@ function EmailSection({ user }: { user: User }) {
         <div className="sm:col-span-2 flex justify-end">
           <button className={primary} disabled={busy || !email.trim() || !password}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Modifier l&apos;adresse
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Mot de passe (actuel + nouveau, saisi deux fois)
+// ---------------------------------------------------------------------------
+function PasswordSection() {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const mismatch = confirm !== '' && next !== confirm;
+  const tooShort = next !== '' && next.length < 8;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await apiFetch('/api/auth/me/password', { method: 'PUT', body: { currentPassword: current, newPassword: next } });
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      toast.success('Mot de passe modifié');
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className={card}>
+      <h2 className="font-semibold text-slate-100 flex items-center gap-2">
+        <KeyRound className="w-4 h-4 text-emerald-400" /> Mot de passe
+      </h2>
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-3">
+        <label className="text-xs text-slate-400 space-y-1">
+          <span className="block">Mot de passe actuel</span>
+          <input type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={input} />
+        </label>
+        <label className="text-xs text-slate-400 space-y-1">
+          <span className="block">Nouveau mot de passe</span>
+          <input type="password" required minLength={8} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={input} />
+        </label>
+        <label className="text-xs text-slate-400 space-y-1">
+          <span className="block">Confirmer le nouveau</span>
+          <input type="password" required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={input} />
+        </label>
+        <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-amber-400">
+            {tooShort ? '8 caractères minimum.' : mismatch ? 'Les deux saisies ne correspondent pas.' : ''}
+          </p>
+          <button className={primary} disabled={busy || !current || next.length < 8 || next !== confirm}>
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Modifier le mot de passe
           </button>
         </div>
       </form>

@@ -57,6 +57,7 @@ Le code est copié dans les images (pas de volume) : après modification, `docke
 - « Vider la journée » n'efface ni l'hydratation ni les activités.
 - **Paramètres** (`/settings`, menu du compte en haut à droite : Paramètres, Changer ma photo (patient), Déconnexion) :
   - Email modifiable par chacun, confirmé par le mot de passe actuel (`PUT /api/auth/me/email`).
+  - Mot de passe modifiable (`PUT /api/auth/me/password`, actuel requis, 8 caractères min.). Les sessions déjà ouvertes restent valides (JWT sans révocation).
   - Couleurs du thème par compte (`users.themeColors` : `accent`, `background`, `band`, `highlight` en `#rrggbb`, null = thème par défaut). Les nuances sont dérivées dans `frontend/src/lib/theme.ts` et posées en variables CSS sur `<html>` (cache `nutriapp_theme_vars` relu par un script inline de `layout.tsx` pour éviter le flash). Fond trop clair (contraste < 4,5 avec le texte) refusé. Les décors SVG de `theme-style.css` gardent leurs couleurs.
   - **Suppression du compte (patient, RGPD)** : mot de passe + « SUPPRIMER » → `DELETE /api/auth/me`. Compte et toutes ses données supprimés (cascade, + produits `CUSTOM` et notifications du patient). Seules les **factures émises restent** (obligation de conservation comptable, art. 17.3.b RGPD) : `patientId` → NULL, nom et email figés dessus. Pas de suppression côté Clara.
 - **Ration et répartition** (Clara, bouton sur la fiche → `/patients/[id]/ration`) :
