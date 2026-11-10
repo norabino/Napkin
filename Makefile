@@ -35,6 +35,7 @@ re: fclean install up
 
 db-import:
 	docker compose exec backend npm run db:import-ciqual
+# Comptes de démo + recettes modèles de la diététicienne (backend/seedRecipes.ts) — après db-import
 db-seed:
 	docker compose exec backend npm run db:seed
 db-translate:

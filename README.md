@@ -44,7 +44,7 @@ cp .env.example .env
 # 2. Lancer la stack (les migrations sont appliquées au démarrage du backend)
 make up
 
-# 3. Importer la base CIQUAL puis créer les comptes de démonstration
+# 3. Importer la base CIQUAL puis créer les comptes de démonstration et les recettes modèles
 make db-import
 make db-seed
 ```
@@ -59,6 +59,8 @@ Comptes de démonstration créés par `make db-seed` (mot de passe : la valeur d
 - diététicienne : `admin@diet.com`
 - patient : `patient@test.com`
 
+La diététicienne reçoit aussi 12 recettes modèles (petits-déjeuners, collations, repas) avec leurs étiquettes. Relancer `make db-seed` ne crée pas de doublon.
+
 ## Commandes
 
 | Commande | Effet |
@@ -66,7 +68,7 @@ Comptes de démonstration créés par `make db-seed` (mot de passe : la valeur d
 | `make up` | Construit et démarre PostgreSQL, le backend, le frontend et Mailpit |
 | `make down` | Arrête les conteneurs |
 | `make db-import` | Importe la table de composition CIQUAL |
-| `make db-seed` | Crée les comptes de démonstration |
+| `make db-seed` | Crée les comptes de démonstration et importe les recettes modèles (`backend/seedRecipes.ts`), à lancer après `db-import` |
 | `make db-translate` | Réapplique les noms français CIQUAL |
 | `make typecheck` | Vérifie les types (backend en mode strict, frontend) |
 | `make mobile` | Aperçu sur téléphone via un QR code dans le terminal (voir plus bas) |
@@ -117,6 +119,7 @@ backend/
   prisma/             schéma et migrations
   importCiqual.ts     import de la base CIQUAL
   seed.ts             comptes de démonstration
+  seedRecipes.ts      recettes modèles (ingrédients CIQUAL)
 frontend/
   src/app/            pages (App Router)
   src/components/     composants

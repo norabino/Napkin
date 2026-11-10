@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcrypt';
 import { recomputeProfile } from './src/nutrition';
+import { seedTemplateRecipes } from './seedRecipes';
 
 const prisma = new PrismaClient();
 
@@ -49,6 +50,9 @@ async function main() {
   });
   
   console.log('ID de la diététicienne :', diet.id);
+
+  console.log('--- Recettes modèles de la diététicienne ---');
+  await seedTemplateRecipes(prisma, diet.id);
   
   console.log('--- Création d\'un compte Patient de test ---');
   const patientEmail = 'patient@test.com';
