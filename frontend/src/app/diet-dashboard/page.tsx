@@ -9,6 +9,7 @@ import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import Avatar from '@/components/Avatar';
+import SwipeToDismiss from '@/components/SwipeToDismiss';
 import { RecipeFeedbackInbox } from '@/components/RecipeFeedback';
 import { useSocketEvent } from '@/lib/socket';
 import { formatAppointmentDate, type Appointment, type Notification, type User } from '@/lib/types';
@@ -147,18 +148,29 @@ export default function DietDashboard() {
         ) : (
           <ul className="space-y-2">
             {notifications.map((n) => (
-              <li key={n.id} className="bg-slate-950 border border-slate-800 rounded-lg p-3 flex justify-between items-start gap-3">
-                <div>
-                  <p className="text-sm text-slate-200">{n.message}</p>
-                  <p className="text-xs text-slate-500 mt-1">{new Date(n.createdAt).toLocaleString('fr-FR')}</p>
-                </div>
-                <button
-                  onClick={() => markRead(n.id)}
-                  className="p-1.5 text-slate-500 hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg"
-                  aria-label="Marquer comme lue"
+              // Toucher : ouvrir (inscription → patients en attente, sinon la fiche) ; glisser : marquer comme lue
+              <li key={n.id}>
+                <SwipeToDismiss
+                  onDismiss={() => markRead(n.id)}
+                  onOpen={() => {
+                    if (n.type === 'NEW_PATIENT' || !n.patientId) document.getElementById('pending-patients')?.scrollIntoView({ behavior: 'smooth' });
+                    else router.push(`/patients/${n.patientId}`);
+                  }}
+                  label={`${n.message} (toucher pour ouvrir, glisser pour retirer)`}
+                  className="bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-lg p-3 flex justify-between items-start gap-3"
                 >
-                  <Check className="w-4 h-4" />
-                </button>
+                  <div>
+                    <p className="text-sm text-slate-200">{n.message}</p>
+                    <p className="text-xs text-slate-500 mt-1">{new Date(n.createdAt).toLocaleString('fr-FR')}</p>
+                  </div>
+                  <button
+                    onClick={() => markRead(n.id)}
+                    className="p-1.5 text-slate-500 hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg"
+                    aria-label="Marquer comme lue"
+                  >
+                    <Check className="w-4 h-4" />
+                  </button>
+                </SwipeToDismiss>
               </li>
             ))}
           </ul>
@@ -170,7 +182,7 @@ export default function DietDashboard() {
       {session && <Schedule />}
 
       {/* Patients en attente */}
-      <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+      <section id="pending-patients" className="scroll-mt-24 bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
         <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
           <Users className="w-5 h-5 text-emerald-400" />
           Patients en attente de validation (NAP)

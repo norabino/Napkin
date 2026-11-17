@@ -43,8 +43,13 @@ export interface ColumnMap {
   carbs: string;
   fats: string;
   fiber: string | null;
+  sodium: string | null; // Sodium (mg/100 g) : sert au sel quand la colonne « Sel » est vide
   micros: Partial<Record<MicroKey, string>>;
 }
+
+// Sel (g) = sodium × 2,5 (sodium en mg/100 g dans CIQUAL)
+export const SALT_PER_SODIUM = 2.5;
+export const saltFromSodiumMg = (sodiumMg: number) => Math.round(((sodiumMg * SALT_PER_SODIUM) / 1000) * 1000) / 1000;
 
 // Les en-têtes CIQUAL contiennent des retours à la ligne et des espaces multiples :
 // "Energy,\nRegulation\nEU No\n1169\n2011 (kcal\n100g)" → "energy, regulation eu no 1169 2011 (kcal 100g)"
@@ -76,6 +81,7 @@ export function detectColumns(headers: string[]): ColumnMap {
   const carbs = findColumn(headers, [/^carbohydrate \(g/, /^glucides \(g/]);
   const fats = findColumn(headers, [/^fat \(g/, /^lipides \(g/]);
   const fiber = findColumn(headers, [/^fibres? \(g/, /^fibres alimentaires/]);
+  const sodium = findColumn(headers, [/^sodium \(mg/]);
 
   const name = nameFr ?? nameEng;
   const missing = Object.entries({ code, name, calories, proteins, carbs, fats })
@@ -91,7 +97,7 @@ export function detectColumns(headers: string[]): ColumnMap {
     if (col) micros[key] = col;
   }
 
-  return { code, name, subgroup: subgroup ?? null, nameIsEnglish: !nameFr, calories, proteins, carbs, fats, fiber: fiber ?? null, micros };
+  return { code, name, subgroup: subgroup ?? null, nameIsEnglish: !nameFr, calories, proteins, carbs, fats, fiber: fiber ?? null, sodium: sodium ?? null, micros };
 }
 
 // "4,41" → 4.41 ; "traces" / "< 0,5" → 0 (sous le seuil de détection) ; "-" ou vide → null
@@ -134,6 +140,18 @@ export function toCiqualFoods(rows: CiqualRow[], cols: ColumnMap, frenchNames = 
       continue;
     }
 
+    const micros = Object.fromEntries(
+      (Object.keys(MICRO_PATTERNS) as MicroKey[]).map((k) => {
+        const col = cols.micros[k];
+        return [k, col ? parseCiqualNumber(row[col]) : null];
+      })
+    ) as Record<MicroKey, number | null>;
+    // Sel absent mais sodium connu : conversion (sel = sodium × 2,5)
+    if (micros.salt === null && cols.sodium) {
+      const sodium = parseCiqualNumber(row[cols.sodium]);
+      if (sodium !== null) micros.salt = saltFromSodiumMg(sodium);
+    }
+
     foods.push({
       code,
       name: frenchNames.get(code) || (cols.nameIsEnglish ? translateName(rawName) : rawName),
@@ -143,12 +161,7 @@ export function toCiqualFoods(rows: CiqualRow[], cols: ColumnMap, frenchNames = 
       carbs: parseCiqualNumber(row[cols.carbs]) ?? 0,
       fats: parseCiqualNumber(row[cols.fats]) ?? 0,
       fiber: cols.fiber ? parseCiqualNumber(row[cols.fiber]) ?? 0 : 0,
-      micros: Object.fromEntries(
-        (Object.keys(MICRO_PATTERNS) as MicroKey[]).map((k) => {
-          const col = cols.micros[k];
-          return [k, col ? parseCiqualNumber(row[col]) : null];
-        })
-      ) as Record<MicroKey, number | null>,
+      micros,
     });
   }
 

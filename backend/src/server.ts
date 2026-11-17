@@ -13,7 +13,7 @@ import { normalizeSearch, rankFoods, searchTokens } from './search';
 import { offAisle } from './aisles';
 import { checkYesterday } from './dayCheck';
 import { parseRenphoCsv } from './renpho';
-import { nutrientTargets, TAG_KEYS, tagCatalog, nutrientSettings, OVERRIDABLE_NUTRIENTS } from './tags';
+import { nutrientTargets, patientNutrientTargets, TAG_KEYS, tagCatalog, nutrientSettings, OVERRIDABLE_NUTRIENTS } from './tags';
 import {
   ISSUER_FIELDS,
   InvoiceError,
@@ -34,7 +34,9 @@ import {
   type InvoiceRecipient,
 } from './billing';
 import { invoiceFileName, renderInvoicePdf } from './invoicePdf';
-import { mailConfigured, sendMail } from './mailer';
+import { mailConfigured, mailMode, sendMail } from './mailer';
+import { DRINKS, findDrink, MAX_DOSES, MAX_DRINK_ML, MAX_SUGAR_LUMPS, SUGAR_CIQUAL, SUGAR_LUMP_GRAMS } from './drinks';
+import { incoherentReason, isInedibleName, isInedibleProduct, sanitizeMicros } from './offQuality';
 import {
   DEFAULT_COLUMNS,
   DEFAULT_MEALS,
@@ -98,6 +100,7 @@ function rateLimit(name: string, max: number, windowMs: number) {
 }
 const loginLimiter = rateLimit('login', 10, 15 * 60 * 1000);
 const registerLimiter = rateLimit('register', 5, 60 * 60 * 1000);
+const testEmailLimiter = rateLimit('test-email', 5, 15 * 60 * 1000);
 const passwordCheckLimiter = rateLimit('password', 10, 15 * 60 * 1000);
 // Documents du patient (ordonnance en PDF ou photo, ≤ 5 Mo) : data URL plus lourde que le reste de l'API
 app.use('/api/me/documents', express.json({ limit: '8mb' }));
@@ -139,6 +142,9 @@ io.on('connection', (socket) => {
 // ---------------------------------------------------------------------------
 const SEX_VALUES = ['MALE', 'FEMALE'] as const;
 const MEAL_TYPES = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'] as const;
+const MEAL_TYPE_LABELS: Record<(typeof MEAL_TYPES)[number], string> = { BREAKFAST: 'Petit-déjeuner', LUNCH: 'Déjeuner', SNACK: 'Collation', DINNER: 'Dîner' };
+// Ordre chronologique des repas dans une journée
+const MEAL_ORDER: Record<(typeof MEAL_TYPES)[number], number> = { BREAKFAST: 0, LUNCH: 1, SNACK: 2, DINNER: 3 };
 const RECIPE_CATEGORIES = ['BREAKFAST', 'SNACK', 'MEAL'] as const;
 const RECIPE_TAGS = [
   'SPRING', 'SUMMER', 'AUTUMN', 'WINTER', 'QUICK', 'PROTEIN', 'LIGHT', 'LOW_GI', 'HIGH_FIBER', 'VEGETARIAN', 'GLUTEN_FREE',
@@ -170,7 +176,7 @@ const param = (req: Request, name: string) => String(req.params[name] ?? '');
 // (ex. « Code-barres inexistant et/ou fiche incomplète, obsolète ou en doublon »)
 const OFF_PLACEHOLDER = /code-barres inexistant|fiche incompl|obsol[eè]te|en doublon/i;
 const OFF_NAME_FIELDS = ['product_name_fr', 'product_name', 'abbreviated_product_name_fr', 'product_name_en', 'abbreviated_product_name'];
-const OFF_SEARCH_FIELDS = ['code', 'brands', 'nutriments', 'obsolete', 'categories_tags', ...OFF_NAME_FIELDS].join(',');
+const OFF_SEARCH_FIELDS = ['code', 'brands', 'nutriments', 'obsolete', 'categories_tags', 'product_type', ...OFF_NAME_FIELDS].join(',');
 
 // Aliments visibles par un utilisateur : toute la base publique, plus ses propres produits saisis à la main
 const visibleFoodWhere = (me: PublicUser): Prisma.FoodWhereInput => ({ OR: [{ source: { not: 'CUSTOM' } }, { createdById: me.id }] });
@@ -191,6 +197,16 @@ function offProductToFood(p: any, barcode: string): Prisma.FoodCreateInput | nul
   const obsolete = p.obsolete === 'on' || p.obsolete === true || names.some((x) => OFF_PLACEHOLDER.test(x));
   // brands : chaîne "a, b" (API produit) ou tableau (API de recherche)
   const brand = Array.isArray(p.brands) ? p.brands.join(', ') || null : p.brands ? String(p.brands) : null;
+  // Produit non comestible ou valeurs incohérentes : pas de fiche (src/offQuality.ts)
+  if (isInedibleProduct(p) || isInedibleName(name)) return null;
+  const main = {
+    calories: kcal,
+    proteins: Number(n.proteins_100g) || 0,
+    carbs: Number(n.carbohydrates_100g) || 0,
+    fats: Number(n.fat_100g) || 0,
+    fiber: Number(n.fiber_100g) || 0,
+  };
+  if (incoherentReason(main)) return null;
   return {
     barcode,
     name,
@@ -199,12 +215,8 @@ function offProductToFood(p: any, barcode: string): Prisma.FoodCreateInput | nul
     source: 'OPEN_FOOD_FACTS',
     obsolete,
     aisle: offAisle(p.categories_tags),
-    calories: kcal,
-    proteins: Number(n.proteins_100g) || 0,
-    carbs: Number(n.carbohydrates_100g) || 0,
-    fats: Number(n.fat_100g) || 0,
-    fiber: Number(n.fiber_100g) || 0,
-    ...offMicros(n),
+    ...main,
+    ...sanitizeMicros(offMicros(n), main.fats, main.carbs).micros,
   };
 }
 
@@ -218,7 +230,8 @@ function offMicros(n: Record<string, unknown>) {
   return {
     saturatedFat: v('saturated-fat'),
     sugars: v('sugars'),
-    salt: v('salt'),
+    // Sel en g ; certaines fiches n'ont que le sodium (g) : sel = sodium × 2,5
+    salt: v('salt') ?? v('sodium', 2.5),
     potassium: v('potassium', 1000),
     iron: v('iron', 1000),
     vitaminC: v('vitamin-c', 1000),
@@ -367,7 +380,7 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
 // nutrientTargets : micronutriments suivis selon les étiquettes posées par Clara (src/tags.ts)
 app.get('/api/auth/me', requireAuth({ allowPending: true }), (req, res) => {
   const user = currentUser(req);
-  res.json({ user, nutrientTargets: nutrientTargets(user) });
+  res.json({ user, nutrientTargets: patientNutrientTargets(user) });
 });
 
 // Le patient peut remplacer sa photo
@@ -515,10 +528,20 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
   const tokens = searchTokens(query);
   if (tokens.length === 0) return res.json([]);
   const visible: Prisma.FoodWhereInput = ciqualOnly ? { source: 'CIQUAL' } : visibleFoodWhere(me);
-  const wordStart = await prisma.food.findMany({
-    where: { AND: [visible, ...tokens.map((t) => ({ searchName: { contains: ' ' + t } }))] },
-    take: 200,
+  // Les noms qui commencent par la saisie d'abord : sur un mot courant (« lait », « pain »), les
+  // 200 correspondances par début de mot ne contiendraient pas forcément « Lait demi-écrémé (aliment moyen) ».
+  const prefix = await prisma.food.findMany({
+    where: { AND: [visible, { searchName: { startsWith: ' ' + tokens.join(' ') } }] },
+    orderBy: { name: 'asc' },
+    take: 150,
   });
+  const wordStart = [
+    ...prefix,
+    ...(await prisma.food.findMany({
+      where: { AND: [visible, ...tokens.map((t) => ({ searchName: { contains: ' ' + t } }))], id: { notIn: prefix.map((f) => f.id) } },
+      take: 200,
+    })),
+  ];
   const substring =
     wordStart.length >= 20
       ? []
@@ -693,6 +716,67 @@ app.put('/api/logs/:date/water', requireAuth(), async (req, res) => {
   });
   emitLogUpdated(currentUser(req));
   return res.json({ water: waterLiters });
+});
+
+// Boissons de l'hydratation (src/drinks.ts) : catalogue pour le panneau « + » du patient
+app.get('/api/drinks', requireAuth(), (_req, res) => {
+  res.json({ drinks: DRINKS, sugarLumpGrams: SUGAR_LUMP_GRAMS, maxSugarLumps: MAX_SUGAR_LUMPS, maxDoses: MAX_DOSES, maxMl: MAX_DRINK_ML });
+});
+
+// Une boisson : { drink, variant?, ml? (boissons au volume), doses? (alcool), sugar? (morceaux), mealType? }
+// → aliments CIQUAL ajoutés au journal du jour (1 ml ≈ 1 g) + volume ajouté à l'hydratation (sauf alcool)
+app.post('/api/logs/:date/drinks', requireAuth(), async (req, res) => {
+  const day = parseDay(param(req, 'date'));
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+  const body = req.body ?? {};
+  const drink = findDrink(body.drink);
+  if (!drink) return res.status(400).json({ error: 'Boisson inconnue.' });
+  const variant = body.variant === undefined ? drink.variants[0] : drink.variants.find((v) => v.key === body.variant);
+  if (!variant) return res.status(400).json({ error: 'Type de boisson inconnu.' });
+  if (body.mealType !== undefined && !isOneOf(MEAL_TYPES, body.mealType)) return res.status(400).json({ error: 'Type de repas invalide.' });
+
+  let ml: number;
+  if (drink.kind === 'doses') {
+    const doses = toNumber(body.doses);
+    if (!(Number.isInteger(doses) && doses >= 1 && doses <= MAX_DOSES)) return res.status(400).json({ error: `Nombre de doses invalide (1 à ${MAX_DOSES}).` });
+    ml = doses * (variant.doseMl ?? 0);
+  } else {
+    ml = body.ml === undefined ? (drink.defaultMl ?? 0) : toNumber(body.ml);
+    if (!(Number.isInteger(ml) && ml >= 10 && ml <= MAX_DRINK_ML)) return res.status(400).json({ error: `Quantité invalide (10 à ${MAX_DRINK_ML} ml).` });
+  }
+  const sugar = body.sugar === undefined ? 0 : toNumber(body.sugar);
+  if (!(Number.isInteger(sugar) && sugar >= 0 && sugar <= MAX_SUGAR_LUMPS) || (sugar > 0 && !drink.sugar)) {
+    return res.status(400).json({ error: 'Nombre de sucres invalide.' });
+  }
+
+  const wanted = [{ code: variant.ciqualCode, grams: ml }, ...(sugar ? [{ code: SUGAR_CIQUAL, grams: sugar * SUGAR_LUMP_GRAMS }] : [])];
+  const foods = await prisma.food.findMany({ where: { barcode: { in: wanted.map((w) => `CIQUAL-${w.code}`) } } });
+  const byBarcode = new Map(foods.map((f) => [f.barcode, f]));
+  if (wanted.some((w) => !byBarcode.has(`CIQUAL-${w.code}`))) {
+    return res.status(503).json({ error: 'Boisson absente de la base CIQUAL (import CIQUAL à faire).' });
+  }
+
+  const userId = currentUser(req).id;
+  const result = await prisma.$transaction(async (tx) => {
+    const log = await tx.dailyLog.upsert({ where: { userId_date: { userId, date: day } }, create: { userId, date: day }, update: {} });
+    const items = [];
+    for (const w of wanted) {
+      items.push(
+        await tx.mealItem.create({
+          data: { dailyLogId: log.id, foodId: byBarcode.get(`CIQUAL-${w.code}`)!.id, weightInGrams: w.grams, ...(body.mealType ? { mealType: body.mealType } : {}) },
+          include: mealItemInclude,
+        })
+      );
+    }
+    let water = log.waterLiters;
+    if (drink.hydration) {
+      water = Math.min(10, Math.round(((log.waterLiters ?? 0) + ml / 1000) * 100) / 100);
+      await tx.dailyLog.update({ where: { id: log.id }, data: { waterLiters: water } });
+    }
+    return { items, water };
+  });
+  emitLogUpdated(currentUser(req));
+  return res.status(201).json(result);
 });
 
 // Relevé de glycémie (étiquette Diabète) : { value (g/L), moment, time « HH:MM » }
@@ -958,7 +1042,7 @@ const findPatientOrArchive = (id: string) => prisma.user.findFirst({ where: { id
 // Prévient le patient que ses objectifs ont changé (son journal se met à jour en direct)
 async function emitTargetsUpdated(patientId: string) {
   const fresh = await prisma.user.findUnique({ where: { id: patientId } });
-  if (fresh) io.to(userRoom(patientId)).emit('targets_updated', { user: toPublicUser(fresh), nutrientTargets: nutrientTargets(fresh) });
+  if (fresh) io.to(userRoom(patientId)).emit('targets_updated', { user: toPublicUser(fresh), nutrientTargets: patientNutrientTargets(fresh) });
 }
 
 // Fiche d'un patient suivi, ou archive en lecture seule (pesées jusqu'à la date d'archivage)
@@ -1545,19 +1629,64 @@ async function logRecipe(
 // ---------------------------------------------------------------------------
 const shoppingInclude = { food: { select: { id: true, name: true, brand: true, aisle: true } } } satisfies Prisma.ShoppingItemInclude;
 
-// Ajoute des quantités à la liste (une ligne par aliment ; une ligne déjà cochée repasse « à acheter »)
-async function addToShopping(userId: string, entries: { foodId: string; grams: number }[]) {
-  const byFood = new Map<string, number>();
-  for (const e of entries) byFood.set(e.foodId, (byFood.get(e.foodId) ?? 0) + e.grams);
-  await prisma.$transaction(
-    [...byFood].map(([foodId, grams]) =>
-      prisma.shoppingItem.upsert({
-        where: { userId_foodId: { userId, foodId } },
-        create: { userId, foodId, grams },
-        update: { grams: { increment: grams }, checked: false },
+// Contribution d'un repas (ou d'une recette) à une ligne de la liste : vue « Trier par repas »
+interface ShoppingSource {
+  key: string;
+  label: string;
+  order: string; // tri des repas : date du planning, sinon après
+  grams: number;
+}
+type SourceRef = Omit<ShoppingSource, 'grams'>;
+const OTHER_SOURCE: SourceRef = { key: 'other', label: 'Autres ajouts', order: 'z' };
+const round1g = (n: number) => Math.round(n * 10) / 10;
+
+function readSources(raw: Prisma.JsonValue, grams: number): ShoppingSource[] {
+  const list = Array.isArray(raw)
+    ? raw.flatMap((x) => {
+        const o = x as Record<string, unknown> | null;
+        return o && typeof o.key === 'string' && typeof o.grams === 'number'
+          ? [{ key: o.key, label: String(o.label ?? o.key), order: String(o.order ?? 'z'), grams: o.grams }]
+          : [];
       })
-    )
-  );
+    : [];
+  // Quantité sans origine connue (ancienne ligne) : « Autres ajouts »
+  const rest = round1g(grams - list.reduce((sum, x) => sum + x.grams, 0));
+  if (rest > 0.05) {
+    const other = list.find((x) => x.key === OTHER_SOURCE.key);
+    if (other) other.grams = round1g(other.grams + rest);
+    else list.push({ ...OTHER_SOURCE, grams: rest });
+  }
+  return list;
+}
+
+// Ajoute des quantités à la liste (une ligne par aliment ; une ligne déjà cochée repasse « à acheter »).
+// `source` : repas du planning ou recette d'où vient la quantité (vue « Trier par repas »).
+async function addToShopping(userId: string, entries: { foodId: string; grams: number; source?: SourceRef }[]) {
+  const byFood = new Map<string, Map<string, ShoppingSource>>();
+  for (const e of entries) {
+    const src = e.source ?? OTHER_SOURCE;
+    const sources = byFood.get(e.foodId) ?? new Map<string, ShoppingSource>();
+    const current = sources.get(src.key);
+    sources.set(src.key, { ...src, grams: round1g((current?.grams ?? 0) + e.grams) });
+    byFood.set(e.foodId, sources);
+  }
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.shoppingItem.findMany({ where: { userId, foodId: { in: [...byFood.keys()] } } });
+    const byId = new Map(existing.map((i) => [i.foodId, i]));
+    for (const [foodId, added] of byFood) {
+      const item = byId.get(foodId);
+      const sources = item ? readSources(item.sources, item.grams) : [];
+      for (const a of added.values()) {
+        const same = sources.find((x) => x.key === a.key);
+        if (same) same.grams = round1g(same.grams + a.grams);
+        else sources.push(a);
+      }
+      const grams = round1g(sources.reduce((sum, x) => sum + x.grams, 0));
+      const data = { grams, sources: sources as unknown as Prisma.InputJsonValue };
+      if (item) await tx.shoppingItem.update({ where: { id: item.id }, data: { ...data, checked: false } });
+      else await tx.shoppingItem.create({ data: { userId, foodId, ...data } });
+    }
+  });
 }
 
 const shoppingList = (userId: string) =>
@@ -1576,7 +1705,8 @@ app.post('/api/shopping/recipes/:id', requireAuth(), async (req, res) => {
   if (!(portions > 0 && portions <= 50)) return res.status(400).json({ error: 'Nombre de portions invalide.' });
 
   const factor = portions / recipe.servings;
-  await addToShopping(me.id, recipe.ingredients.map((i) => ({ foodId: i.foodId, grams: Math.round(i.weightInGrams * factor * 10) / 10 })));
+  const source = { key: `recipe:${recipe.id}`, label: recipe.name, order: 'y' };
+  await addToShopping(me.id, recipe.ingredients.map((i) => ({ foodId: i.foodId, grams: Math.round(i.weightInGrams * factor * 10) / 10, source })));
   return res.status(201).json(await shoppingList(me.id));
 });
 
@@ -1598,6 +1728,26 @@ app.patch('/api/shopping/:itemId', requireAuth(), async (req, res) => {
   const result = await prisma.shoppingItem.updateMany({ where: { id: param(req, 'itemId'), userId: currentUser(req).id }, data: { checked: req.body.checked } });
   if (result.count === 0) return res.status(404).json({ error: 'Article introuvable.' });
   return res.json(await shoppingList(currentUser(req).id));
+});
+
+// Vue « Trier par repas » : quantité d'un aliment pour un repas { key, grams } (0 = retirée de ce repas).
+// Ne touche qu'à la liste de courses, jamais au planning.
+app.patch('/api/shopping/:itemId/sources', requireAuth(), async (req, res) => {
+  const key = typeof req.body?.key === 'string' ? req.body.key : '';
+  const grams = toNumber(req.body?.grams);
+  if (!key || !(grams >= 0 && grams <= 50000)) return res.status(400).json({ error: 'Quantité invalide.' });
+  const me = currentUser(req);
+  const item = await prisma.shoppingItem.findFirst({ where: { id: param(req, 'itemId'), userId: me.id } });
+  if (!item) return res.status(404).json({ error: 'Article introuvable.' });
+  const sources = readSources(item.sources, item.grams);
+  const source = sources.find((x) => x.key === key);
+  if (!source) return res.status(404).json({ error: 'Repas introuvable pour cet article.' });
+  source.grams = round1g(grams);
+  const kept = sources.filter((x) => x.grams > 0);
+  const total = round1g(kept.reduce((sum, x) => sum + x.grams, 0));
+  if (total <= 0) await prisma.shoppingItem.delete({ where: { id: item.id } });
+  else await prisma.shoppingItem.update({ where: { id: item.id }, data: { grams: total, sources: kept as unknown as Prisma.InputJsonValue } });
+  return res.json(await shoppingList(me.id));
 });
 
 app.delete('/api/shopping/:itemId', requireAuth(), async (req, res) => {
@@ -1672,6 +1822,8 @@ app.delete('/api/planning/:id', requireAuth(), async (req, res) => {
 });
 
 // Ajoute un élément prévu au journal de son jour (recette → encart, aliment → ligne) et le marque fait
+// { date? } : jour du journal (défaut : le jour prévu). Repas glissé sur « Journal d'aujourd'hui » : date = aujourd'hui,
+// et le planning n'est marqué « mangé » que si c'est son propre jour (un repas prévu un autre jour reste à faire).
 app.post('/api/planning/:id/log', requireAuth(), async (req, res) => {
   const me = currentUser(req);
   const planned = await prisma.plannedMeal.findFirst({
@@ -1679,21 +1831,26 @@ app.post('/api/planning/:id/log', requireAuth(), async (req, res) => {
     include: { recipe: { include: { ingredients: true } } },
   });
   if (!planned) return res.status(404).json({ error: 'Élément introuvable.' });
-  if (planned.loggedAt) return res.status(409).json({ error: 'Déjà ajouté au journal.' });
+  const target = req.body?.date === undefined ? planned.date : parseDay(req.body.date);
+  if (!target) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+  const sameDay = target.getTime() === planned.date.getTime();
+  if (planned.loggedAt && sameDay) return res.status(409).json({ error: 'Déjà ajouté au journal.' });
 
   if (planned.recipe) {
-    await logRecipe(me.id, planned.recipe, planned.date, planned.portions ?? 1, planned.mealType);
+    await logRecipe(me.id, planned.recipe, target, planned.portions ?? 1, planned.mealType);
   } else if (planned.foodId && planned.grams) {
     const log = await prisma.dailyLog.upsert({
-      where: { userId_date: { userId: me.id, date: planned.date } },
-      create: { userId: me.id, date: planned.date },
+      where: { userId_date: { userId: me.id, date: target } },
+      create: { userId: me.id, date: target },
       update: {},
     });
     await prisma.mealItem.create({ data: { dailyLogId: log.id, foodId: planned.foodId, weightInGrams: planned.grams, mealType: planned.mealType } });
   } else {
     return res.status(409).json({ error: 'La recette prévue a été supprimée.' });
   }
-  const updated = await prisma.plannedMeal.update({ where: { id: planned.id }, data: { loggedAt: new Date() }, include: plannedInclude });
+  const updated = sameDay
+    ? await prisma.plannedMeal.update({ where: { id: planned.id }, data: { loggedAt: new Date() }, include: plannedInclude })
+    : await prisma.plannedMeal.findUniqueOrThrow({ where: { id: planned.id }, include: plannedInclude });
   emitLogUpdated(me);
   return res.json(updated);
 });
@@ -1722,13 +1879,20 @@ app.post('/api/planning/shopping', requireAuth(), async (req, res) => {
     where: { userId: me.id, date: range },
     include: { recipe: { include: { ingredients: true } } },
   });
-  const entries = planned.flatMap((p) =>
-    p.recipe
-      ? p.recipe.ingredients.map((i) => ({ foodId: i.foodId, grams: Math.round(i.weightInGrams * ((p.portions ?? 1) / p.recipe!.servings) * 10) / 10 }))
+  // Chaque quantité garde son repas (jour + repas) pour la vue « Trier par repas »
+  const entries = planned.flatMap((p) => {
+    const dayKey = p.date.toISOString().slice(0, 10);
+    const source = {
+      key: `plan:${dayKey}:${p.mealType}`,
+      label: `${p.date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })} · ${MEAL_TYPE_LABELS[p.mealType]}`,
+      order: `${dayKey}:${MEAL_ORDER[p.mealType]}`,
+    };
+    return p.recipe
+      ? p.recipe.ingredients.map((i) => ({ foodId: i.foodId, grams: Math.round(i.weightInGrams * ((p.portions ?? 1) / p.recipe!.servings) * 10) / 10, source }))
       : p.foodId && p.grams
-        ? [{ foodId: p.foodId, grams: p.grams }]
-        : []
-  );
+        ? [{ foodId: p.foodId, grams: p.grams, source }]
+        : [];
+  });
   if (entries.length === 0) return res.status(400).json({ error: 'Rien à ajouter : le planning de la semaine est vide.' });
   await addToShopping(me.id, entries);
   return res.status(201).json({ added: new Set(entries.map((e) => e.foodId)).size });
@@ -2230,7 +2394,26 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Réglages : émetteur, prochain numéro de l'année en cours, envoi d'emails configuré ou non
 app.get('/api/billing/settings', requireAuth(), requireRole('DIETITIAN'), async (_req, res) => {
   const [issuer, sequence] = await Promise.all([getIssuer(), sequenceState(currentYear())]);
-  return res.json({ issuer, sequence, mailConfigured: mailConfigured() });
+  return res.json({ issuer, sequence, mailConfigured: mailConfigured(), mailMode: mailMode() });
+});
+
+// Email de test (Clara) : vérifie la configuration SMTP de bout en bout, vers l'email de l'émetteur
+// (ou celui du compte). L'erreur du serveur SMTP est renvoyée telle quelle pour le diagnostic.
+app.post('/api/billing/test-email', requireAuth(), requireRole('DIETITIAN'), testEmailLimiter, async (req, res) => {
+  if (!mailConfigured()) return res.status(503).json({ error: 'L\'envoi d\'emails n\'est pas configuré sur le serveur (SMTP_HOST).' });
+  const issuer = await getIssuer();
+  const to = issuer.email || currentUser(req).email;
+  try {
+    await sendMail({
+      to,
+      subject: 'NutriApp : email de test',
+      text: 'Cet email confirme que l\'envoi depuis NutriApp fonctionne (factures envoyées aux patients).',
+    });
+  } catch (err: any) {
+    console.error('Email de test :', err);
+    return res.status(502).json({ error: `Échec de l'envoi : ${String(err?.message ?? err).slice(0, 300)}` });
+  }
+  return res.json({ to, mode: mailMode() });
 });
 
 // { fullName, status, address, email, rpps, siret, nextNumber? } (les factures déjà émises gardent l'ancien émetteur)
@@ -2253,7 +2436,7 @@ app.put('/api/billing/settings', requireAuth(), requireRole('DIETITIAN'), async 
   }
   await prisma.billingSettings.upsert({ where: { id: 'default' }, create: { id: 'default', ...data }, update: data });
   const [issuer, sequence] = await Promise.all([getIssuer(), sequenceState(currentYear())]);
-  return res.json({ issuer, sequence, mailConfigured: mailConfigured() });
+  return res.json({ issuer, sequence, mailConfigured: mailConfigured(), mailMode: mailMode() });
 });
 
 // Tarifs pré-remplis

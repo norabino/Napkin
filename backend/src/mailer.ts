@@ -30,6 +30,14 @@ function getTransporter(): Transporter | null {
 
 export const mailConfigured = () => Boolean(process.env.SMTP_HOST);
 
+// off : pas de SMTP ; capture : boîte de dev (Mailpit) — rien n'arrive dans une vraie boîte ; smtp : envoi réel
+export type MailMode = 'off' | 'capture' | 'smtp';
+export function mailMode(): MailMode {
+  const host = process.env.SMTP_HOST?.trim().toLowerCase();
+  if (!host) return 'off';
+  return ['mailpit', 'localhost', '127.0.0.1', '::1'].includes(host) ? 'capture' : 'smtp';
+}
+
 export async function sendMail(mail: {
   to: string;
   subject: string;

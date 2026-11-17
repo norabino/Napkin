@@ -1,4 +1,4 @@
-.PHONY: all up down clean fclean re install db-import db-seed db-translate typecheck theme mobile
+.PHONY: all up down clean fclean re install db-import db-seed db-translate db-clean-off typecheck theme mobile
 
 all: up
 
@@ -40,6 +40,9 @@ db-seed:
 	docker compose exec backend npm run db:seed
 db-translate:
 	docker compose exec backend npm run db:translate-ciqual
+# Nettoie les fiches Open Food Facts (non comestibles, valeurs incohérentes) ; `make db-clean-off ARGS=--dry-run` pour simuler
+db-clean-off:
+	docker compose exec backend npm run db:clean-off -- $(ARGS)
 # Vérifie les types (backend en strict, frontend) dans les conteneurs
 typecheck:
 	docker compose exec backend npm run typecheck

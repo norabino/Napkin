@@ -4,19 +4,55 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { CalendarDays, Check, ChefHat, Loader2, ShoppingCart, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, ChefHat, LayoutList, Loader2, Minus, Plus, ShoppingCart, Store, Trash2, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import Empty from '@/components/Empty';
 import { AISLES, AISLE_LABELS, formatGrams, type ShoppingItem } from '@/lib/types';
 
-// Onglet Liste de courses (patient) : alimentée par les recettes (« Ajouter à ma liste de courses »),
-// une ligne par aliment, rangée par rayon (Protéines, Légumes, Fruits, Épicerie, Crémerie, Autres) ; cocher, retirer, vider.
+// Onglet Liste de courses (patient) : alimentée par les recettes (« Ajouter à ma liste de courses »)
+// et le planning, une ligne par aliment, rangée par rayon (Protéines, Légumes, Fruits, Épicerie, Crémerie,
+// Autres) ; cocher, retirer, vider. « Trier par repas » : mêmes articles regroupés par repas d'origine,
+// quantités ajustables (+/−) — cela ne change que la liste, jamais le planning.
+const SORT_KEY = 'nutriapp_shopping_sort';
+
+// Pas du +/− selon la quantité
+const stepOf = (g: number) => (g < 100 ? 10 : g < 500 ? 25 : 50);
+
+type MealGroup = { key: string; label: string; order: string; lines: { item: ShoppingItem; grams: number }[] };
+
+function groupByMeal(items: ShoppingItem[]): MealGroup[] {
+  const groups = new Map<string, MealGroup>();
+  for (const item of items) {
+    const sources = item.sources?.length ? item.sources : [{ key: 'other', label: 'Autres ajouts', order: 'z', grams: item.grams }];
+    for (const src of sources) {
+      const g = groups.get(src.key) ?? { key: src.key, label: src.label, order: src.order, lines: [] };
+      g.lines.push({ item, grams: src.grams });
+      groups.set(src.key, g);
+    }
+  }
+  return Array.from(groups.values()).sort((a, b) => a.order.localeCompare(b.order) || a.label.localeCompare(b.label, 'fr'));
+}
 export default function ShoppingPage() {
   const router = useRouter();
   const { session, ready } = useSession();
   const [items, setItems] = useState<ShoppingItem[] | null>(null);
   const [armed, setArmed] = useState(false);
+  const [byMeal, setByMeal] = useState(false);
+
+  // Mode de tri retenu par navigateur
+  useEffect(() => {
+    try {
+      setByMeal(window.localStorage.getItem(SORT_KEY) === 'meal');
+    } catch {}
+  }, []);
+  const toggleSort = () =>
+    setByMeal((v) => {
+      try {
+        window.localStorage.setItem(SORT_KEY, v ? 'aisle' : 'meal');
+      } catch {}
+      return !v;
+    });
 
   useEffect(() => {
     if (!ready) return;
@@ -64,6 +100,19 @@ export default function ShoppingPage() {
       await apiFetch(`/api/shopping/${item.id}`, { method: 'DELETE' });
       return undefined;
     }, items.filter((i) => i.id !== item.id));
+  // Quantité d'un aliment pour un repas (0 = retiré de ce repas) : la liste seule change, pas le planning
+  const adjust = (item: ShoppingItem, key: string, grams: number) => {
+    const next = Math.max(0, Math.round(grams * 10) / 10);
+    const optimistic = items.flatMap((i) => {
+      if (i.id !== item.id) return [i];
+      const sources = (i.sources?.length ? i.sources : [{ key: 'other', label: 'Autres ajouts', order: 'z', grams: i.grams }])
+        .map((s) => (s.key === key ? { ...s, grams: next } : s))
+        .filter((s) => s.grams > 0);
+      const total = sources.reduce((sum, s) => sum + s.grams, 0);
+      return total > 0 ? [{ ...i, sources, grams: total }] : [];
+    });
+    run(() => apiFetch<ShoppingItem[]>(`/api/shopping/${item.id}/sources`, { method: 'PATCH', body: { key, grams: next } }), optimistic);
+  };
   const clear = (onlyChecked: boolean) => {
     if (!onlyChecked && !armed) {
       setArmed(true);
@@ -75,15 +124,24 @@ export default function ShoppingPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 pb-10 space-y-5">
+    <div className="touch-ui max-w-3xl mx-auto px-4 pb-10 space-y-5">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
           <ShoppingCart className="w-6 h-6 text-emerald-400" /> Liste de courses
         </h1>
         {items.length > 0 && (
-          <button onClick={() => clear(false)} className="text-xs text-rose-400 hover:bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
-            <Trash2 className="w-3.5 h-3.5" /> {armed ? 'Confirmer ?' : 'Vider la liste'}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={toggleSort}
+              aria-pressed={byMeal}
+              className="min-h-10 text-sm text-slate-200 border border-slate-700 hover:bg-slate-800 rounded-lg px-3 flex items-center gap-1.5"
+            >
+              {byMeal ? <Store className="w-4 h-4" /> : <LayoutList className="w-4 h-4" />} {byMeal ? 'Trier par rayon' : 'Trier par repas'}
+            </button>
+            <button onClick={() => clear(false)} className="min-h-10 text-sm text-rose-400 hover:bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 flex items-center gap-1.5">
+              <Trash2 className="w-4 h-4" /> {armed ? 'Confirmer ?' : 'Vider la liste'}
+            </button>
+          </div>
         )}
       </div>
 
@@ -107,6 +165,8 @@ export default function ShoppingPage() {
             regroupés par aliment.
           </Empty>
         </section>
+      ) : byMeal ? (
+        <MealView items={items} onToggle={toggle} onAdjust={adjust} />
       ) : (
         <>
           <section className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-2">
@@ -168,5 +228,54 @@ function ItemList({ items, onToggle, onRemove }: { items: ShoppingItem[]; onTogg
         </li>
       ))}
     </ul>
+  );
+}
+
+// Vue « Trier par repas » : un bloc par repas d'origine (planning, recette), quantités ajustables
+function MealView({
+  items,
+  onToggle,
+  onAdjust,
+}: {
+  items: ShoppingItem[];
+  onToggle: (i: ShoppingItem) => void;
+  onAdjust: (i: ShoppingItem, key: string, grams: number) => void;
+}) {
+  const groups = groupByMeal(items);
+  const btn = 'w-10 h-10 rounded-lg border border-slate-700 bg-slate-800 text-emerald-400 flex items-center justify-center hover:bg-slate-700';
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-slate-500">Les quantités modifiées ici ne changent que la liste de courses, pas votre planning.</p>
+      {groups.map((g) => (
+        <section key={g.key} className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-1">
+          <h2 className="text-sm font-semibold text-emerald-400 first-letter:uppercase">{g.label}</h2>
+          <ul className="divide-y divide-slate-800">
+            {g.lines.map(({ item, grams }) => (
+              <li key={item.id} className="flex items-center gap-3 py-2">
+                <button
+                  onClick={() => onToggle(item)}
+                  role="checkbox"
+                  aria-checked={item.checked}
+                  aria-label={`${item.food.name} : ${item.checked ? 'dans le panier' : 'à acheter'}`}
+                  className={`w-6 h-6 rounded border flex items-center justify-center shrink-0 ${item.checked ? 'bg-emerald-500 border-emerald-500 text-slate-950' : 'border-slate-600 hover:border-emerald-500'}`}
+                >
+                  {item.checked && <Check className="w-4 h-4" />}
+                </button>
+                <span className={`flex-1 min-w-0 text-sm ${item.checked ? 'line-through text-slate-500' : 'text-slate-200'}`}>{item.food.name}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button className={btn} onClick={() => onAdjust(item, g.key, grams - stepOf(grams - 1))} aria-label={`Moins de ${item.food.name}`}>
+                    <Minus className="w-4 h-4" />
+                  </button>
+                  <span className="w-16 text-center text-sm text-slate-100 tabular-nums">{formatGrams(grams)}</span>
+                  <button className={btn} onClick={() => onAdjust(item, g.key, grams + stepOf(grams))} aria-label={`Plus de ${item.food.name}`}>
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }

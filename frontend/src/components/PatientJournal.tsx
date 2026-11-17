@@ -117,7 +117,8 @@ function DayTable({ patient, day, nutrientTargets, live }: { patient: User; day:
 
   const totals = sumMacros(log.items);
   const targets = { calories: patient.targetCalories, proteins: patient.targetProteins, carbs: patient.targetCarbs, fats: patient.targetFats, fiber: patient.targetFiber };
-  const energy = totals.proteins * 4 + totals.carbs * 4 + totals.fats * 9 + totals.fiber * 2;
+  // Énergie des macros (les fibres ne comptent pas dans les calories)
+  const energy = totals.proteins * 4 + totals.carbs * 4 + totals.fats * 9;
   const pct = (value: number, of: number) => (of > 0 ? Math.round((value / of) * 100) : null);
   const share = (grams: number, kcalPerGram: number) => (energy > 0 ? `${Math.round(((grams * kcalPerGram) / energy) * 100)} %` : '—');
   const water = hydrationLevel(log.water);
@@ -226,7 +227,7 @@ function DayTable({ patient, day, nutrientTargets, live }: { patient: User; day:
               <td className="text-right">{share(totals.proteins, 4)}</td>
               <td className="text-right">{share(totals.carbs, 4)}</td>
               <td className="text-right">{share(totals.fats, 9)}</td>
-              <td className="text-right">{share(totals.fiber, 2)}</td>
+              <td className="text-right">—</td>
             </tr>
           </tfoot>
         </table>
@@ -289,7 +290,8 @@ function DayTable({ patient, day, nutrientTargets, live }: { patient: User; day:
         targets={nutrientTargets}
         items={log.items}
         title="Suivi spécifique"
-        subtitle="Nutriments activés par les étiquettes, sur le journal de ce jour."
+        subtitle="Nutriments activés par les étiquettes ou par un repère posé, sur le journal de ce jour."
+        showSource
       />
     </div>
   );

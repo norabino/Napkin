@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { AlertTriangle, Check, ListChecks, Loader2, Pencil, Plus, ReceiptEuro, Save, Search, Settings2, Tags, Trash2, X, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, ListChecks, Loader2, Mail, Pencil, Plus, ReceiptEuro, Save, Search, Settings2, Tags, Trash2, X, type LucideIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
@@ -444,10 +444,44 @@ function SettingsTab({ settings, onSaved }: { settings: BillingSettings; onSaved
         </p>
       </section>
 
-      <section className="bg-slate-900 border border-slate-800 rounded-xl p-5 text-sm text-slate-400">
+      <MailStatus mode={settings.mailMode} />
+
+      <button type="submit" disabled={saving} className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg px-4 py-2 text-sm flex items-center gap-1.5 disabled:opacity-50">
+        {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Enregistrer
+      </button>
+    </form>
+  );
+}
+
+// État de l'envoi des factures par email + email de test (diagnostic de la configuration SMTP)
+function MailStatus({ mode }: { mode: BillingSettings['mailMode'] }) {
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const test = async () => {
+    setSending(true);
+    setResult(null);
+    try {
+      const { to } = await apiFetch<{ to: string }>('/api/billing/test-email', { method: 'POST' });
+      setResult({
+        ok: true,
+        text: mode === 'capture' ? `Email de test capturé par la boîte de développement (Mailpit, http://localhost:8025), pour ${to}.` : `Email de test envoyé à ${to}.`,
+      });
+    } catch (err: any) {
+      setResult({ ok: false, text: err.message });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <section className="bg-slate-900 border border-slate-800 rounded-xl p-5 text-sm text-slate-400 space-y-3">
+      <p>
         Envoi des factures par email :{' '}
-        {settings.mailConfigured ? (
+        {mode === 'smtp' ? (
           <span className="text-emerald-400">activé</span>
+        ) : mode === 'capture' ? (
+          <span className="text-amber-400">mode développement : les emails sont capturés par Mailpit et n&apos;arrivent pas chez les patients (serveur SMTP réel à configurer)</span>
         ) : (
           <span className="text-amber-400">non configuré sur le serveur (SMTP), les factures restent visibles dans l&apos;appli</span>
         )}
@@ -456,11 +490,20 @@ function SettingsTab({ settings, onSaved }: { settings: BillingSettings; onSaved
           Chiffre d&apos;affaires
         </Link>
         .
-      </section>
-
-      <button type="submit" disabled={saving} className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-lg px-4 py-2 text-sm flex items-center gap-1.5 disabled:opacity-50">
-        {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Enregistrer
-      </button>
-    </form>
+      </p>
+      {mode !== 'off' && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={test}
+            disabled={sending}
+            className="bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 rounded-lg px-3 py-1.5 text-sm flex items-center gap-1.5 disabled:opacity-50"
+          >
+            {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />} Envoyer un email de test
+          </button>
+          {result && <span className={result.ok ? 'text-emerald-400' : 'text-rose-400'}>{result.text}</span>}
+        </div>
+      )}
+    </section>
   );
 }

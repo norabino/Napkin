@@ -140,20 +140,24 @@ export interface NutrientTarget {
   target: number;
   reference: string;
   overridden: boolean; // repère personnalisé par Clara
-  tags: string[]; // libellés des étiquettes qui ont activé ce suivi
+  tags: string[]; // libellés des étiquettes qui ont activé ce suivi (vide côté patient, ou repère posé sans étiquette)
 }
 
-// Nutriments suivis pour un patient : union des nutriments de ses étiquettes, dans l'ordre du catalogue.
+// Nutriments suivis pour un patient, dans l'ordre du catalogue : ceux de ses étiquettes, plus ceux
+// dont Clara a posé un repère personnalisé (un repère posé = un nutriment suivi).
 export function nutrientTargets(user: Profile & { tags: PatientTag[] }): NutrientTarget[] {
   return (Object.keys(NUTRIENTS) as NutrientKey[]).flatMap((key) => {
     const tags = user.tags.filter((t) => TAGS[t].nutrients.includes(key)).map((t) => TAGS[t].label);
     const def = NUTRIENTS[key];
     const { value, override, target } = resolve(user, key);
-    if (tags.length === 0 || target === null || value === null) return [];
+    if ((tags.length === 0 && override === null) || target === null || value === null) return [];
     const reference = def.param.type === 'pctAet' ? `${value} % de l’AET` : def.reference;
     return [{ key, label: def.label, unit: def.unit, kind: def.kind, target, reference, overridden: override !== null, tags }];
   });
 }
+
+// Version envoyée au patient : sans les libellés de pathologie des étiquettes
+export const patientNutrientTargets = (user: Profile & { tags: PatientTag[] }) => nutrientTargets(user).map((t) => ({ ...t, tags: [] }));
 
 // Catalogue envoyé au front (éditeur d'étiquettes de Clara)
 export const tagCatalog = () =>

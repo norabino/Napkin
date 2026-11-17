@@ -7,6 +7,7 @@ import { Flame, Loader2, RotateCcw, PieChart, Lightbulb, Utensils } from 'lucide
 import { apiFetch } from '@/lib/api';
 import { getSession, updateSessionUser, useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
+import { notify } from '@/lib/notify';
 import NutrientTracking from '@/components/NutrientTracking';
 import AddToJournal from '@/components/AddToJournal';
 import GlucoseCard from '@/components/GlucoseCard';
@@ -87,7 +88,7 @@ export default function Dashboard() {
     socket.on('targets_updated', ({ user: fresh, nutrientTargets }: { user: User; nutrientTargets: NutrientTarget[] }) => {
       updateSessionUser(fresh);
       setNutrientTargets(nutrientTargets);
-      toast('Vos objectifs ont été mis à jour par votre diététicienne', { icon: '🎯' });
+      notify('Vos objectifs ont été mis à jour par votre diététicienne', { icon: '🎯', id: 'targets-updated', href: '/journal#suivi-specifique' });
     });
     return () => {
       socket.disconnect();
@@ -157,7 +158,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="space-y-6 px-4 pb-10">
+    <div className="touch-ui space-y-6 px-4 pb-10">
       {/* En-tête */}
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-xl font-bold text-slate-100">Synthèse du jour</h1>
@@ -165,9 +166,9 @@ export default function Dashboard() {
           <button
             onClick={handleReset}
             disabled={items.length === 0}
-            className="text-xs font-medium bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-40"
+            className="min-h-11 text-sm font-medium bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/20 px-4 rounded-xl transition-colors flex items-center gap-1.5 disabled:opacity-40"
           >
-            <RotateCcw className="w-3.5 h-3.5" /> {confirmReset ? 'Confirmer ?' : 'Vider la journée'}
+            <RotateCcw className="w-4 h-4" /> {confirmReset ? 'Confirmer ?' : 'Vider la journée'}
           </button>
         </div>
       </div>
@@ -183,9 +184,9 @@ export default function Dashboard() {
       )}
 
       {/* Objectifs : les calories en bandeau (macro principale), puis les 4 macros */}
-      <section className="space-y-4">
+      <section className="space-y-2 sm:space-y-3">
         <CaloriesCard current={current.calories} target={targets.calories} />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
           <MacroCard label="Protéines" current={current.proteins} target={targets.proteins} unit="g" color="blue-500" />
           <MacroCard label="Glucides" current={current.carbs} target={targets.carbs} unit="g" color="amber-500" />
           <MacroCard label="Lipides" current={current.fats} target={targets.fats} unit="g" color="rose-500" />
@@ -201,9 +202,6 @@ export default function Dashboard() {
         {/* Relevé de glycémie : suivi du diabète (étiquette posée par Clara) */}
         {user.tags.includes('DIABETES') && <GlucoseCard readings={glucose} day={day} onChange={setGlucose} />}
       </div>
-
-      {/* Nutriments suivis selon les étiquettes posées par Clara */}
-      <NutrientTracking targets={nutrientTargets} items={items} />
 
       {/* Plans alimentaires envoyés par Clara */}
       <ReceivedRationPlans />
@@ -224,6 +222,9 @@ export default function Dashboard() {
           <DayJournal items={items} onRemoveItem={handleRemoveItem} onRemoveRecipe={handleRemoveRecipe} />
         )}
       </section>
+
+      {/* Nutriments suivis à la demande de Clara (étiquettes, repères posés) : tout en bas du journal */}
+      <NutrientTracking targets={nutrientTargets} items={items} />
 
       {/* Ajout d'aliments, de recettes et de l'hydratation : bouton flottant « + » */}
       <AddToJournal day={day} onAdded={(added) => setItems((prev) => [...added, ...prev])} water={water} onWaterChange={setWater} />
@@ -342,14 +343,14 @@ function CaloriesCard({ current, target }: { current: number; target: number }) 
     <div
       style={gaugeStyle('emerald-500')}
       onAnimationEnd={onAnimationEnd}
-      className={`bg-slate-900 border border-slate-800 p-5 rounded-xl space-y-3 ${full ? 'gauge-full' : ''} ${pop ? 'gauge-pop' : ''}`}
+      className={`bg-slate-900 border border-slate-800 px-4 py-3 rounded-xl space-y-2 ${full ? 'gauge-full' : ''} ${pop ? 'gauge-pop' : ''}`}
     >
       <div className="flex flex-wrap justify-between items-end gap-x-6 gap-y-1">
         <div>
           <span className={`flex items-center gap-1.5 text-sm font-medium ${full ? 'text-slate-950' : 'text-slate-400'}`}>
             <Flame className="w-4 h-4" /> Calories
           </span>
-          <div className={`text-3xl font-bold tabular-nums ${full ? 'text-slate-950' : 'text-slate-100'}`}>
+          <div className={`text-2xl font-bold tabular-nums ${full ? 'text-slate-950' : 'text-slate-100'}`}>
             {current.toLocaleString('fr-FR')}{' '}
             <span className={`text-sm font-normal ${full ? 'text-slate-950/80' : 'text-slate-400'}`}>/ {Math.round(target).toLocaleString('fr-FR')} kcal</span>
           </div>
@@ -376,16 +377,16 @@ function MacroCard({ label, current, target, unit, color }: MacroCardProps) {
     <div
       style={gaugeStyle(color)}
       onAnimationEnd={onAnimationEnd}
-      className={`bg-slate-900 border border-slate-800 p-4 rounded-xl space-y-3 ${full ? 'gauge-full' : ''} ${pop ? 'gauge-pop' : ''}`}
+      className={`bg-slate-900 border border-slate-800 px-3 py-2 rounded-xl space-y-1.5 ${full ? 'gauge-full' : ''} ${pop ? 'gauge-pop' : ''}`}
     >
-      <div className="flex justify-between items-baseline">
+      <div className="flex justify-between items-baseline gap-2">
         <span className={`text-xs font-medium ${full ? 'text-slate-950' : 'text-slate-400'}`}>{label}</span>
         <span className={`text-xs ${full ? 'text-slate-950 font-semibold' : 'text-slate-500'}`}>{percentage}%</span>
       </div>
-      <div className={`text-xl font-bold ${full ? 'text-slate-950' : 'text-slate-100'}`}>
+      <div className={`text-base font-bold leading-tight tabular-nums ${full ? 'text-slate-950' : 'text-slate-100'}`}>
         {current} <span className={`text-xs font-normal ${full ? 'text-slate-950/80' : 'text-slate-400'}`}>/ {Math.round(target)} {unit}</span>
       </div>
-      <div className={`w-full h-2 rounded-full overflow-hidden ${full ? 'bg-slate-950/25' : 'bg-slate-950'}`}>
+      <div className={`w-full h-1.5 rounded-full overflow-hidden ${full ? 'bg-slate-950/25' : 'bg-slate-950'}`}>
         <div className={`h-full ${full ? 'bg-slate-950/60' : BAR[color]} transition-all duration-300`} style={{ width: `${percentage}%` }} />
       </div>
     </div>

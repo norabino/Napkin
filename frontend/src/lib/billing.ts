@@ -53,6 +53,8 @@ export interface BillingSettings {
   issuer: InvoiceIssuer;
   sequence: { year: number; next: number; minNext: number; lastDate: string | null };
   mailConfigured: boolean;
+  // off : pas de SMTP ; capture : boîte de dev Mailpit (rien n'arrive vraiment) ; smtp : envoi réel
+  mailMode: 'off' | 'capture' | 'smtp';
 }
 
 export interface BillingService {

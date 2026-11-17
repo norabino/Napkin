@@ -116,8 +116,15 @@ export function parseRationInput(body: any, rowIds: string[], meals: string[]): 
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const scale = (per100: number | null, grams: number) => (per100 === null ? null : (per100 * grams) / 100);
-// Calories : protides et glucides 4 kcal/g, lipides 9 kcal/g, fibres 2 kcal/g (comme le journal du patient)
-export const kcalOf = (v: { proteins: number; fats: number; carbs: number; fiber: number }) => v.proteins * 4 + v.carbs * 4 + v.fats * 9 + v.fiber * 2;
+// Calories : protides et glucides 4 kcal/g, lipides 9 kcal/g ; les fibres ne comptent pas dans les calories
+export const kcalOf = (v: { proteins: number; fats: number; carbs: number }) => v.proteins * 4 + v.carbs * 4 + v.fats * 9;
+// Arrondi d'affichage / d'enregistrement : 0,1 pour les macros, plus fin pour les petites valeurs (sel, vitamines)
+export const roundNutrient = (n: number, key?: string) => {
+  if (key && (MACROS as readonly string[]).includes(key)) return Math.round(n * 10) / 10;
+  const a = Math.abs(n);
+  const step = a >= 10 ? 10 : a >= 1 ? 100 : 1000;
+  return Math.round(n * step) / step;
+};
 const MACROS = ['proteins', 'fats', 'carbs', 'fiber'] as const;
 
 export interface RationRowData {
@@ -135,6 +142,8 @@ export interface MealTotal {
   fats: number;
   carbs: number;
   fiber: number; // absent des répartitions enregistrées avant l'ajout des fibres (lire `?? 0`)
+  // Toutes les colonnes du tableau pour ce repas (micronutriments compris) ; absent des anciennes répartitions
+  values?: Partial<Record<RationColumn, number>>;
 }
 
 // Calcul figé enregistré avec une répartition (ration_plans.data)
@@ -166,7 +175,7 @@ export function computeRation(
     const values: Partial<Record<RationColumn, number | null>> = {};
     for (const key of columns) {
       const v = scale(row.per100[key], grams);
-      values[key] = v === null ? null : round1(v);
+      values[key] = v === null ? null : roundNutrient(v, key);
       if (grams) {
         totals[key] = (totals[key] ?? 0) + (v ?? 0);
         if (v === null) missing.add(key);
@@ -179,17 +188,20 @@ export function computeRation(
 
   const mealTotals: MealTotal[] = meals.map((name) => {
     const t: MealTotal = { name, items: [], grams: 0, kcal: 0, proteins: 0, fats: 0, carbs: 0, fiber: 0 };
+    const values: Partial<Record<RationColumn, number>> = {};
     for (const row of rows) {
       const g = input.meals[row.id]?.[name] ?? 0;
       if (!g) continue;
       t.items.push({ name: row.name, grams: g });
       t.grams += g;
       for (const key of MACROS) t[key] += scale(row.per100[key], g) ?? 0;
+      for (const key of columns) values[key] = (values[key] ?? 0) + (scale(row.per100[key], g) ?? 0);
     }
-    return { ...t, kcal: Math.round(kcalOf(t)), proteins: round1(t.proteins), fats: round1(t.fats), carbs: round1(t.carbs), fiber: round1(t.fiber) };
+    for (const key of Object.keys(values) as RationColumn[]) values[key] = roundNutrient(values[key]!, key);
+    return { ...t, kcal: Math.round(kcalOf(t)), proteins: round1(t.proteins), fats: round1(t.fats), carbs: round1(t.carbs), fiber: round1(t.fiber), values };
   });
 
-  for (const key of Object.keys(totals) as RationColumn[]) totals[key] = round1(totals[key]!);
+  for (const key of Object.keys(totals) as RationColumn[]) totals[key] = roundNutrient(totals[key]!, key);
   return {
     rows: outRows,
     total: { grams: totalGrams, values: totals, missing: [...missing], kcal: Math.round(kcalOf(macro)) },
@@ -294,7 +306,7 @@ export function renderRationPdf(data: Pick<RationPlanData, 'patient' | 'meals'>,
     [...meals, total].map((m) => [m.name, ...SUMMARY_COLUMNS.map((c) => c.value(m))]),
     true
   );
-  doc.font('Helvetica').fontSize(8).text('Calories = protéines × 4 + glucides × 4 + lipides × 9 + fibres × 2.', left, doc.y + 4, { width });
+  doc.font('Helvetica').fontSize(8).text('Calories = protéines × 4 + glucides × 4 + lipides × 9 (les fibres ne comptent pas).', left, doc.y + 4, { width });
 
   // Un tableau aliment / quantité par repas
   for (const meal of meals) {

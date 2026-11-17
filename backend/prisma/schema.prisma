@@ -383,6 +383,9 @@ model ShoppingItem {
   foodId    String
   food      Food     @relation(fields: [foodId], references: [id], onDelete: Cascade)
   grams     Float
+  // Contributions par repas (vue « Trier par repas ») : [{ key, label, order, grams }], somme = grams.
+  // Clés : plan:<AAAA-MM-JJ>:<repas> (planning), recipe:<id> (recette), other (ajouts sans origine)
+  sources   Json     @default("[]")
   checked   Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

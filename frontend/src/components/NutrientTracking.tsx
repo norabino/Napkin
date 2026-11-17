@@ -14,16 +14,19 @@ export default function NutrientTracking({
   items,
   title = 'Suivi spécifique',
   subtitle = 'Nutriments suivis à la demande de votre diététicienne, pour la journée.',
+  showSource = false,
 }: {
   targets: NutrientTarget[];
   items: MealItem[];
   title?: string;
   subtitle?: string;
+  // Clara : étiquette ou repère à l'origine du suivi (jamais montré au patient)
+  showSource?: boolean;
 }) {
   if (targets.length === 0) return null;
 
   return (
-    <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+    <section id="suivi-specifique" className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4 scroll-mt-24">
       <div>
         <h2 className="text-lg font-semibold flex items-center gap-2 text-slate-100">
           <Microscope className="w-5 h-5 text-emerald-400" /> {title}
@@ -33,14 +36,14 @@ export default function NutrientTracking({
 
       <ul className="grid gap-4 sm:grid-cols-2">
         {targets.map((t) => (
-          <NutrientRow key={t.key} target={t} items={items} />
+          <NutrientRow key={t.key} target={t} items={items} showSource={showSource} />
         ))}
       </ul>
     </section>
   );
 }
 
-function NutrientRow({ target: t, items }: { target: NutrientTarget; items: MealItem[] }) {
+function NutrientRow({ target: t, items, showSource }: { target: NutrientTarget; items: MealItem[]; showSource: boolean }) {
   const { total, missing } = nutrientIntake(items, t.key);
   const ratio = t.target > 0 ? total / t.target : 0;
 
@@ -80,9 +83,13 @@ function NutrientRow({ target: t, items }: { target: NutrientTarget; items: Meal
         {status.Icon && <status.Icon className="w-3.5 h-3.5" />} {status.text}
       </p>
       <p className={`text-[11px] ${ink('text-slate-500', 'text-slate-950/70')}`} title={t.reference}>
-        {t.overridden && <span className={ink('text-amber-400', 'font-semibold')}>Repère personnalisé · </span>}
-        {t.tags.join(' · ')}
-        {missing > 0 && ` · ${missing} aliment${missing > 1 ? 's' : ''} sans donnée`}
+        {[
+          t.overridden && <span key="o" className={ink('text-amber-400', 'font-semibold')}>Repère personnalisé</span>,
+          showSource && (t.tags.length > 0 ? t.tags.join(' · ') : 'Repère posé sans étiquette'),
+          missing > 0 && `${missing} aliment${missing > 1 ? 's' : ''} sans donnée`,
+        ]
+          .filter(Boolean)
+          .flatMap((part, i) => (i === 0 ? [part] : [' · ', part]))}
       </p>
     </li>
   );

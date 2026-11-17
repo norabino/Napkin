@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { CalendarDays, ChartNoAxesCombined, ChefHat, History, LayoutDashboard, MessagesSquare, NotebookText, Paperclip, ReceiptEuro, ShoppingCart, TrendingUp, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { notify } from '@/lib/notify';
 import { apiFetch } from '@/lib/api';
 import { toSquareJpeg } from '@/lib/image';
 import { clearSession, updateSessionUser, useSession } from '@/lib/session';
@@ -39,14 +40,13 @@ export default function Header() {
 
   // Patient : avis quand Clara fixe, déplace ou annule un rendez-vous (le détail est dans la discussion)
   useSocketEvent<{ appointmentId: string; status: string; message: string }>('appointment_notice', ({ appointmentId, status, message }) => {
-    const options = { id: `appointment-${appointmentId}`, duration: 8000, icon: '📅' };
-    if (status === 'CANCELLED' || status === 'DECLINED') toast.error(message, options);
-    else toast(message, options);
+    const tone = status === 'CANCELLED' || status === 'DECLINED' ? 'error' : 'info';
+    notify(message, { id: `appointment-${appointmentId}`, duration: 8000, icon: '📅', tone, href: '/messages' });
   });
 
   // Patient : facture réglée par Clara (elle est dans « Mes factures », et envoyée par email si le serveur est configuré)
   useSocketEvent<{ id: string; number: string }>('invoice_paid', ({ id, number }) => {
-    toast(`Votre facture ${number} est disponible dans « Mes factures ».`, { id: `invoice-${id}`, duration: 8000, icon: '🧾' });
+    notify(`Votre facture ${number} est disponible dans « Mes factures ».`, { id: `invoice-${id}`, duration: 8000, icon: '🧾', href: '/invoices' });
   });
 
   // Fin de prise en charge décidée par Clara : l'onglet Discussions disparaît, le post-it aussi

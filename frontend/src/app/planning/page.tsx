@@ -8,6 +8,7 @@ import { ArrowLeft, CalendarDays, ChefHat, Copy, Loader2, ShoppingCart, Utensils
 import { apiFetch } from '@/lib/api';
 import { updateSessionUser, useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
+import { notify } from '@/lib/notify';
 import { MEAL_LABELS, portionMacros, recipeTotals, todayKey, type Food, type MealType, type PlannedMeal, type Recipe, type User } from '@/lib/types';
 import { FoodNotice, FoodSearch, MacroPreview, RecipeList } from '@/components/AddToJournal';
 import { WeekGrid, WeekNav, mondayOf, parseKey } from '@/components/PlanningWeek';
@@ -91,9 +92,17 @@ export default function PlanningPage() {
       toast.success(`${updated.name} ajouté au journal`);
     });
 
+  // Repas glissé sur « Journal d'aujourd'hui » : ajouté au journal du jour, quel que soit son jour prévu
+  const dropToday = (id: string) =>
+    run(id, async () => {
+      const updated = await apiFetch<PlannedMeal>(`/api/planning/${id}/log`, { method: 'POST', body: { date: todayKey() } });
+      setEntries((prev) => prev?.map((e) => (e.id === id ? updated : e)) ?? prev);
+      notify(`${updated.name} ajouté au journal d’aujourd’hui`, { icon: '✅', href: '/journal' });
+    });
+
 
   return (
-    <div className="max-w-7xl mx-auto px-4 pb-10 space-y-5">
+    <div className="touch-ui max-w-7xl mx-auto px-4 pb-10 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
           <CalendarDays className="w-6 h-6 text-emerald-400" /> Planning des repas
@@ -119,7 +128,7 @@ export default function PlanningPage() {
       </div>
 
       <WeekNav from={from} onChange={setFrom} />
-      <WeekGrid from={from} entries={entries} busy={busy} targetCalories={session?.user.targetCalories} onAdd={(date, mealType) => setSlot({ date, mealType })} onRemove={remove} onLog={logToJournal} />
+      <WeekGrid from={from} entries={entries} busy={busy} targetCalories={session?.user.targetCalories} onAdd={(date, mealType) => setSlot({ date, mealType })} onRemove={remove} onLog={logToJournal} onDropToday={dropToday} />
 
       {slot && (
         <AddPlanned
@@ -186,7 +195,7 @@ function AddPlanned({ slot, onClose, onAdded }: { slot: Slot; onClose: () => voi
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/70 backdrop-blur-sm" onClick={onClose}>
-      <div role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()} className="w-full sm:max-w-md h-full bg-slate-900 border-l border-slate-800 flex flex-col">
+      <div role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()} className="touch-ui w-full sm:max-w-md h-full bg-slate-900 border-l border-slate-800 flex flex-col">
         <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
           {picked ? (
             <button onClick={() => setPicked(null)} className="text-sm text-slate-400 hover:text-slate-100 flex items-center gap-1.5">

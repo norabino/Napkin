@@ -7,9 +7,9 @@ Un patient s'inscrit, la diététicienne valide son compte en lui attribuant un 
 ## Fonctionnalités
 
 **Côté patient**
-- Journal alimentaire par repas (recherche CIQUAL / Open Food Facts, scan de code-barres, produits saisis à la main), hydratation, glycémie, activité physique
+- Journal alimentaire par repas (recherche CIQUAL / Open Food Facts, scan de code-barres, produits saisis à la main), hydratation avec boissons (thé, café, sodas, alcool… ajoutés au journal), glycémie, activité physique
 - Objectifs du jour : métabolisme de base (formule de Black) × NAP, répartition protéines / glucides / lipides, fibres, nutriments suivis selon le profil
-- Historique, pesées à domicile, recettes (personnelles ou reçues de la diététicienne, avec avis), planning de la semaine, liste de courses
+- Historique, pesées à domicile, recettes (personnelles ou reçues de la diététicienne, avec avis), planning de la semaine (jours dépliables, repas glissé vers le journal du jour), liste de courses (par rayon ou par repas)
 - Messagerie en temps réel, rendez-vous, plans alimentaires reçus, factures réglées, dépôt de documents (ordonnances…)
 - Paramètres : email, mot de passe, couleurs du thème, suppression du compte (RGPD)
 
@@ -70,6 +70,7 @@ La diététicienne reçoit aussi 12 recettes modèles (petits-déjeuners, collat
 | `make db-import` | Importe la table de composition CIQUAL |
 | `make db-seed` | Crée les comptes de démonstration et importe les recettes modèles (`backend/seedRecipes.ts`), à lancer après `db-import` |
 | `make db-translate` | Réapplique les noms français CIQUAL |
+| `make db-clean-off` | Nettoie les fiches Open Food Facts en base : produits non comestibles et valeurs incohérentes (`ARGS=--dry-run` pour simuler) |
 | `make typecheck` | Vérifie les types (backend en mode strict, frontend) |
 | `make mobile` | Aperçu sur téléphone via un QR code dans le terminal (voir plus bas) |
 | `make theme` | Éditeur de couleurs du thème (http://127.0.0.1:5050) |
@@ -101,7 +102,7 @@ Toute la configuration passe par le fichier `.env` à la racine. Il n'est **jama
 | `JWT_SECRET` | Signature des sessions. Obligatoire, 32 caractères minimum : le backend refuse de démarrer sans |
 | `CORS_ORIGIN` | Origines autorisées à appeler l'API, séparées par des virgules |
 | `SEED_PASSWORD` | Mot de passe des comptes de démonstration |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Envoi des factures par email (Mailpit par défaut). Sans `SMTP_HOST`, aucun email ne part |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Envoi des factures par email. Par défaut Mailpit : les emails sont capturés sur http://localhost:8025 et n'arrivent chez personne. Pour un envoi réel, renseigner un serveur SMTP (ex. Brevo `smtp-relay.brevo.com:587`, Gmail `smtp.gmail.com:465` + mot de passe d'application) ; « Facturation → Réglages → Envoyer un email de test » vérifie la configuration. Sans `SMTP_HOST`, aucun email ne part |
 | `NEXT_PUBLIC_API_URL` | URL de l'API vue par le navigateur. Vide = même machine que la page, port 4000 |
 
 Pour lancer le backend hors Docker, `backend/.env` doit fournir `DATABASE_URL`, `JWT_SECRET` et `SEED_PASSWORD`.

@@ -44,6 +44,7 @@ export interface MealTotal {
   fats: number;
   carbs: number;
   fiber?: number; // absent des répartitions enregistrées avant l'ajout des fibres
+  values?: Record<RationColumnKey, number>; // toutes les colonnes pour ce repas (absent des anciennes répartitions)
 }
 
 // Répartition enregistrée (calcul figé)
@@ -81,9 +82,17 @@ export interface RationInput {
   meals: Record<string, Record<string, number>>;
 }
 
-// Calories : protides et glucides 4 kcal/g, lipides 9 kcal/g, fibres 2 kcal/g (comme le journal du patient)
-export const kcalOf = (v: { proteins: number; fats: number; carbs: number; fiber: number }) => v.proteins * 4 + v.carbs * 4 + v.fats * 9 + v.fiber * 2;
+// Calories : protides et glucides 4 kcal/g, lipides 9 kcal/g ; les fibres ne comptent pas dans les calories
+export const kcalOf = (v: { proteins: number; fats: number; carbs: number }) => v.proteins * 4 + v.carbs * 4 + v.fats * 9;
 export const MACRO_KEYS = ['proteins', 'fats', 'carbs', 'fiber'] as const;
+
+// Affichage d'une valeur : 1 décimale pour les macros et les valeurs ≥ 10, plus fin pour les petites
+// valeurs (0,04 g de sel ne s'affiche pas « 0 »)
+export function formatNutrient(n: number, key?: string) {
+  const a = Math.abs(n);
+  const digits = key && (MACRO_KEYS as readonly string[]).includes(key) ? 1 : a === 0 || a >= 10 ? 1 : a >= 1 ? 2 : 3;
+  return n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+}
 
 // Totaux des macros (calories comprises) d'une liste de repas ; `fiber` absent = 0 (anciennes répartitions)
 export function sumMeals(meals: MealTotal[]) {
@@ -117,15 +126,24 @@ export function computeTotals(sheet: RationSheet, input: RationInput) {
   }
   const macros = { proteins: values.proteins ?? 0, fats: values.fats ?? 0, carbs: values.carbs ?? 0, fiber: values.fiber ?? 0 };
 
+  // Par repas : toutes les colonnes du tableau (micronutriments compris), valeurs absentes signalées
+  const keys = Array.from(new Set([...sheet.nutrients, ...MACRO_KEYS]));
   const meals = sheet.meals.map((name) => {
     const t = { name, grams: 0, proteins: 0, fats: 0, carbs: 0, fiber: 0 };
+    const mealValues: Record<RationColumnKey, number> = {};
+    const mealMissing = new Set<RationColumnKey>();
     for (const row of sheet.rows) {
       const g = input.meals[row.id]?.[name] ?? 0;
       if (!g) continue;
       t.grams += g;
       for (const key of MACRO_KEYS) t[key] += scaled(row.per100[key], g) ?? 0;
+      for (const key of keys) {
+        const v = scaled(row.per100[key], g);
+        mealValues[key] = (mealValues[key] ?? 0) + (v ?? 0);
+        if (v === null) mealMissing.add(key);
+      }
     }
-    return { ...t, kcal: kcalOf(t) };
+    return { ...t, kcal: kcalOf(t), values: mealValues, missing: mealMissing };
   });
 
   return { grams, values, missing, macros, kcal: kcalOf(macros), meals };

@@ -226,6 +226,8 @@ export interface ShoppingItem {
   grams: number;
   checked: boolean;
   food: { id: string; name: string; brand: string | null; aisle: ShoppingAisle };
+  // Contributions par repas (vue « Trier par repas »), somme = grams
+  sources: { key: string; label: string; order: string; grams: number }[];
 }
 
 // 850 g → « 850 g », 1 250 g → « 1,25 kg »

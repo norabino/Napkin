@@ -198,11 +198,11 @@ function NutrientForm({ settings, tracked, save }: { settings: NutritionSettings
   return (
     <form onSubmit={submit} className="space-y-2">
       <h3 className="text-sm font-semibold text-slate-200">Repères nutritionnels</h3>
-      <p className="text-xs text-slate-500">Champ vide = repère standard (affiché en grisé). Seuls les nutriments activés par les étiquettes sont suivis.</p>
+      <p className="text-xs text-slate-500">Champ vide = repère standard (affiché en grisé). Sont suivis les nutriments activés par les étiquettes et ceux dont vous posez un repère : il passe alors dans la liste principale et s&apos;affiche dans le suivi spécifique du patient.</p>
       {active.length > 0 ? (
         <div className="divide-y divide-slate-800">{active.map(row)}</div>
       ) : (
-        <p className="text-sm text-slate-500">Aucun nutriment suivi : posez une étiquette pour en activer.</p>
+        <p className="text-sm text-slate-500">Aucun nutriment suivi : posez une étiquette ou un repère pour en activer.</p>
       )}
       {others.length > 0 && (
         <details>

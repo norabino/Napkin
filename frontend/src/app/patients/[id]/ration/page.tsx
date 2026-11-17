@@ -14,6 +14,7 @@ import {
   computeTotals,
   MACRO_KEYS,
   downloadRationPdf,
+  formatNutrient,
   rationPlanFileName,
   rationPlanPdfPath,
   scaled,
@@ -228,7 +229,8 @@ function RationTable({
   const setMeal = (rowId: string, meal: string, v: string) =>
     setInput((i) => ({ ...i, meals: { ...i.meals, [rowId]: { ...i.meals[rowId], [meal]: parseGrams(v) } } }));
 
-  const macroKcal = { proteins: totals.macros.proteins * 4, fats: totals.macros.fats * 9, carbs: totals.macros.carbs * 4, fiber: totals.macros.fiber * 2 } as Record<string, number>;
+  // Les fibres ne comptent pas dans les calories
+  const macroKcal = { proteins: totals.macros.proteins * 4, fats: totals.macros.fats * 9, carbs: totals.macros.carbs * 4 } as Record<string, number>;
   const th = 'px-2 py-2 text-left text-xs font-semibold text-slate-400 whitespace-nowrap';
   const td = 'px-2 py-1.5 text-right tabular-nums whitespace-nowrap';
 
@@ -367,7 +369,7 @@ function RationTable({
                             ?
                           </span>
                         ) : (
-                          fmt(v)
+                          formatNutrient(v, c.key)
                         )}
                       </td>
                     );
@@ -412,7 +414,7 @@ function RationTable({
               <td className={td}>{totals.grams ? `${fmt(totals.grams, 0)} g` : ''}</td>
               {shown.map((c) => (
                 <td key={c.key} className={td}>
-                  {totals.grams ? fmt(totals.values[c.key] ?? 0) : ''}
+                  {totals.grams ? formatNutrient(totals.values[c.key] ?? 0, c.key) : ''}
                   {totals.missing.has(c.key) && (
                     <span className="text-amber-400" title="Valeur(s) absente(s) de la base, comptées 0">
                       *
@@ -447,7 +449,7 @@ function RationTable({
           </tfoot>
         </table>
       </div>
-      <p className="text-xs text-slate-500">Calories = protides × 4 + glucides × 4 + lipides × 9 + fibres × 2.</p>
+      <p className="text-xs text-slate-500">Calories = protides × 4 + glucides × 4 + lipides × 9 (les fibres ne comptent pas dans les calories).</p>
     </section>
   );
 }
@@ -457,43 +459,66 @@ function FoodPicker({ busy, onPick, onClose }: { busy: boolean; onPick: (foodId:
   const [q, setQ] = useState('');
   const query = useDebounced(q.trim());
   const [results, setResults] = useState<Food[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const seq = useRef(0);
 
   useEffect(() => {
+    const n = ++seq.current;
+    setError('');
     if (query.length < 2) {
       setResults(null);
+      setLoading(false);
       return;
     }
-    const n = ++seq.current;
+    setLoading(true);
     apiFetch<Food[]>(`/api/foods/search?ciqual=1&q=${encodeURIComponent(query)}`)
       .then((r) => n === seq.current && setResults(r))
-      .catch((err) => toast.error(err.message));
+      .catch((err) => n === seq.current && setError(err.message))
+      .finally(() => n === seq.current && setLoading(false));
   }, [query]);
+
+  // Résultats encore affichés pendant qu'une nouvelle saisie est en cours
+  const typing = q.trim() !== query;
 
   return (
     <div className="border border-slate-700 rounded-lg p-3 space-y-2 bg-slate-950/50">
-      <div className="flex items-center gap-2">
-        <Search className="w-4 h-4 text-slate-500" />
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(e) => {
+          // Entrée : premier résultat
+          e.preventDefault();
+          if (!typing && results?.[0] && !busy) onPick(results[0].id);
+        }}
+      >
+        <Search className="w-4 h-4 text-slate-500 shrink-0" />
         <input
           autoFocus
+          type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Rechercher un aliment CIQUAL…"
-          className="flex-1 bg-transparent text-sm text-slate-100 outline-none"
+          onKeyDown={(e) => e.key === 'Escape' && onClose()}
+          placeholder="Rechercher un aliment CIQUAL (ex. lait demi-écrémé)…"
+          aria-label="Rechercher un aliment CIQUAL"
+          className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-500 outline-none"
         />
-        <button onClick={onClose} className="text-slate-500 hover:text-slate-200 p-1" aria-label="Fermer">
+        {(loading || typing) && q.trim().length >= 2 && <Loader2 className="w-4 h-4 animate-spin text-slate-500 shrink-0" />}
+        <button type="button" onClick={onClose} className="text-slate-500 hover:text-slate-200 p-1" aria-label="Fermer">
           <X className="w-4 h-4" />
         </button>
-      </div>
-      {results && (
+      </form>
+      {q.trim().length === 1 && <p className="text-xs text-slate-500">Tapez au moins 2 lettres.</p>}
+      {error && <p className="text-sm text-rose-400">Recherche impossible : {error}</p>}
+      {results && q.trim().length >= 2 && (
         <ul className="max-h-64 overflow-y-auto divide-y divide-slate-800">
-          {results.length === 0 && <li className="text-sm text-slate-500 py-2">Aucun aliment trouvé.</li>}
+          {results.length === 0 && !loading && <li className="text-sm text-slate-500 py-2">Aucun aliment trouvé.</li>}
           {results.map((f) => (
             <li key={f.id}>
               <button
+                type="button"
                 disabled={busy}
                 onClick={() => onPick(f.id)}
-                className="w-full text-left py-2 px-1 text-sm text-slate-200 hover:text-emerald-400 flex justify-between gap-3 disabled:opacity-50"
+                className="w-full text-left py-2 px-1 text-sm text-slate-200 hover:text-emerald-400 flex flex-wrap justify-between gap-x-3 disabled:opacity-50"
               >
                 <span>{f.name}</span>
                 <span className="text-xs text-slate-500 whitespace-nowrap">
@@ -526,7 +551,7 @@ function TotalPanel({
     { key: 'proteins', label: 'Protides', grams: totals.macros.proteins, target: objectives.proteins, pct: objectives.split.protein, kcalPerG: 4 },
     { key: 'carbs', label: 'Glucides', grams: totals.macros.carbs, target: objectives.carbs, pct: objectives.split.carb, kcalPerG: 4 },
     { key: 'fats', label: 'Lipides', grams: totals.macros.fats, target: objectives.fats, pct: objectives.split.fat, kcalPerG: 9 },
-    { key: 'fiber', label: 'Fibres', grams: totals.macros.fiber, target: objectives.fiber, pct: null, kcalPerG: 2 },
+    { key: 'fiber', label: 'Fibres', grams: totals.macros.fiber, target: objectives.fiber, pct: null, kcalPerG: null },
   ];
   const others = sheet.nutrients
     .filter((k) => !(MACRO_KEYS as readonly string[]).includes(k))
@@ -557,7 +582,8 @@ function TotalPanel({
               <div key={m.key} className="rounded-lg border border-slate-700 p-3">
                 <p className="text-xs text-slate-500 uppercase tracking-wide">{m.label}</p>
                 <p className="text-lg font-bold text-slate-100">
-                  {fmt(m.grams)} g <span className="text-sm font-normal text-slate-400">· {fmt(kcal ? ((m.grams * m.kcalPerG) / kcal) * 100 : 0)} %</span>
+                  {fmt(m.grams)} g{' '}
+                  {m.kcalPerG !== null && <span className="text-sm font-normal text-slate-400">· {fmt(kcal ? ((m.grams * m.kcalPerG) / kcal) * 100 : 0)} %</span>}
                 </p>
                 <p className="text-xs text-slate-400">
                   objectif {fmt(m.target)} g{m.pct !== null && ` · ${fmt(m.pct)} %`} · écart <span className={gap(m.grams - m.target)}>{signed(m.grams - m.target, 1)} g</span>
@@ -570,7 +596,7 @@ function TotalPanel({
             <p className="text-sm text-slate-300 flex flex-wrap gap-x-5 gap-y-1">
               {others.map((c) => (
                 <span key={c.key}>
-                  {c.label} : <span className="font-semibold text-slate-100">{fmt(totals.values[c.key] ?? 0)} {c.unit}</span>
+                  {c.label} : <span className="font-semibold text-slate-100">{formatNutrient(totals.values[c.key] ?? 0, c.key)} {c.unit}</span>
                   {totals.missing.has(c.key) && (
                     <span className="text-amber-400" title="Valeur(s) absente(s) de la base, comptées 0">
                       *
@@ -591,24 +617,37 @@ function TotalPanel({
             <thead>
               <tr className="text-xs text-slate-400 border-b border-slate-700">
                 <th className="text-left px-2 py-1.5">Repas</th>
-                <th className="text-right px-2 py-1.5">Quantité</th>
                 <th className="text-right px-2 py-1.5">Calories</th>
                 <th className="text-right px-2 py-1.5">Protides</th>
                 <th className="text-right px-2 py-1.5">Lipides</th>
                 <th className="text-right px-2 py-1.5">Glucides</th>
                 <th className="text-right px-2 py-1.5">Fibres</th>
+                {others.map((c) => (
+                  <th key={c.key} className="text-right px-2 py-1.5 whitespace-nowrap">
+                    {c.label}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {meals.map((m) => (
                 <tr key={m.name} className="border-b border-slate-800 tabular-nums">
                   <td className="px-2 py-1.5">{m.name}</td>
-                  <td className="px-2 py-1.5 text-right">{fmt(m.grams, 0)} g</td>
                   <td className="px-2 py-1.5 text-right">{fmt(m.kcal, 0)} kcal</td>
                   <td className="px-2 py-1.5 text-right">{fmt(m.proteins)} g</td>
                   <td className="px-2 py-1.5 text-right">{fmt(m.fats)} g</td>
                   <td className="px-2 py-1.5 text-right">{fmt(m.carbs)} g</td>
                   <td className="px-2 py-1.5 text-right">{fmt(m.fiber)} g</td>
+                  {others.map((c) => (
+                    <td key={c.key} className="px-2 py-1.5 text-right whitespace-nowrap">
+                      {formatNutrient(m.values[c.key] ?? 0, c.key)} {c.unit}
+                      {m.missing.has(c.key) && (
+                        <span className="text-amber-400" title="Valeur(s) absente(s) de la base, comptées 0">
+                          *
+                        </span>
+                      )}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>

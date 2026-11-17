@@ -76,3 +76,17 @@ input[type='number'] {
     transform: none;
   }
 }
+
+/* Écrans tactiles (téléphone) : cibles d'au moins 44 px dans les pages du patient marquées .touch-ui
+   (journal, panneau « + », planning, liste de courses). Les boutons centrent déjà leur contenu. */
+@media (pointer: coarse) {
+  .touch-ui button,
+  .touch-ui [role='button'],
+  .touch-ui select,
+  .touch-ui input:not([type='checkbox']):not([type='radio']) {
+    min-height: 44px;
+  }
+  .touch-ui button:has(> svg:only-child) {
+    min-width: 44px;
+  }
+}

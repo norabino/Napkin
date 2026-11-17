@@ -9,6 +9,7 @@
     "db:import-ciqual": "tsx importCiqual.ts ./ciqual.csv",
     "db:translate-ciqual": "tsx translate-foods.ts ./ciqual.csv",
     "db:seed": "tsx seed.ts",
+    "db:clean-off": "tsx cleanOff.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

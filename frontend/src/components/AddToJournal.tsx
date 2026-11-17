@@ -9,6 +9,7 @@ import { isBarcode } from '@/lib/barcode';
 import BarcodeScanner, { CustomFoodForm } from './BarcodeScanner';
 import Empty from './Empty';
 import HydrationCard from './HydrationCard';
+import DrinkPicker from './DrinkPicker';
 import LiquidFill from './LiquidFill';
 import {
   HYDRATION_GOAL,
@@ -97,7 +98,7 @@ export default function AddToJournal({
             role="dialog"
             aria-label="Ajouter au journal alimentaire"
             onClick={(e) => e.stopPropagation()}
-            className="relative overflow-hidden w-full sm:max-w-md h-full bg-slate-900 border-l border-slate-800 flex flex-col"
+            className="touch-ui relative overflow-hidden w-full sm:max-w-md h-full bg-slate-900 border-l border-slate-800 flex flex-col"
           >
             {/* Onglet Hydratation : tout le panneau se remplit d'eau (100 % = objectif) */}
             {!picked && tab === 'water' && <LiquidFill level={(water ?? 0) / HYDRATION_GOAL} />}
@@ -143,6 +144,9 @@ export default function AddToJournal({
                 ) : (
                   <div className="relative flex-1 overflow-y-auto">
                     <HydrationCard liters={water} day={day} onChange={onWaterChange} immersive className="bg-transparent border-0 rounded-none p-4" />
+                    <div className="px-4 pb-6">
+                      <DrinkPicker day={day} onAdded={onAdded} onWaterChange={onWaterChange} immersive />
+                    </div>
                   </div>
                 )}
               </>
