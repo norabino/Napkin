@@ -94,9 +94,9 @@ export default function LoginPage() {
       </p>
 
       <p className="text-center text-slate-500 text-xs">
-        Comptes de test (npm run db:seed) :<br />
-        <span className="text-slate-300">admin@diet.com</span> / <span className="text-slate-300">patient@test.com</span> — mot de passe{' '}
-        <span className="text-slate-300">password123</span>
+        Comptes de test (make db-seed) :<br />
+        <span className="text-slate-300">admin@diet.com</span> / <span className="text-slate-300">patient@test.com</span> — mot de passe : la valeur de{' '}
+        <span className="text-slate-300">SEED_PASSWORD</span> du fichier .env
       </p>
     </div>
   );

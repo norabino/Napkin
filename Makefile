@@ -67,4 +67,4 @@ mobile:
 	cd mobile && if [ -s "$${NVM_DIR:-$$HOME/.nvm}/nvm.sh" ]; then . "$${NVM_DIR:-$$HOME/.nvm}/nvm.sh" && nvm install >/dev/null && nvm use >/dev/null; fi; \
 		node -e 'process.exit(Number(process.versions.node.split(".")[0] < 22))' || { echo "Node >= 22 requis pour Expo (nvm install 22)"; exit 1; }; \
 		test -d node_modules || npm install; \
-		EXPO_PUBLIC_SITE_URL=http://$(IP):3000 npx expo start --lan --offline --clear
+		EXPO_PUBLIC_SITE_URL=http://$(IP):3000 npx expo start --offline --clear
