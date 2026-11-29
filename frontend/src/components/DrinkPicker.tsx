@@ -1,44 +1,63 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
-import { Loader2, Minus, Plus, TriangleAlert } from 'lucide-react';
+import { Info, Loader2, Minus, Plus, TriangleAlert, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { defaultMealType, type MealItem } from '@/lib/types';
+import { MEAL_LABELS, defaultMealType, type MealItem } from '@/lib/types';
 
 // Boissons de l'hydratation (catalogue : backend/src/drinks.ts, GET /api/drinks).
-// Une boisson ajoute son volume à l'hydratation (sauf l'alcool) et ses aliments CIQUAL au journal du jour.
+// Chaque boisson ouvre une fenêtre : type, taille, lait, « 0 % de sucres », nombre de verres ou tasses.
+// Validée, elle s'ajoute au journal du jour, dans le repas de l'heure (`defaultMealType`) ; seuls le café,
+// le thé et l'infusion comptent dans l'hydratation.
+interface DrinkSize {
+  key: string;
+  label?: string;
+  ml: number;
+  kcal?: number;
+}
 interface DrinkVariant {
   key: string;
   label: string;
-  ciqualCode: string;
-  doseMl?: number;
+  sizes: DrinkSize[];
+  milk?: { coffeeMl: number; milkMl: number };
 }
 interface Drink {
   key: string;
   label: string;
   emoji: string;
-  kind: 'volume' | 'doses';
-  defaultMl?: number;
-  sizes?: number[];
-  sugar?: boolean;
+  unit: string;
   hydration: boolean;
-  variants: DrinkVariant[];
+  sugar?: boolean;
   variantLabel?: string;
+  variants: DrinkVariant[];
+  defaultVariant?: string;
+  zero?: { label: string; values: { kcal: number } };
+  note?: string;
   provisional?: boolean;
+  placeholder?: boolean;
+}
+interface Milk {
+  key: string;
+  label: string;
 }
 interface Catalog {
   drinks: Drink[];
+  milks: Milk[];
   sugarLumpGrams: number;
   maxSugarLumps: number;
-  maxDoses: number;
-  maxMl: number;
+  maxCount: number;
 }
 
 const fmtMl = (ml: number) => (ml >= 1000 ? `${(ml / 1000).toLocaleString('fr-FR')} L` : `${ml} ml`);
+const sizeLabel = (s: DrinkSize) => (s.label ? `${s.label} · ${fmtMl(s.ml)}` : fmtMl(s.ml));
+const plural = (n: number, word: string) => `${n} ${word}${n > 1 && !word.endsWith('s') ? 's' : ''}`;
 // Pastilles : `ring` plutôt que `border` (le thème papier repeint les cartes .rounded-xl.border)
 const chip = 'min-h-11 px-3 rounded-xl text-sm transition-colors';
+const idle = 'bg-slate-900/70 ring-1 ring-inset ring-slate-700 text-slate-100 hover:ring-emerald-500';
+const active = 'bg-emerald-500 ring-2 ring-inset ring-emerald-300 text-slate-950 font-semibold';
 
 export default function DrinkPicker({
   day,
@@ -53,11 +72,6 @@ export default function DrinkPicker({
 }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [selected, setSelected] = useState<Drink | null>(null);
-  const [variant, setVariant] = useState('');
-  const [ml, setMl] = useState(250);
-  const [doses, setDoses] = useState(1);
-  const [sugar, setSugar] = useState(0);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     apiFetch<Catalog>('/api/drinks')
@@ -65,61 +79,23 @@ export default function DrinkPicker({
       .catch((err) => toast.error(`Boissons indisponibles : ${err.message}`));
   }, []);
 
-  const choose = (d: Drink) => {
-    if (selected?.key === d.key) return setSelected(null);
-    setSelected(d);
-    setVariant(d.variants[0]!.key);
-    setMl(d.defaultMl ?? 250);
-    setDoses(1);
-    setSugar(0);
-  };
-
-  const add = async () => {
-    if (!selected) return;
-    setSaving(true);
-    try {
-      const res = await apiFetch<{ items: MealItem[]; water: number | null }>(`/api/logs/${day}/drinks`, {
-        method: 'POST',
-        body: {
-          drink: selected.key,
-          variant,
-          mealType: defaultMealType(),
-          ...(selected.kind === 'doses' ? { doses } : { ml }),
-          ...(selected.sugar && sugar ? { sugar } : {}),
-        },
-      });
-      onAdded(res.items);
-      onWaterChange(res.water);
-      const v = selected.variants.find((x) => x.key === variant);
-      toast.success(`${v && selected.variants.length > 1 ? v.label : selected.label} ajouté au journal`);
-      setSelected(null);
-    } catch (err: any) {
-      toast.error(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const text = immersive ? 'text-slate-50 drop-shadow' : 'text-slate-300';
   const muted = immersive ? 'text-slate-50/90 drop-shadow' : 'text-slate-500';
-  const idle = 'bg-slate-900/70 ring-1 ring-inset ring-slate-700 text-slate-100 hover:ring-emerald-500';
-  const active = 'bg-emerald-500 ring-2 ring-inset ring-emerald-300 text-slate-950 font-semibold';
 
   if (!catalog) return <Loader2 className="w-5 h-5 animate-spin text-emerald-400 mx-auto" />;
-  const v = selected?.variants.find((x) => x.key === variant);
 
   return (
     <section className="space-y-3" aria-label="Boissons">
       <h3 className={cn('text-sm font-semibold', text)}>Boissons</h3>
-      <p className={cn('text-xs', muted)}>Ajoutées à l&apos;hydratation et au journal du jour (valeurs CIQUAL).</p>
+      <p className={cn('text-xs', muted)}>Ajoutées au journal du jour. Le café, le thé et l&apos;infusion comptent aussi dans l&apos;hydratation.</p>
       <div className="grid grid-cols-4 gap-2">
         {catalog.drinks.map((d) => (
           <button
             key={d.key}
             type="button"
-            onClick={() => choose(d)}
-            aria-pressed={selected?.key === d.key}
-            className={cn('min-h-16 rounded-xl flex flex-col items-center justify-center gap-0.5 px-1 py-2 text-xs leading-tight', selected?.key === d.key ? active : idle)}
+            onClick={() => setSelected(d)}
+            aria-haspopup="dialog"
+            className={cn('min-h-16 rounded-xl flex flex-col items-center justify-center gap-0.5 px-1 py-2 text-xs leading-tight', idle, d.placeholder && 'opacity-60')}
           >
             <span className="text-xl" aria-hidden>
               {d.emoji}
@@ -130,59 +106,213 @@ export default function DrinkPicker({
       </div>
 
       {selected && (
-        <div className="rounded-xl border border-slate-700 bg-slate-900/85 p-3 space-y-3">
-          {selected.variants.length > 1 && (
-            <div className="space-y-1.5">
-              <p className="text-xs text-slate-400">{selected.variantLabel ?? 'Type'}</p>
-              <div className="flex flex-wrap gap-2">
-                {selected.variants.map((x) => (
-                  <button key={x.key} type="button" onClick={() => setVariant(x.key)} aria-pressed={variant === x.key} className={cn(chip, variant === x.key ? active : idle)}>
-                    {x.label}
-                    {selected.kind === 'doses' && x.doseMl && <span className="opacity-70"> · {fmtMl(x.doseMl)}</span>}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {selected.kind === 'volume' ? (
-            <div className="space-y-1.5">
-              <p className="text-xs text-slate-400">Quantité</p>
-              <div className="flex flex-wrap gap-2">
-                {(selected.sizes ?? [selected.defaultMl ?? 250]).map((size) => (
-                  <button key={size} type="button" onClick={() => setMl(size)} aria-pressed={ml === size} className={cn(chip, ml === size ? active : idle)}>
-                    {fmtMl(size)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <Stepper label="Doses" value={doses} min={1} max={catalog.maxDoses} onChange={setDoses} hint={v?.doseMl ? `${doses} × ${fmtMl(v.doseMl)} = ${fmtMl(doses * v.doseMl)}` : undefined} />
-          )}
-
-          {selected.sugar && (
-            <Stepper label={`Sucres (morceaux de ${catalog.sugarLumpGrams} g)`} value={sugar} min={0} max={catalog.maxSugarLumps} onChange={setSugar} />
-          )}
-
-          {selected.provisional && (
-            <p className="text-xs text-amber-400 flex items-start gap-1.5">
-              <TriangleAlert className="w-3.5 h-3.5 mt-0.5 shrink-0" /> Une dose = un verre standard. Volumes provisoires, à vérifier avec votre diététicienne. L&apos;alcool ne compte pas dans
-              l&apos;hydratation.
-            </p>
-          )}
-
-          <button
-            type="button"
-            onClick={add}
-            disabled={saving}
-            className="w-full min-h-11 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl px-4 text-sm flex items-center justify-center gap-2 disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Ajouter
-            {selected.kind === 'volume' ? ` ${fmtMl(ml)}` : ` ${doses} dose${doses > 1 ? 's' : ''}`}
-          </button>
-        </div>
+        <DrinkModal
+          key={selected.key}
+          drink={selected}
+          catalog={catalog}
+          day={day}
+          onClose={() => setSelected(null)}
+          onDone={(res) => {
+            onAdded(res.items);
+            onWaterChange(res.water);
+            setSelected(null);
+          }}
+        />
       )}
     </section>
+  );
+}
+
+function DrinkModal({
+  drink,
+  catalog,
+  day,
+  onClose,
+  onDone,
+}: {
+  drink: Drink;
+  catalog: Catalog;
+  day: string;
+  onClose: () => void;
+  onDone: (res: { items: MealItem[]; water: number | null }) => void;
+}) {
+  const initial = drink.variants.find((v) => v.key === drink.defaultVariant) ?? drink.variants[0];
+  const [variantKey, setVariantKey] = useState(initial?.key ?? '');
+  const [sizeKey, setSizeKey] = useState(initial?.sizes[0]?.key ?? '');
+  const [milk, setMilk] = useState(catalog.milks[0]?.key ?? '');
+  const [zero, setZero] = useState(false);
+  const [count, setCount] = useState(1);
+  const [sugar, setSugar] = useState(0);
+  const [saving, setSaving] = useState(false);
+  // Repas déterminé par l'heure (même règle que l'ajout d'un aliment)
+  const [mealType] = useState(defaultMealType);
+
+  const variant = drink.variants.find((v) => v.key === variantKey);
+  const size = variant?.sizes.find((s) => s.key === sizeKey) ?? variant?.sizes[0];
+
+  // Échap ferme la fenêtre seule (pas le panneau « + » en dessous)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+
+  const chooseVariant = (v: DrinkVariant) => {
+    setVariantKey(v.key);
+    setSizeKey(v.sizes[0]?.key ?? '');
+  };
+
+  const add = async () => {
+    if (!variant || !size) return;
+    setSaving(true);
+    try {
+      const res = await apiFetch<{ items: MealItem[]; water: number | null }>(`/api/logs/${day}/drinks`, {
+        method: 'POST',
+        body: {
+          drink: drink.key,
+          variant: variant.key,
+          size: size.key,
+          count,
+          mealType,
+          ...(variant.milk ? { milk } : {}),
+          ...(drink.zero && zero ? { zero: true } : {}),
+          ...(drink.sugar && sugar ? { sugar } : {}),
+        },
+      });
+      toast.success(`${variant.label} ajouté au journal (${MEAL_LABELS[mealType].toLowerCase()})`);
+      onDone(res);
+    } catch (err: any) {
+      toast.error(err.message);
+      setSaving(false);
+    }
+  };
+
+  // Calories de Clara pour la portion, quand elles sont données (aperçu)
+  const kcal = drink.zero && zero ? drink.zero.values.kcal : size?.kcal;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-0 sm:p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="drink-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="touch-ui w-full sm:max-w-md max-h-[90vh] overflow-y-auto bg-slate-900 border border-slate-800 rounded-t-2xl sm:rounded-2xl p-4 space-y-4"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="drink-modal-title" className="text-base font-semibold text-slate-100 flex items-center gap-2">
+            <span className="text-2xl" aria-hidden>
+              {drink.emoji}
+            </span>
+            {drink.label}
+          </h2>
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-100" aria-label="Fermer" autoFocus>
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {drink.placeholder || !variant || !size ? (
+          <div className="rounded-xl bg-slate-800/60 p-4 text-sm text-slate-300 flex items-start gap-2">
+            <Info className="w-4 h-4 mt-0.5 shrink-0 text-sky-400" />
+            <p>Bientôt disponible : les valeurs de cette boisson n&apos;ont pas encore été fournies par votre diététicienne.</p>
+          </div>
+        ) : (
+          <>
+            {drink.variants.length > 1 && (
+              <Choice label={drink.variantLabel ?? 'Type'}>
+                {drink.variants.map((v) => (
+                  <button key={v.key} type="button" onClick={() => chooseVariant(v)} aria-pressed={variant.key === v.key} className={cn(chip, variant.key === v.key ? active : idle)}>
+                    {v.label}
+                  </button>
+                ))}
+              </Choice>
+            )}
+
+            {variant.sizes.length > 1 ? (
+              <Choice label="Taille">
+                {variant.sizes.map((s) => (
+                  <button key={s.key} type="button" onClick={() => setSizeKey(s.key)} aria-pressed={size.key === s.key} className={cn(chip, size.key === s.key ? active : idle)}>
+                    {sizeLabel(s)}
+                  </button>
+                ))}
+              </Choice>
+            ) : (
+              <p className="text-xs text-slate-400">
+                {sizeLabel(size)}
+                {variant.milk && ` (${variant.milk.coffeeMl} ml de café + ${variant.milk.milkMl} ml de lait)`}
+              </p>
+            )}
+
+            {variant.milk && (
+              <Choice label="Lait">
+                {catalog.milks.map((m) => (
+                  <button key={m.key} type="button" onClick={() => setMilk(m.key)} aria-pressed={milk === m.key} className={cn(chip, milk === m.key ? active : idle)}>
+                    {m.label}
+                  </button>
+                ))}
+              </Choice>
+            )}
+
+            {drink.zero && (
+              <label className="flex items-center gap-3 min-h-11 text-sm text-slate-200 cursor-pointer">
+                <input type="checkbox" checked={zero} onChange={(e) => setZero(e.target.checked)} className="w-5 h-5 accent-emerald-500" />
+                {drink.zero.label}
+              </label>
+            )}
+
+            <Stepper
+              label={`Nombre (${drink.unit}s)`}
+              value={count}
+              min={1}
+              max={catalog.maxCount}
+              onChange={setCount}
+              hint={`${plural(count, drink.unit)} × ${fmtMl(size.ml)} = ${fmtMl(count * size.ml)}${kcal !== undefined ? ` · ${Math.round(kcal * count)} kcal` : ''}`}
+            />
+
+            {drink.sugar && <Stepper label={`Sucres (morceaux de ${catalog.sugarLumpGrams} g)`} value={sugar} min={0} max={catalog.maxSugarLumps} onChange={setSugar} />}
+
+            {drink.note && (
+              <p className="text-xs text-slate-400 flex items-start gap-1.5">
+                <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" /> {drink.note}
+              </p>
+            )}
+            {drink.provisional && (
+              <p className="text-xs text-amber-400 flex items-start gap-1.5">
+                <TriangleAlert className="w-3.5 h-3.5 mt-0.5 shrink-0" /> Valeurs provisoires, à valider avec votre diététicienne. L&apos;alcool ne compte pas dans l&apos;hydratation.
+              </p>
+            )}
+
+            <p className="text-xs text-slate-400">
+              Ajouté au journal : <span className="text-slate-200 font-medium">{MEAL_LABELS[mealType]}</span>
+              {drink.hydration && ' · compte dans l’hydratation'}
+            </p>
+
+            <button
+              type="button"
+              onClick={add}
+              disabled={saving}
+              className="w-full min-h-11 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold rounded-xl px-4 text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Ajouter {plural(count, drink.unit)}
+            </button>
+          </>
+        )}
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+function Choice({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs text-slate-400">{label}</p>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
   );
 }
 

@@ -4,7 +4,7 @@ import cors from 'cors';
 import bcrypt from 'bcrypt';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Food } from '@prisma/client';
 import { prisma } from './prisma';
 import { signToken, verifyToken } from './token';
 import { currentUser, requireAuth, requireRole, toPublicUser, type PublicUser } from './auth';
@@ -35,7 +35,8 @@ import {
 } from './billing';
 import { invoiceFileName, renderInvoicePdf } from './invoicePdf';
 import { mailConfigured, mailMode, sendMail } from './mailer';
-import { DRINKS, findDrink, MAX_DOSES, MAX_DRINK_ML, MAX_SUGAR_LUMPS, SUGAR_CIQUAL, SUGAR_LUMP_GRAMS } from './drinks';
+import { DRINKS, MAX_COUNT, MAX_SUGAR_LUMPS, MILKS, SUGAR_CIQUAL, SUGAR_LUMP_GRAMS, defaultVariant, drinkBarcode, drinkFoodName, drinkValues, findDrink, findMilk } from './drinks';
+import type { Drink, DrinkSize, DrinkVariant } from './drinks';
 import { incoherentReason, isInedibleName, isInedibleProduct, sanitizeMicros } from './offQuality';
 import {
   DEFAULT_COLUMNS,
@@ -527,7 +528,8 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
   // "Riz blanc, cuit"), puis seulement les sous-chaînes ("pasteurized") pour compléter.
   const tokens = searchTokens(query);
   if (tokens.length === 0) return res.json([]);
-  const visible: Prisma.FoodWhereInput = ciqualOnly ? { source: 'CIQUAL' } : visibleFoodWhere(me);
+  // Fiches des boissons (source DRINK) : ajoutées depuis l'onglet Hydratation, pas par la recherche
+  const visible: Prisma.FoodWhereInput = ciqualOnly ? { source: 'CIQUAL' } : { AND: [visibleFoodWhere(me), { source: { not: 'DRINK' } }] };
   // Les noms qui commencent par la saisie d'abord : sur un mot courant (« lait », « pain »), les
   // 200 correspondances par début de mot ne contiendraient pas forcément « Lait demi-écrémé (aliment moyen) ».
   const prefix = await prisma.food.findMany({
@@ -720,39 +722,78 @@ app.put('/api/logs/:date/water', requireAuth(), async (req, res) => {
 
 // Boissons de l'hydratation (src/drinks.ts) : catalogue pour le panneau « + » du patient
 app.get('/api/drinks', requireAuth(), (_req, res) => {
-  res.json({ drinks: DRINKS, sugarLumpGrams: SUGAR_LUMP_GRAMS, maxSugarLumps: MAX_SUGAR_LUMPS, maxDoses: MAX_DOSES, maxMl: MAX_DRINK_ML });
+  res.json({ drinks: DRINKS, milks: MILKS, sugarLumpGrams: SUGAR_LUMP_GRAMS, maxSugarLumps: MAX_SUGAR_LUMPS, maxCount: MAX_COUNT });
 });
 
-// Une boisson : { drink, variant?, ml? (boissons au volume), doses? (alcool), sugar? (morceaux), mealType? }
-// → aliments CIQUAL ajoutés au journal du jour (1 ml ≈ 1 g) + volume ajouté à l'hydratation (sauf alcool)
+// Micronutriments repris de la fiche CIQUAL de référence (pour 100 g)
+const DRINK_MICROS = ['saturatedFat', 'sugars', 'salt', 'potassium', 'iron', 'vitaminC', 'folate', 'vitaminD', 'calcium'] as const;
+
+// Fiche `Food` d'une boisson (source DRINK) : valeurs de Clara pour la portion ramenées à 100 g, valeurs
+// absentes et micronutriments repris de la fiche CIQUAL de référence. Créée ou remise à jour à chaque
+// utilisation : le catalogue reste la référence (une valeur corrigée s'applique aussi aux saisies passées).
+async function drinkFood(tx: Prisma.TransactionClient, drink: Drink, variant: DrinkVariant, size: DrinkSize, zero: boolean, ref: Food) {
+  const given = drinkValues(drink, size, zero);
+  const per100 = (v: number | undefined, fallback: number) => (v === undefined ? fallback : (v * 100) / size.ml);
+  const name = drinkFoodName(drink, variant, size, zero);
+  const data = {
+    name,
+    searchName: normalizeSearch(name),
+    source: 'DRINK' as const,
+    ciqualGroup: ref.ciqualGroup,
+    aisle: ref.aisle,
+    calories: per100(given.kcal, ref.calories),
+    proteins: per100(given.proteins, ref.proteins),
+    fats: per100(given.fats, ref.fats),
+    carbs: per100(given.carbs, ref.carbs),
+    fiber: ref.fiber,
+    ...Object.fromEntries(DRINK_MICROS.map((k) => [k, ref[k]])),
+  };
+  const barcode = drinkBarcode(drink, variant, size, zero);
+  return tx.food.upsert({ where: { barcode }, create: { barcode, ...data }, update: data });
+}
+
+// Une boisson : { drink, variant?, size?, count (verres / tasses), milk? (café au lait), zero? (soda),
+// sugar? (morceaux), mealType? } → fiches ajoutées au journal du jour (1 ml ≈ 1 g) ; volume ajouté à
+// l'hydratation pour le café, le thé et l'infusion seulement
 app.post('/api/logs/:date/drinks', requireAuth(), async (req, res) => {
   const day = parseDay(param(req, 'date'));
   if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
   const body = req.body ?? {};
   const drink = findDrink(body.drink);
-  if (!drink) return res.status(400).json({ error: 'Boisson inconnue.' });
-  const variant = body.variant === undefined ? drink.variants[0] : drink.variants.find((v) => v.key === body.variant);
+  if (!drink || drink.placeholder) return res.status(400).json({ error: 'Boisson inconnue.' });
+  const variant = body.variant === undefined ? defaultVariant(drink) : drink.variants.find((v) => v.key === body.variant);
   if (!variant) return res.status(400).json({ error: 'Type de boisson inconnu.' });
+  const size = body.size === undefined ? variant.sizes[0] : variant.sizes.find((s) => s.key === body.size);
+  if (!size) return res.status(400).json({ error: 'Taille inconnue.' });
   if (body.mealType !== undefined && !isOneOf(MEAL_TYPES, body.mealType)) return res.status(400).json({ error: 'Type de repas invalide.' });
-
-  let ml: number;
-  if (drink.kind === 'doses') {
-    const doses = toNumber(body.doses);
-    if (!(Number.isInteger(doses) && doses >= 1 && doses <= MAX_DOSES)) return res.status(400).json({ error: `Nombre de doses invalide (1 à ${MAX_DOSES}).` });
-    ml = doses * (variant.doseMl ?? 0);
-  } else {
-    ml = body.ml === undefined ? (drink.defaultMl ?? 0) : toNumber(body.ml);
-    if (!(Number.isInteger(ml) && ml >= 10 && ml <= MAX_DRINK_ML)) return res.status(400).json({ error: `Quantité invalide (10 à ${MAX_DRINK_ML} ml).` });
-  }
+  const count = toNumber(body.count ?? 1);
+  if (!(Number.isInteger(count) && count >= 1 && count <= MAX_COUNT)) return res.status(400).json({ error: `Nombre invalide (1 à ${MAX_COUNT}).` });
+  const zero = body.zero === true;
+  if (zero && !drink.zero) return res.status(400).json({ error: 'Option « 0 % de sucres » indisponible pour cette boisson.' });
+  const milk = variant.milk ? (body.milk === undefined ? MILKS[0] : findMilk(body.milk)) : undefined;
+  if (variant.milk && !milk) return res.status(400).json({ error: 'Lait inconnu.' });
   const sugar = body.sugar === undefined ? 0 : toNumber(body.sugar);
   if (!(Number.isInteger(sugar) && sugar >= 0 && sugar <= MAX_SUGAR_LUMPS) || (sugar > 0 && !drink.sugar)) {
     return res.status(400).json({ error: 'Nombre de sucres invalide.' });
   }
 
-  const wanted = [{ code: variant.ciqualCode, grams: ml }, ...(sugar ? [{ code: SUGAR_CIQUAL, grams: sugar * SUGAR_LUMP_GRAMS }] : [])];
-  const foods = await prisma.food.findMany({ where: { barcode: { in: wanted.map((w) => `CIQUAL-${w.code}`) } } });
-  const byBarcode = new Map(foods.map((f) => [f.barcode, f]));
-  if (wanted.some((w) => !byBarcode.has(`CIQUAL-${w.code}`))) {
+  // Lignes à ajouter : fiche de la boisson (valeurs de Clara) ou fiche CIQUAL directe (lait, sucre)
+  type Line = { ciqual: string; grams: number; drink?: { variant: DrinkVariant; size: DrinkSize } };
+  const lines: Line[] = [];
+  const hasValues = (s: DrinkSize) => Object.keys(drinkValues(drink, s, zero)).length > 0;
+  if (variant.milk && milk) {
+    const coffee = drink.variants.find((v) => v.key === variant.milk!.coffeeVariant)!;
+    lines.push({ ciqual: coffee.ref, grams: variant.milk.coffeeMl * count, drink: { variant: coffee, size: coffee.sizes[0]! } });
+    lines.push({ ciqual: milk.ciqualCode, grams: variant.milk.milkMl * count });
+  } else {
+    const ref = zero && variant.refZero ? variant.refZero : variant.ref;
+    lines.push({ ciqual: ref, grams: size.ml * count, ...(hasValues(size) ? { drink: { variant, size } } : {}) });
+  }
+  if (sugar) lines.push({ ciqual: SUGAR_CIQUAL, grams: sugar * SUGAR_LUMP_GRAMS });
+
+  const refs = await prisma.food.findMany({ where: { barcode: { in: lines.map((l) => `CIQUAL-${l.ciqual}`) } } });
+  const byBarcode = new Map(refs.map((f) => [f.barcode, f]));
+  if (lines.some((l) => !byBarcode.has(`CIQUAL-${l.ciqual}`))) {
     return res.status(503).json({ error: 'Boisson absente de la base CIQUAL (import CIQUAL à faire).' });
   }
 
@@ -760,17 +801,20 @@ app.post('/api/logs/:date/drinks', requireAuth(), async (req, res) => {
   const result = await prisma.$transaction(async (tx) => {
     const log = await tx.dailyLog.upsert({ where: { userId_date: { userId, date: day } }, create: { userId, date: day }, update: {} });
     const items = [];
-    for (const w of wanted) {
+    for (const l of lines) {
+      const ref = byBarcode.get(`CIQUAL-${l.ciqual}`)!;
+      // Café du café au lait : jamais « 0 % de sucres »
+      const food = l.drink ? await drinkFood(tx, drink, l.drink.variant, l.drink.size, zero && !variant.milk, ref) : ref;
       items.push(
         await tx.mealItem.create({
-          data: { dailyLogId: log.id, foodId: byBarcode.get(`CIQUAL-${w.code}`)!.id, weightInGrams: w.grams, ...(body.mealType ? { mealType: body.mealType } : {}) },
+          data: { dailyLogId: log.id, foodId: food.id, weightInGrams: l.grams, ...(body.mealType ? { mealType: body.mealType } : {}) },
           include: mealItemInclude,
         })
       );
     }
     let water = log.waterLiters;
     if (drink.hydration) {
-      water = Math.min(10, Math.round(((log.waterLiters ?? 0) + ml / 1000) * 100) / 100);
+      water = Math.min(10, Math.round(((log.waterLiters ?? 0) + (size.ml * count) / 1000) * 100) / 100);
       await tx.dailyLog.update({ where: { id: log.id }, data: { waterLiters: water } });
     }
     return { items, water };

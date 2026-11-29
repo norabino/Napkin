@@ -12,6 +12,7 @@ enum FoodSource {
   CIQUAL
   OPEN_FOOD_FACTS
   CUSTOM
+  DRINK // Boisson de l'onglet Hydratation (src/drinks.ts) : valeurs de Clara, compléments CIQUAL
   FATSECRET
   USDA
   EDAMAM
