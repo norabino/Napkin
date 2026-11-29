@@ -28,6 +28,11 @@ type Tab = 'foods' | 'water';
 
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
+// Largeur du panneau (ordinateur) : réglable en tirant son bord gauche, mémorisée par navigateur
+const WIDTH_KEY = 'nutriapp_add_panel_width';
+const MIN_WIDTH = 360;
+const maxWidth = () => Math.max(MIN_WIDTH, window.innerWidth - 48);
+const clampWidth = (w: number) => Math.round(Math.min(Math.max(w, MIN_WIDTH), maxWidth()));
 const field = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500';
 
 // Journal du patient : bouton flottant « + » qui ouvre la recherche d'aliments
@@ -48,9 +53,45 @@ export default function AddToJournal({
   const [tab, setTab] = useState<Tab>('foods');
   const [picked, setPicked] = useState<Food | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [width, setWidth] = useState<number | null>(null); // null = largeur par défaut (max-w-md)
+  const [resizing, setResizing] = useState(false);
 
   // Rendu dans document.body (portail) : hors du flux et des marges de la page
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+    try {
+      const saved = Number(localStorage.getItem(WIDTH_KEY));
+      if (saved > 0) setWidth(clampWidth(saved));
+    } catch {}
+  }, []);
+
+  const saveWidth = (w: number) => {
+    setWidth(w);
+    try {
+      localStorage.setItem(WIDTH_KEY, String(w));
+    } catch {}
+  };
+
+  // Poignée du bord gauche : glisser (souris / doigt) ou flèches du clavier ; double-clic = largeur par défaut
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setResizing(true);
+  };
+  const onResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (resizing) setWidth(clampWidth(window.innerWidth - e.clientX));
+  };
+  const endResize = () => {
+    if (!resizing) return;
+    setResizing(false);
+    if (width !== null) saveWidth(width);
+  };
+  const resetWidth = () => {
+    setWidth(null);
+    try {
+      localStorage.removeItem(WIDTH_KEY);
+    } catch {}
+  };
 
   // Ctrl/⌘ + K : ouvre directement la recherche d'aliments
   useEffect(() => {
@@ -98,8 +139,38 @@ export default function AddToJournal({
             role="dialog"
             aria-label="Ajouter au journal alimentaire"
             onClick={(e) => e.stopPropagation()}
-            className="touch-ui relative overflow-hidden w-full sm:max-w-md h-full bg-slate-900 border-l border-slate-800 flex flex-col"
+            style={width === null ? undefined : ({ '--panel-w': `${width}px` } as React.CSSProperties)}
+            className={`touch-ui relative overflow-hidden w-full h-full bg-slate-900 border-l border-slate-800 flex flex-col ${
+              width === null ? 'sm:max-w-md' : 'sm:w-[var(--panel-w)] sm:max-w-none'
+            } ${resizing ? 'select-none' : ''}`}
           >
+            {/* Poignée de redimensionnement (bord gauche, à partir de sm) */}
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Redimensionner le panneau"
+              aria-valuenow={width ?? undefined}
+              tabIndex={0}
+              title="Glisser pour agrandir ou réduire (double-clic : largeur par défaut)"
+              onPointerDown={startResize}
+              onPointerMove={onResizeMove}
+              onPointerUp={endResize}
+              onPointerCancel={endResize}
+              onDoubleClick={resetWidth}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                const current = width ?? e.currentTarget.parentElement!.getBoundingClientRect().width;
+                saveWidth(clampWidth(current + (e.key === 'ArrowLeft' ? 32 : -32)));
+              }}
+              className="group hidden sm:flex absolute inset-y-0 left-0 z-20 w-2 cursor-col-resize items-center justify-center outline-none"
+            >
+              <span
+                className={`h-12 w-1 rounded-full transition-colors ${
+                  resizing ? 'bg-emerald-400' : 'bg-slate-700 group-hover:bg-emerald-400 group-focus-visible:bg-emerald-400'
+                }`}
+              />
+            </div>
             {/* Onglet Hydratation : tout le panneau se remplit d'eau (100 % = objectif) */}
             {!picked && tab === 'water' && <LiquidFill level={(water ?? 0) / HYDRATION_GOAL} />}
             <div className="relative flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
