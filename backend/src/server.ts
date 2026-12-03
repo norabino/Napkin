@@ -12,6 +12,7 @@ import { FIBER_STANDARD, MACRO_STANDARD, baseMetabolismKcal, computeTargets, hei
 import { normalizeSearch, rankFoods, searchTokens } from './search';
 import { offAisle } from './aisles';
 import { checkYesterday } from './dayCheck';
+import { isMealType, mealCommentSelect, mondayOf, parseMealComment, publicMealComment, weekOf } from './week';
 import { parseRenphoCsv } from './renpho';
 import { nutrientTargets, patientNutrientTargets, TAG_KEYS, tagCatalog, nutrientSettings, OVERRIDABLE_NUTRIENTS } from './tags';
 import {
@@ -662,37 +663,28 @@ async function dayLog(userId: string, day: Date) {
   return { items: log?.items ?? [], water: log?.waterLiters ?? null, glucose, activities };
 }
 
-// Historique : un résumé par jour renseigné (aliments, hydratation, glycémie ou activité physique), du plus récent au plus ancien.
-// until : archive d'un patient, figée à la date de fin de prise en charge
-async function historyOf(userId: string, until?: Date | null) {
-  const rows = await prisma.$queryRaw<
-    { date: string; water: number | null; glucose: number; activityMinutes: number; items: number; calories: number; proteins: number; carbs: number; fats: number; fiber: number }[]
-  >`
-    SELECT to_char(l."date", 'YYYY-MM-DD') AS "date",
-           l."waterLiters" AS "water",
-           (SELECT COUNT(*)::int FROM "glucose_readings" g WHERE g."userId" = l."userId" AND g."date" = l."date") AS "glucose",
-           (SELECT COALESCE(SUM(a."minutes"), 0)::int FROM "activities" a WHERE a."userId" = l."userId" AND a."date" = l."date") AS "activityMinutes",
-           COUNT(i."id")::int AS "items",
-           COALESCE(SUM(f."calories" * i."weightInGrams" / 100), 0)::float AS "calories",
-           COALESCE(SUM(f."proteins" * i."weightInGrams" / 100), 0)::float AS "proteins",
-           COALESCE(SUM(f."carbs" * i."weightInGrams" / 100), 0)::float AS "carbs",
-           COALESCE(SUM(f."fats" * i."weightInGrams" / 100), 0)::float AS "fats",
-           COALESCE(SUM(COALESCE(f."fiber", 0) * i."weightInGrams" / 100), 0)::float AS "fiber"
-    FROM "daily_logs" l
-    LEFT JOIN "meal_items" i ON i."dailyLogId" = l."id"
-    LEFT JOIN "foods" f ON f."id" = i."foodId"
-    WHERE l."userId" = ${userId} ${until ? Prisma.sql`AND l."date" <= ${until}` : Prisma.empty}
-    GROUP BY l."id"
-    HAVING COUNT(i."id") > 0 OR l."waterLiters" IS NOT NULL
-        OR EXISTS (SELECT 1 FROM "glucose_readings" g WHERE g."userId" = l."userId" AND g."date" = l."date")
-        OR EXISTS (SELECT 1 FROM "activities" a WHERE a."userId" = l."userId" AND a."date" = l."date")
-    ORDER BY l."date" DESC
-  `;
-  return rows;
-}
+// Historique (patient) : calendrier de la semaine qui commence le lundi de :date (src/week.ts)
+app.get('/api/week/:date', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const day = parseDay(param(req, 'date'));
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+  return res.json(await weekOf(currentUser(req).id, mondayOf(day), mealItemInclude));
+});
 
-app.get('/api/history', requireAuth(), async (req, res) => {
-  return res.json(await historyOf(currentUser(req).id));
+// Avis de Clara sur ses repas (notifications de l'Historique), les plus récents d'abord
+app.get('/api/me/meal-comments', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const comments = await prisma.mealComment.findMany({
+    where: { patientId: currentUser(req).id },
+    orderBy: { updatedAt: 'desc' },
+    take: 30,
+    select: mealCommentSelect,
+  });
+  return res.json(comments.map(publicMealComment));
+});
+
+// Avis vus par le patient (ouverture de l'Historique)
+app.post('/api/me/meal-comments/read', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  await prisma.mealComment.updateMany({ where: { patientId: currentUser(req).id, readAt: null }, data: { readAt: new Date() } });
+  return res.json({ ok: true });
 });
 
 app.get('/api/logs/:date', requireAuth(), async (req, res) => {
@@ -1196,11 +1188,42 @@ app.put('/api/users/:id/tags', requireAuth(), requireRole('DIETITIAN'), async (r
   return res.json({ patient: updated, nutrientTargets: nutrientTargets(updated) });
 });
 
-// Historique des journaux du patient, consulté par Clara (archive : jusqu'à la date d'archivage)
-app.get('/api/users/:id/history', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+// Historique du patient consulté par Clara : calendrier d'une semaine (archive : rien après la date d'archivage)
+app.get('/api/users/:id/week/:date', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const day = parseDay(param(req, 'date'));
+  if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
   const patient = await findPatientOrArchive(param(req, 'id'));
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
-  return res.json(await historyOf(patient.id, patient.archivedAt));
+  return res.json(await weekOf(patient.id, mondayOf(day), mealItemInclude, patient.archivedAt));
+});
+
+// Avis de Clara sur un repas d'un jour : { date, mealType, emoji?, comment? } ; emoji et commentaire vides = suppression.
+// Patient suivi seulement ; il est prévenu en direct et retrouve l'avis dans son Historique (non lu).
+app.put('/api/users/:id/meal-comments', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const date = parseDay(req.body?.date);
+  if (!date) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
+  const mealType = req.body?.mealType;
+  if (!isMealType(mealType)) return res.status(400).json({ error: 'Repas invalide.' });
+  const parsed = parseMealComment(req.body);
+  if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+
+  const key = { patientId_date_mealType: { patientId: patient.id, date, mealType } };
+  if (!parsed.emoji && !parsed.comment) {
+    await prisma.mealComment.deleteMany({ where: { patientId: patient.id, date, mealType } });
+    io.to(userRoom(patient.id)).emit('meal_comment_updated', { date: String(req.body.date), mealType, comment: null });
+    return res.json({ comment: null });
+  }
+  const saved = await prisma.mealComment.upsert({
+    where: key,
+    create: { patientId: patient.id, date, mealType, ...parsed },
+    update: { ...parsed, readAt: null },
+    select: mealCommentSelect,
+  });
+  const comment = publicMealComment(saved);
+  io.to(userRoom(patient.id)).emit('meal_comment_updated', { date: comment.date, mealType, comment });
+  return res.json({ comment });
 });
 
 // Journal d'un jour du patient, consulté par Clara (lecture seule)

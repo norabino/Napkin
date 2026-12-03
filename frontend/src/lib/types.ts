@@ -234,20 +234,6 @@ export interface ShoppingItem {
 export const formatGrams = (g: number) =>
   g >= 1000 ? `${(g / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg` : `${Math.round(g).toLocaleString('fr-FR')} g`;
 
-// Résumé d'un jour renseigné (GET /api/history, GET /api/users/:id/history)
-export interface HistoryDay {
-  date: string; // AAAA-MM-JJ
-  water: number | null;
-  glucose: number; // nombre de relevés de glycémie
-  activityMinutes: number; // durée totale des activités physiques du jour
-  items: number;
-  calories: number;
-  proteins: number;
-  carbs: number;
-  fats: number;
-  fiber: number;
-}
-
 // Appréciation de l'hydratation (repères de Clara) : < 1 L insuffisant, ≥ 1 L correct, ≥ 1,5 L satisfaisant
 // Objectif d'hydratation (seuil « satisfaisant ») : 100 % du remplissage du panneau Hydratation
 export const HYDRATION_GOAL = 1.5;

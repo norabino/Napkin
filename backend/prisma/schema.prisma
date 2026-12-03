@@ -159,6 +159,7 @@ model User {
   documents               PatientDocument[]
   rationSheet             RationSheet?
   rationPlans             RationPlan[]
+  mealComments            MealComment[]
 
   @@map("users")
 }
@@ -352,6 +353,25 @@ model RecipeFeedback {
   @@unique([recipeId, patientId])
   @@index([liked, handledAt])
   @@map("recipe_feedback")
+}
+
+// Avis de Clara sur un repas d'un jour du patient (calendrier de l'Historique) : emoji et/ou commentaire court.
+// Un par repas et par jour, modifiable et supprimable par Clara ; readAt = vu par le patient (remis à NULL à chaque modification).
+model MealComment {
+  id        String    @id @default(uuid())
+  patientId String
+  patient   User      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  date      DateTime  @db.Date
+  mealType  MealType
+  emoji     String?
+  comment   String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([patientId, date, mealType])
+  @@index([patientId, updatedAt])
+  @@map("meal_comments")
 }
 
 // Planning alimentaire du patient : une recette (portions) ou un aliment (grammes) prévu pour un repas d'un jour.

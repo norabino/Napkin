@@ -9,7 +9,7 @@ Un patient s'inscrit, la diététicienne valide son compte en lui attribuant un 
 **Côté patient**
 - Journal alimentaire par repas (recherche CIQUAL / Open Food Facts, scan de code-barres, produits saisis à la main), hydratation avec boissons (thé, café, sodas, alcool… ajoutés au journal), glycémie, activité physique
 - Objectifs du jour : métabolisme de base (formule de Black) × NAP, répartition protéines / glucides / lipides, fibres, nutriments suivis selon le profil
-- Historique, pesées à domicile, recettes (personnelles ou reçues de la diététicienne, avec avis), planning de la semaine (jours dépliables, repas glissé vers le journal du jour), liste de courses (par rayon ou par repas)
+- Historique en calendrier hebdomadaire (repas × jours, hydratation, activité ; avis de la diététicienne par repas), pesées à domicile, recettes (personnelles ou reçues de la diététicienne, avec avis), planning de la semaine (jours dépliables, repas glissé vers le journal du jour), liste de courses (par rayon ou par repas)
 - Messagerie en temps réel, rendez-vous, plans alimentaires reçus, factures réglées, dépôt de documents (ordonnances…)
 - Paramètres : email, mot de passe, couleurs du thème, suppression du compte (RGPD)
 

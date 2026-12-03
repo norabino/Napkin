@@ -15,13 +15,14 @@ import {
   sumMacros,
   todayKey,
   type DayLog,
-  type HistoryDay,
   type MealItem,
   type NutrientTarget,
   type User,
 } from '@/lib/types';
 import { MEAL_ICONS, groupByMeal } from './DayJournal';
 import NutrientTracking from './NutrientTracking';
+import WeekCalendar from './WeekCalendar';
+import { useFullBleed } from '@/lib/fullBleed';
 import { cn } from '@/lib/cn';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
@@ -34,20 +35,23 @@ const dayLabel = (key: string) =>
 
 // Onglet Journal de la fiche (Clara, lecture seule) : le journal d'un jour en tableau (aliments, recettes et
 // leurs ingrédients, totaux face aux objectifs, hydratation, activité, glycémie, suivi spécifique), et un
-// bouton Historique qui liste les jours renseignés : un clic sur un jour l'affiche dans le même tableau.
+// bouton Historique qui ouvre le calendrier de la semaine (WeekCalendar : référence des rations, avis par repas) ;
+// « Ouvrir le journal de ce jour » depuis le détail d'un jour l'affiche dans le même tableau.
 // `until` : archive, figée à la date de fin de prise en charge.
 export default function PatientJournal({ patient, nutrientTargets, until }: { patient: User; nutrientTargets: NutrientTarget[]; until?: Date | null }) {
   const lastDay = until ? todayKey(until) : todayKey();
   const [day, setDay] = useState(lastDay);
   const [mode, setMode] = useState<'day' | 'history'>('day');
+  useFullBleed(mode === 'history');
 
   return (
-    <section className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
+    // Historique : la carte prend toute la largeur de la fenêtre (calendrier de 7 jours)
+    <section className={cn('bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4', mode === 'history' && 'full-bleed')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2 first-letter:uppercase">
           {mode === 'history' ? (
             <>
-              <History className="w-5 h-5 text-emerald-400" /> Historique des journaux
+              <History className="w-5 h-5 text-emerald-400" /> Historique
             </>
           ) : (
             <>
@@ -80,10 +84,12 @@ export default function PatientJournal({ patient, nutrientTargets, until }: { pa
       </div>
 
       {mode === 'history' ? (
-        <HistoryTable
-          patient={patient}
-          selected={day}
-          onPick={(d) => {
+        <WeekCalendar
+          weekPath={`/api/users/${patient.id}/week`}
+          targets={{ calories: patient.targetCalories, proteins: patient.targetProteins, carbs: patient.targetCarbs, fats: patient.targetFats, fiber: patient.targetFiber }}
+          dietitian={{ patientId: patient.id, canComment: !until }}
+          until={until}
+          onOpenDay={(d) => {
             setDay(d);
             setMode('day');
           }}
@@ -320,93 +326,5 @@ function FoodRow({ item, nested = false }: { item: MealItem; nested?: boolean })
       <td className="text-right text-slate-400">{fmt(item.weightInGrams, 0)} g</td>
       <MacroCells m={portionMacros(item.food, item.weightInGrams)} />
     </tr>
-  );
-}
-
-// Jours renseignés, regroupés par semaine ; un clic sur un jour l'ouvre dans le tableau du journal
-function HistoryTable({ patient, selected, onPick }: { patient: User; selected: string; onPick: (day: string) => void }) {
-  const [days, setDays] = useState<HistoryDay[] | null>(null);
-
-  useEffect(() => {
-    apiFetch<HistoryDay[]>(`/api/users/${patient.id}/history`)
-      .then(setDays)
-      .catch((err) => toast.error(err.message));
-  }, [patient.id]);
-
-  if (!days) return <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />;
-  if (days.length === 0) return <p className="text-sm text-slate-500">Aucun journal renseigné pour le moment.</p>;
-
-  const weeks: { monday: string; days: HistoryDay[] }[] = [];
-  for (const d of days) {
-    const date = parseKey(d.date);
-    date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
-    const monday = todayKey(date);
-    const last = weeks[weeks.length - 1];
-    if (last && last.monday === monday) last.days.push(d);
-    else weeks.push({ monday, days: [d] });
-  }
-
-  return (
-    <div className="overflow-x-auto -mx-1 px-1">
-      <table className="w-full min-w-[40rem] text-sm tabular-nums">
-        <thead>
-          <tr className="text-xs text-slate-500 border-b border-slate-800">
-            <th className="text-left font-medium py-2">Jour</th>
-            <th className="text-right font-medium py-2">kcal</th>
-            <th className="text-right font-medium py-2">Prot.</th>
-            <th className="text-right font-medium py-2">Gluc.</th>
-            <th className="text-right font-medium py-2">Lip.</th>
-            <th className="text-right font-medium py-2">Fibres</th>
-            <th className="text-right font-medium py-2">Eau</th>
-            <th className="text-right font-medium py-2">Activité</th>
-          </tr>
-        </thead>
-        <tbody>
-          {weeks.map((w) => {
-            const withFood = w.days.filter((d) => d.items > 0);
-            const avg = withFood.length ? withFood.reduce((a, d) => a + d.calories, 0) / withFood.length : null;
-            return (
-              <Fragment key={w.monday}>
-                <tr className="bg-slate-950/60 border-t border-slate-800">
-                  <th scope="rowgroup" colSpan={8} className="text-left py-1.5 pl-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    Semaine du {parseKey(w.monday).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}
-                    {avg !== null && <span className="ml-2 normal-case font-normal text-slate-500">moyenne {Math.round(avg).toLocaleString('fr-FR')} kcal</span>}
-                  </th>
-                </tr>
-                {w.days.map((d) => {
-                  const over = patient.targetCalories > 0 && d.calories > patient.targetCalories;
-                  const water = hydrationLevel(d.water);
-                  return (
-                    <tr
-                      key={d.date}
-                      onClick={() => onPick(d.date)}
-                      className={cn('border-t border-slate-800/60 cursor-pointer hover:bg-slate-800/50', d.date === selected && 'bg-emerald-500/10')}
-                    >
-                      <td className="py-1.5 pl-2">
-                        <button onClick={() => onPick(d.date)} className="text-left text-slate-200 hover:text-emerald-400 first-letter:uppercase">
-                          {parseKey(d.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })}
-                        </button>
-                      </td>
-                      <td className={cn('text-right', over ? 'text-rose-400 font-semibold' : 'text-slate-100')}>
-                        {Math.round(d.calories).toLocaleString('fr-FR')}
-                        <span className="text-xs text-slate-500 font-normal"> / {patient.targetCalories.toLocaleString('fr-FR')}</span>
-                      </td>
-                      <td className="text-right text-slate-300">{fmt(d.proteins, 0)} g</td>
-                      <td className="text-right text-slate-300">{fmt(d.carbs, 0)} g</td>
-                      <td className="text-right text-slate-300">{fmt(d.fats, 0)} g</td>
-                      <td className="text-right text-slate-300">{fmt(d.fiber, 0)} g</td>
-                      <td className={cn('text-right', water ? TONE[water.tone] : 'text-slate-600')}>{d.water === null ? '—' : `${fmt(d.water, 2)} L`}</td>
-                      <td className={cn('text-right', d.activityMinutes > 0 ? 'text-emerald-400' : 'text-slate-600')}>
-                        {d.activityMinutes > 0 ? formatDuration(d.activityMinutes) : '—'}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
   );
 }

@@ -15,6 +15,20 @@ body {
   overflow-x: clip;
 }
 
+/* Bloc élargi à toute la fenêtre depuis un conteneur étroit et centré (calendrier de l'Historique : page patient,
+   fiche patient de Clara), marge de chaque côté (--bleed-gap : 1rem sur téléphone, 3rem au-delà). --scrollbar (largeur de la barre de défilement) est posé par
+   useFullBleed (lib/fullBleed.ts) : 100vw la compte, la zone visible non. */
+.full-bleed {
+  --bleed-gap: 1rem;
+  width: calc(100vw - var(--scrollbar, 0px) - 2 * var(--bleed-gap));
+  margin-left: calc(50% - (100vw - var(--scrollbar, 0px)) / 2 + var(--bleed-gap));
+}
+@media (min-width: 768px) {
+  .full-bleed {
+    --bleed-gap: 3rem;
+  }
+}
+
 /* Masquer les flèches (spinners) des inputs de type number */
 input[type='number']::-webkit-inner-spin-button,
 input[type='number']::-webkit-outer-spin-button {

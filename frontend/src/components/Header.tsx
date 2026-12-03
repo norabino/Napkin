@@ -10,7 +10,7 @@ import { apiFetch } from '@/lib/api';
 import { toSquareJpeg } from '@/lib/image';
 import { clearSession, updateSessionUser, useSession } from '@/lib/session';
 import { disconnectSharedSocket, useSocketEvent } from '@/lib/socket';
-import type { User } from '@/lib/types';
+import { MEAL_LABELS, type MealType, type User } from '@/lib/types';
 import AccountMenu from './AccountMenu';
 import NavMenu, { type NavMenuItem } from './NavMenu';
 
@@ -49,6 +49,13 @@ export default function Header() {
     notify(`Votre facture ${number} est disponible dans « Mes factures ».`, { id: `invoice-${id}`, duration: 8000, icon: '🧾', href: '/invoices' });
   });
 
+  // Patient : avis de Clara sur un repas (calendrier de l'Historique)
+  useSocketEvent<{ date: string; mealType: MealType; comment: { id: string; emoji: string | null } | null }>('meal_comment_updated', ({ date, mealType, comment }) => {
+    if (!comment) return;
+    const day = new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    notify(`Clara a donné son avis sur votre ${MEAL_LABELS[mealType].toLowerCase()} du ${day}.`, { id: `meal-comment-${comment.id}`, duration: 8000, icon: comment.emoji ?? '💬', href: '/history' });
+  });
+
   // Fin de prise en charge décidée par Clara : l'onglet Discussions disparaît, le post-it aussi
   useSocketEvent<{ user: User }>('patient_archived', ({ user: fresh }) => {
     updateSessionUser(fresh);
@@ -58,7 +65,7 @@ export default function Header() {
   });
 
   // Bandeau attaché en haut de l'écran : sa hauteur (--header-h) sert aux barres collantes placées dessous
-  // (ex. sous-onglets de la fiche patient). Elle change avec la largeur (navigation sur deux lignes).
+  // (ex. jour collant du planning, menus sur téléphone). Elle change avec la largeur (navigation sur deux lignes).
   const shown = Boolean(user) && pathname !== '/';
   useEffect(() => {
     const el = headerRef.current;
