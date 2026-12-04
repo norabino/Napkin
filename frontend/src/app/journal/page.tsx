@@ -188,8 +188,8 @@ export default function Dashboard() {
         <CaloriesCard current={current.calories} target={targets.calories} />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
           <MacroCard label="Protéines" current={current.proteins} target={targets.proteins} unit="g" color="blue-500" />
-          <MacroCard label="Glucides" current={current.carbs} target={targets.carbs} unit="g" color="amber-500" />
-          <MacroCard label="Lipides" current={current.fats} target={targets.fats} unit="g" color="rose-500" />
+          <MacroCard label="Glucides" current={current.carbs} target={targets.carbs} unit="g" color="rose-500" />
+          <MacroCard label="Lipides" current={current.fats} target={targets.fats} unit="g" color="amber-500" />
           <MacroCard label="Fibres" current={current.fiber} target={targets.fiber} unit="g" color="sky-500" />
         </div>
       </section>
@@ -244,8 +244,8 @@ function MacroPieSection({
 }) {
   const slices = [
     { label: 'Protéines', grams: current.proteins, target: targets.proteins, fill: 'fill-blue-500', dot: 'bg-blue-500' },
-    { label: 'Glucides', grams: current.carbs, target: targets.carbs, fill: 'fill-amber-500', dot: 'bg-amber-500' },
-    { label: 'Lipides', grams: current.fats, target: targets.fats, fill: 'fill-rose-500', dot: 'bg-rose-500' },
+    { label: 'Glucides', grams: current.carbs, target: targets.carbs, fill: 'fill-rose-500', dot: 'bg-rose-500' },
+    { label: 'Lipides', grams: current.fats, target: targets.fats, fill: 'fill-amber-500', dot: 'bg-amber-500' },
   ];
   const totalTarget = slices.reduce((sum, s) => sum + Math.max(s.target, 0), 0);
 

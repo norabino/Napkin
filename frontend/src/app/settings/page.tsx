@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { AlertTriangle, Check, KeyRound, Loader2, Mail, Palette, RotateCcw, Settings, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, KeyRound, Loader2, Mail, Moon, Palette, RotateCcw, Settings, Sun, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { clearSession, getSession, updateSessionUser, useSession } from '@/lib/session';
 import { disconnectSharedSocket } from '@/lib/socket';
@@ -12,8 +12,13 @@ import {
   THEME_LABELS,
   THEME_PRESETS,
   applyTheme,
-  backgroundReadable,
+  colorsReadable,
+  normalizeTheme,
+  sameColors,
+  switchMode,
+  type ThemeColorKey,
   type ThemeColors,
+  type ThemeMode,
 } from '@/lib/theme';
 import type { User } from '@/lib/types';
 
@@ -173,10 +178,9 @@ function PasswordSection() {
 // ---------------------------------------------------------------------------
 // Couleurs du thème : aperçu en direct, enregistrées sur le compte
 // ---------------------------------------------------------------------------
-const sameColors = (a: ThemeColors, b: ThemeColors) => (Object.keys(a) as (keyof ThemeColors)[]).every((k) => a[k].toLowerCase() === b[k].toLowerCase());
-
+// Mode clair / sombre choisi à la main ; chaque palette existe dans les deux modes
 function ThemeSection({ user }: { user: User }) {
-  const saved = user.themeColors ?? DEFAULT_THEME;
+  const saved = normalizeTheme(user.themeColors) ?? DEFAULT_THEME;
   const [colors, setColors] = useState<ThemeColors>(saved);
   const [busy, setBusy] = useState(false);
 
@@ -186,7 +190,7 @@ function ThemeSection({ user }: { user: User }) {
   useEffect(() => applyTheme(sameColors(colors, DEFAULT_THEME) ? null : colors), [colors]);
   useEffect(() => () => applyTheme(getSession()?.user.themeColors ?? null), []);
 
-  const readable = backgroundReadable(colors.background);
+  const readable = colorsReadable(colors);
   const dirty = !sameColors(colors, saved);
 
   const save = async (value: ThemeColors | null) => {
@@ -194,7 +198,7 @@ function ThemeSection({ user }: { user: User }) {
     try {
       const { user: fresh } = await apiFetch<{ user: User }>('/api/auth/me/theme', { method: 'PUT', body: { colors: value } });
       updateSessionUser(fresh);
-      setColors(fresh.themeColors ?? DEFAULT_THEME);
+      setColors(normalizeTheme(fresh.themeColors) ?? DEFAULT_THEME);
       toast.success(value ? 'Thème enregistré' : 'Thème par défaut rétabli');
     } catch (err: any) {
       toast.error(err.message);
@@ -212,8 +216,34 @@ function ThemeSection({ user }: { user: User }) {
         <p className="text-sm text-slate-400 mt-1">L&apos;aperçu est immédiat ; enregistrez pour retrouver ces couleurs à chaque connexion.</p>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-sm text-slate-300">Mode</span>
+        <div role="radiogroup" aria-label="Mode clair ou sombre" className="inline-flex rounded-lg border border-slate-700 p-1 gap-1">
+          {(
+            [
+              ['dark', 'Sombre', Moon],
+              ['light', 'Clair', Sun],
+            ] as const
+          ).map(([mode, label, Icon]) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={colors.mode === mode}
+              onClick={() => setColors((c) => switchMode(c, mode as ThemeMode))}
+              className={`text-sm px-3 py-1.5 rounded-md flex items-center gap-1.5 ${
+                colors.mode === mode ? 'bg-emerald-500 text-slate-950 font-semibold' : 'text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <Icon className="w-4 h-4" /> {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="flex flex-wrap gap-2" role="group" aria-label="Palettes prêtes à l'emploi">
-        {THEME_PRESETS.map((p) => {
+        {THEME_PRESETS.map((preset) => {
+          const p = { name: preset.name, colors: preset[colors.mode] };
           const active = sameColors(colors, p.colors);
           return (
             <button
@@ -226,7 +256,7 @@ function ThemeSection({ user }: { user: User }) {
               }`}
             >
               <span className="flex -space-x-1">
-                {(['background', 'band', 'accent', 'highlight'] as const).map((k) => (
+                {(['background', 'surface', 'band', 'accent', 'text'] as const).map((k) => (
                   <span key={k} className="w-4 h-4 rounded-full border border-black/30" style={{ backgroundColor: p.colors[k] }} />
                 ))}
               </span>
@@ -237,7 +267,7 @@ function ThemeSection({ user }: { user: User }) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        {(Object.keys(THEME_LABELS) as (keyof ThemeColors)[]).map((key) => (
+        {(Object.keys(THEME_LABELS) as ThemeColorKey[]).map((key) => (
           <label key={key} className="flex items-center gap-3 rounded-lg border border-slate-800 p-3 cursor-pointer hover:border-slate-700">
             <input
               type="color"
@@ -256,7 +286,7 @@ function ThemeSection({ user }: { user: User }) {
 
       {!readable && (
         <p className="text-sm text-amber-400 flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" /> Fond trop clair : le texte ne serait plus lisible. Choisissez une couleur plus sombre.
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" /> Texte peu lisible sur le fond ou les encarts : choisissez des couleurs plus contrastées.
         </p>
       )}
 

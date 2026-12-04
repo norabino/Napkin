@@ -85,7 +85,7 @@ export default function Header() {
   if (!user || pathname === '/') return null;
 
   const home = user.role === 'DIETITIAN' ? '/diet-dashboard' : '/journal';
-  // Clara : Tableau de bord, Patients, menu déroulant « Cabinet » (Recettes, Facturation, Chiffre d'affaires), Discussions.
+  // Clara : Tableau de bord, Patients, menu déroulant « Cabinet » (Mes recettes et aliments, Facturation, Chiffre d'affaires), Discussions.
   // Patient : Journal, menu déroulant « Mon suivi » (Historique, Planning, Recettes, Courses, Progression), Discussions.
   type NavLink = { href: string; label: string; Icon: typeof NotebookText; badge?: number };
   const discussions: NavLink = { href: '/messages', label: 'Discussions', Icon: MessagesSquare, badge: unread };
@@ -98,7 +98,7 @@ export default function Header() {
       : [{ href: home, label: 'Journal', Icon: NotebookText }];
   const trailing: NavLink[] = user.role === 'DIETITIAN' || !archived ? [discussions] : [];
   const dietitianMenu: NavMenuItem[] = [
-    { href: '/recipes', label: 'Recettes', description: 'Vos recettes à partager aux patients', Icon: ChefHat },
+    { href: '/recipes', label: 'Mes recettes et aliments', description: 'Vos recettes à partager, vos aliments pour les patients', Icon: ChefHat },
     { href: '/billing', label: 'Facturation', description: 'Factures, tarifs et réglages', Icon: ReceiptEuro },
     { href: '/revenue', label: 'Chiffre d’affaires', description: 'Encaissements et livre des recettes', Icon: ChartNoAxesCombined },
   ];

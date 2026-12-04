@@ -7,16 +7,16 @@ Un patient s'inscrit, la diététicienne valide son compte en lui attribuant un 
 ## Fonctionnalités
 
 **Côté patient**
-- Journal alimentaire par repas (recherche CIQUAL / Open Food Facts, scan de code-barres, produits saisis à la main), hydratation avec boissons (thé, café, sodas, alcool… ajoutés au journal), glycémie, activité physique
+- Journal alimentaire par repas (recherche CIQUAL / Open Food Facts / aliments créés par la diététicienne, scan de code-barres, « Mes produits » saisis à la main), hydratation avec boissons (thé, café, sodas, sirop, alcool… ajoutés au journal), glycémie, activité physique
 - Objectifs du jour : métabolisme de base (formule de Black) × NAP, répartition protéines / glucides / lipides, fibres, nutriments suivis selon le profil
-- Historique en calendrier hebdomadaire (repas × jours, hydratation, activité ; avis de la diététicienne par repas), pesées à domicile, recettes (personnelles ou reçues de la diététicienne, avec avis), planning de la semaine (jours dépliables, repas glissé vers le journal du jour), liste de courses (par rayon ou par repas)
+- Historique en calendrier hebdomadaire (repas × jours, hydratation, activité ; avis de la diététicienne par repas), pesées à domicile, recettes (personnelles ou reçues de la diététicienne, avec avis, téléchargeables en PDF ou imprimables), planning de la semaine (jours dépliables, repas glissé vers le journal du jour), liste de courses (par rayon ou par repas)
 - Messagerie en temps réel, rendez-vous, plans alimentaires reçus, factures réglées, dépôt de documents (ordonnances…)
-- Paramètres : email, mot de passe, couleurs du thème, suppression du compte (RGPD)
+- Paramètres : email, mot de passe, thème clair ou sombre (palettes, couleurs du texte, du fond, des encarts…), suppression du compte (RGPD)
 
 **Côté diététicienne**
-- Validation des inscriptions, fiche patient (objectifs, pesées cabinet avec import Renpho CSV, étiquettes de suivi, notes privées, archivage)
+- Validation des inscriptions, fiche patient en sous-onglets (journal alimentaire, suivi, historique, discussion, ration et répartition, objectifs, pesées cabinet avec import Renpho CSV, étiquettes de suivi, notes privées, archivage)
 - Tableau « Ration et répartition » par patient avec export PDF et envoi au patient
-- Recettes partagées et suivi des recettes non aimées
+- Recettes partagées et suivi des recettes non aimées ; aliments créés par la diététicienne, proposés à tous les patients
 - Agenda des rendez-vous
 - Facturation (micro-entreprise) : numérotation chronologique sans trou, factures PDF envoyées par email au paiement, chiffre d'affaires par trimestre, livre des recettes exportable en CSV
 

@@ -33,6 +33,8 @@ export interface DrinkVariant {
   sizes: DrinkSize[]; // une seule = pas de choix
   // Café au lait : café (fiche d'une autre variante, `coffeeVariant`) + lait au choix (CIQUAL)
   milk?: { coffeeVariant: string; coffeeMl: number; milkMl: number };
+  // Case à cocher dont les valeurs s'ajoutent à celles de la taille (cocktail « avec jus de fruits »)
+  addon?: { key: string; label: string; values: Required<DrinkValues> };
 }
 
 export interface Drink {
@@ -48,7 +50,6 @@ export interface Drink {
   zero?: { label: string; values: Required<DrinkValues> }; // case « 0 % de sucres » (remplace les valeurs de la taille)
   note?: string; // ex. « Valeurs moyennes : vérifier l'étiquette »
   provisional?: boolean; // valeurs à valider (alcool)
-  placeholder?: boolean; // encart seulement, pas encore de valeurs (sirop)
 }
 
 export interface Milk {
@@ -212,8 +213,9 @@ export const DRINKS: Drink[] = [
     emoji: '🍹',
     unit: 'verre',
     hydration: false,
-    placeholder: true,
-    variants: [],
+    zero: { label: '0 % de sucres', values: { kcal: 0, proteins: 0, fats: 0, carbs: 0 } },
+    // 200 ml d'eau + 20 g de sirop
+    variants: [{ key: 'syrup', label: 'Sirop à l’eau', ref: '18058', refZero: '18057', sizes: [{ key: 'glass', label: 'Verre', ml: 220, kcal: 70, proteins: 0, fats: 0, carbs: 17 }] }],
   },
   {
     key: 'alcohol',
@@ -238,7 +240,13 @@ export const DRINKS: Drink[] = [
       { key: 'whisky', label: 'Whisky', ref: '1005', sizes: [{ key: 'shot', ml: 25, kcal: 70 }] },
       { key: 'champagne', label: 'Champagne', ref: '5207', sizes: [{ key: 'flute', label: 'Flûte', ml: 100, kcal: 70 }] },
       { key: 'digestif', label: 'Digestif', ref: '1023', sizes: [{ key: 'shot', ml: 25, kcal: 70 }] },
-      { key: 'cocktail', label: 'Cocktail', ref: '1012', sizes: [{ key: 'glass', label: 'Verre', ml: 200, kcal: 200, carbs: 20 }] },
+      {
+        key: 'cocktail',
+        label: 'Cocktail',
+        ref: '1012',
+        sizes: [{ key: 'glass', label: 'Verre', ml: 200, kcal: 200, carbs: 20 }],
+        addon: { key: 'juice', label: 'Avec jus de fruits', values: { kcal: 100, proteins: 1, fats: 0, carbs: 20 } },
+      },
     ],
   },
 ];
@@ -249,16 +257,20 @@ export const findMilk = (key: unknown) => MILKS.find((m) => m.key === key);
 
 const sizeText = (s: DrinkSize) => (s.label ? `${s.label} ${s.ml} ml` : `${s.ml} ml`);
 
-// Nom de la fiche au journal, ex. « Cola 0 % de sucres (Canette 330 ml) », « Bière ≈ 6 % (Pinte 500 ml) »
-export const drinkFoodName = (drink: Drink, variant: DrinkVariant, size: DrinkSize, zero: boolean) =>
-  `${variant.label}${zero && drink.zero ? ` ${drink.zero.label}` : ''} (${sizeText(size)})`;
+// Nom de la fiche au journal, ex. « Cola 0 % de sucres (Canette 330 ml) », « Cocktail avec jus de fruits (Verre 200 ml) »
+export const drinkFoodName = (drink: Drink, variant: DrinkVariant, size: DrinkSize, zero: boolean, addon = false) =>
+  `${variant.label}${zero && drink.zero ? ` ${drink.zero.label}` : ''}${addon && variant.addon ? ` ${variant.addon.label.toLowerCase()}` : ''} (${sizeText(size)})`;
 
-export const drinkBarcode = (drink: Drink, variant: DrinkVariant, size: DrinkSize, zero: boolean) =>
-  `DRINK-${drink.key}-${variant.key}-${size.key}${zero ? '-zero' : ''}`;
+export const drinkBarcode = (drink: Drink, variant: DrinkVariant, size: DrinkSize, zero: boolean, addon = false) =>
+  `DRINK-${drink.key}-${variant.key}-${size.key}${zero ? '-zero' : ''}${addon && variant.addon ? `-${variant.addon.key}` : ''}`;
 
-// Valeurs de Clara pour la portion (« 0 % de sucres » : celles de la case), clés absentes = non fournies
-export const drinkValues = (drink: Drink, size: DrinkSize, zero: boolean): DrinkValues => {
+// Valeurs de Clara pour la portion (« 0 % de sucres » : celles de la case ; option cochée : ses valeurs
+// s'ajoutent), clés absentes = non fournies
+export const drinkValues = (drink: Drink, size: DrinkSize, zero: boolean, addon?: DrinkVariant['addon']): DrinkValues => {
   if (zero && drink.zero) return drink.zero.values;
   const { kcal, proteins, fats, carbs } = size;
-  return Object.fromEntries(Object.entries({ kcal, proteins, fats, carbs }).filter(([, v]) => v !== undefined));
+  const base: DrinkValues = Object.fromEntries(Object.entries({ kcal, proteins, fats, carbs }).filter(([, v]) => v !== undefined));
+  if (!addon) return base;
+  const keys = ['kcal', 'proteins', 'fats', 'carbs'] as const;
+  return Object.fromEntries(keys.map((k) => [k, (base[k] ?? 0) + addon.values[k]]));
 };

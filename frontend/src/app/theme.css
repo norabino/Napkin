@@ -1,5 +1,5 @@
 /* Thème « Paper cutout » (sombre) : collage de papiers découpés sur papier navy.
-   Papiers : vert feuille (accent), tomate (alertes, lipides), moutarde (glucides),
+   Papiers : vert feuille (accent), tomate (alertes, glucides), moutarde (lipides),
    bleu ciel (protéines), lilas (étiquettes) ; texte crème.
    Rôles des rampes inchangés : slate-950 = fond, slate-900 = feuilles, slate-100 = texte. */
 :root {
@@ -94,4 +94,56 @@
   --font-display: 'Bricolage Grotesque', 'Nunito Sans', ui-sans-serif, sans-serif;
   /* papier posé : ombre courte et nette + ombre longue et douce */
   --shadow-lg: 0 2px 2px rgb(0 0 0 / 0.35), 0 10px 22px rgb(0 0 0 / 0.35);
+}
+
+/* Mode clair (Paramètres → Thème, data-theme-mode="light" posé par lib/theme.ts) : fond, texte et accent sont
+   dérivés des couleurs du compte ; les palettes d'alerte sont inversées (les nuances claires, texte sur fond
+   sombre, deviennent foncées) et les ombres s'adoucissent. */
+html[data-theme-mode='light'] {
+  --rose-50: 65 22 18;
+  --rose-950: 255 235 230;
+  --rose-100: 100 35 28;
+  --rose-900: 255 215 205;
+  --rose-200: 135 48 38;
+  --rose-800: 252 185 170;
+  --rose-300: 170 62 48;
+  --rose-700: 250 160 140;
+  --rose-400: 205 78 60;
+  --rose-600: 245 125 105;
+
+  --amber-50: 45 30 8;
+  --amber-950: 255 248 228;
+  --amber-100: 60 40 10;
+  --amber-900: 255 236 195;
+  --amber-200: 135 95 22;
+  --amber-800: 248 205 110;
+  --amber-300: 175 125 30;
+  --amber-700: 248 200 90;
+  --amber-400: 215 155 40;
+  --amber-600: 248 200 90;
+
+  --sky-50: 48 34 66;
+  --sky-950: 245 238 252;
+  --sky-100: 72 52 100;
+  --sky-900: 232 220 248;
+  --sky-200: 98 72 135;
+  --sky-800: 215 198 242;
+  --sky-300: 125 92 170;
+  --sky-700: 205 180 240;
+  --sky-400: 150 115 200;
+  --sky-600: 190 160 232;
+
+  --blue-50: 25 45 75;
+  --blue-950: 230 242 255;
+  --blue-100: 38 70 110;
+  --blue-900: 205 228 250;
+  --blue-200: 50 95 145;
+  --blue-800: 170 208 245;
+  --blue-300: 65 120 180;
+  --blue-700: 140 190 240;
+  --blue-400: 85 145 210;
+  --blue-600: 125 180 235;
+
+  --shadow-lg: 0 1px 2px rgb(0 0 0 / 0.12), 0 8px 18px rgb(0 0 0 / 0.1);
+  color-scheme: light;
 }

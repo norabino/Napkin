@@ -23,6 +23,7 @@ interface DrinkVariant {
   label: string;
   sizes: DrinkSize[];
   milk?: { coffeeMl: number; milkMl: number };
+  addon?: { key: string; label: string; values: { kcal: number } };
 }
 interface Drink {
   key: string;
@@ -37,7 +38,6 @@ interface Drink {
   zero?: { label: string; values: { kcal: number } };
   note?: string;
   provisional?: boolean;
-  placeholder?: boolean;
 }
 interface Milk {
   key: string;
@@ -95,7 +95,7 @@ export default function DrinkPicker({
             type="button"
             onClick={() => setSelected(d)}
             aria-haspopup="dialog"
-            className={cn('min-h-16 rounded-xl flex flex-col items-center justify-center gap-0.5 px-1 py-2 text-xs leading-tight', idle, d.placeholder && 'opacity-60')}
+            className={cn('min-h-16 rounded-xl flex flex-col items-center justify-center gap-0.5 px-1 py-2 text-xs leading-tight', idle)}
           >
             <span className="text-xl" aria-hidden>
               {d.emoji}
@@ -141,6 +141,7 @@ function DrinkModal({
   const [sizeKey, setSizeKey] = useState(initial?.sizes[0]?.key ?? '');
   const [milk, setMilk] = useState(catalog.milks[0]?.key ?? '');
   const [zero, setZero] = useState(false);
+  const [addon, setAddon] = useState(false);
   const [count, setCount] = useState(1);
   const [sugar, setSugar] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -163,6 +164,7 @@ function DrinkModal({
 
   const chooseVariant = (v: DrinkVariant) => {
     setVariantKey(v.key);
+    setAddon(false);
     setSizeKey(v.sizes[0]?.key ?? '');
   };
 
@@ -180,6 +182,7 @@ function DrinkModal({
           mealType,
           ...(variant.milk ? { milk } : {}),
           ...(drink.zero && zero ? { zero: true } : {}),
+          ...(variant.addon && addon ? { addon: true } : {}),
           ...(drink.sugar && sugar ? { sugar } : {}),
         },
       });
@@ -192,7 +195,8 @@ function DrinkModal({
   };
 
   // Calories de Clara pour la portion, quand elles sont données (aperçu)
-  const kcal = drink.zero && zero ? drink.zero.values.kcal : size?.kcal;
+  // (option cochée : ses calories s'ajoutent)
+  const kcal = drink.zero && zero ? drink.zero.values.kcal : size?.kcal === undefined ? undefined : size.kcal + (variant?.addon && addon ? variant.addon.values.kcal : 0);
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-0 sm:p-4" onClick={onClose}>
@@ -215,12 +219,7 @@ function DrinkModal({
           </button>
         </div>
 
-        {drink.placeholder || !variant || !size ? (
-          <div className="rounded-xl bg-slate-800/60 p-4 text-sm text-slate-300 flex items-start gap-2">
-            <Info className="w-4 h-4 mt-0.5 shrink-0 text-sky-400" />
-            <p>Bientôt disponible : les valeurs de cette boisson n&apos;ont pas encore été fournies par votre diététicienne.</p>
-          </div>
-        ) : (
+        {!variant || !size ? null : (
           <>
             {drink.variants.length > 1 && (
               <Choice label={drink.variantLabel ?? 'Type'}>
@@ -255,6 +254,13 @@ function DrinkModal({
                   </button>
                 ))}
               </Choice>
+            )}
+
+            {variant.addon && (
+              <label className="flex items-center gap-3 min-h-11 text-sm text-slate-200 cursor-pointer">
+                <input type="checkbox" checked={addon} onChange={(e) => setAddon(e.target.checked)} className="w-5 h-5 accent-emerald-500" />
+                {variant.addon.label}
+              </label>
             )}
 
             {drink.zero && (

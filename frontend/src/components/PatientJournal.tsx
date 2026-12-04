@@ -1,8 +1,8 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Bike, ChefHat, Droplet, History, Loader2, Utensils } from 'lucide-react';
+import { Activity, Bike, ChefHat, Droplet, History, Loader2, Utensils } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSocketEvent } from '@/lib/socket';
 import {
@@ -33,77 +33,37 @@ type Macros = ReturnType<typeof sumMacros>;
 const dayLabel = (key: string) =>
   key === todayKey() ? 'aujourd’hui' : parseKey(key).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-// Onglet Journal de la fiche (Clara, lecture seule) : le journal d'un jour en tableau (aliments, recettes et
-// leurs ingrédients, totaux face aux objectifs, hydratation, activité, glycémie, suivi spécifique), et un
-// bouton Historique qui ouvre le calendrier de la semaine (WeekCalendar : référence des rations, avis par repas) ;
-// « Ouvrir le journal de ce jour » depuis le détail d'un jour l'affiche dans le même tableau.
+// Fiche patient (Clara, lecture seule), trois sous-onglets partageant le jour affiché (`day`, tenu par la fiche) :
+// - « Journal alimentaire » (PatientJournal) : le journal d'un jour en tableau (aliments, recettes et leurs
+//   ingrédients, totaux face aux objectifs, hydratation, activité, glycémie) ;
+// - « Suivi » (PatientTracking) : le suivi spécifique (nutriments activés par les étiquettes ou un repère) du même jour ;
+// - « Historique » (PatientHistory) : calendrier de la semaine (WeekCalendar : référence des rations, avis par repas) ;
+//   « Ouvrir le journal de ce jour » depuis le détail d'un jour ouvre ce jour dans « Journal alimentaire ».
 // `until` : archive, figée à la date de fin de prise en charge.
-export default function PatientJournal({ patient, nutrientTargets, until }: { patient: User; nutrientTargets: NutrientTarget[]; until?: Date | null }) {
-  const lastDay = until ? todayKey(until) : todayKey();
-  const [day, setDay] = useState(lastDay);
-  const [mode, setMode] = useState<'day' | 'history'>('day');
-  useFullBleed(mode === 'history');
+type DayProps = { patient: User; nutrientTargets: NutrientTarget[]; until?: Date | null; day: string; onDay: (day: string) => void };
 
+export const lastDayOf = (until?: Date | null) => (until ? todayKey(until) : todayKey());
+
+// Titre d'un sous-onglet du jour + bouton de retour au dernier jour
+function DayHeading({ icon, title, until, day, onDay }: { icon: ReactNode; title: string; until?: Date | null; day: string; onDay: (day: string) => void }) {
+  const lastDay = lastDayOf(until);
   return (
-    // Historique : la carte prend toute la largeur de la fenêtre (calendrier de 7 jours)
-    <section className={cn('bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4', mode === 'history' && 'full-bleed')}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2 first-letter:uppercase">
-          {mode === 'history' ? (
-            <>
-              <History className="w-5 h-5 text-emerald-400" /> Historique
-            </>
-          ) : (
-            <>
-              <Utensils className="w-5 h-5 text-emerald-400" /> Journal {day === todayKey() ? 'd’aujourd’hui' : `du ${dayLabel(day)}`}
-            </>
-          )}
-        </h2>
-        <div className="flex gap-2">
-          {mode === 'day' && day !== lastDay && (
-            <button onClick={() => setDay(lastDay)} className="text-sm text-slate-300 border border-slate-700 hover:bg-slate-800 rounded-lg px-3 py-1.5">
-              {until ? 'Dernier jour suivi' : 'Aujourd’hui'}
-            </button>
-          )}
-          <button
-            onClick={() => setMode(mode === 'day' ? 'history' : 'day')}
-            aria-pressed={mode === 'history'}
-            className="text-sm text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 rounded-lg px-3 py-1.5 flex items-center gap-1.5"
-          >
-            {mode === 'day' ? (
-              <>
-                <History className="w-4 h-4" /> Historique
-              </>
-            ) : (
-              <>
-                <ArrowLeft className="w-4 h-4" /> Retour au journal
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {mode === 'history' ? (
-        <WeekCalendar
-          weekPath={`/api/users/${patient.id}/week`}
-          targets={{ calories: patient.targetCalories, proteins: patient.targetProteins, carbs: patient.targetCarbs, fats: patient.targetFats, fiber: patient.targetFiber }}
-          dietitian={{ patientId: patient.id, canComment: !until }}
-          until={until}
-          onOpenDay={(d) => {
-            setDay(d);
-            setMode('day');
-          }}
-        />
-      ) : (
-        <DayTable patient={patient} day={day} nutrientTargets={nutrientTargets} live={!until && day === todayKey()} />
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2 first-letter:uppercase">
+        {icon} {title} {day === todayKey() ? 'd’aujourd’hui' : `du ${dayLabel(day)}`}
+      </h2>
+      {day !== lastDay && (
+        <button onClick={() => onDay(lastDay)} className="text-sm text-slate-300 border border-slate-700 hover:bg-slate-800 rounded-lg px-3 py-1.5">
+          {until ? 'Dernier jour suivi' : 'Aujourd’hui'}
+        </button>
       )}
-    </section>
+    </div>
   );
 }
 
-function DayTable({ patient, day, nutrientTargets, live }: { patient: User; day: string; nutrientTargets: NutrientTarget[]; live: boolean }) {
+// Journal d'un jour du patient, mis à jour en direct quand il saisit (jour en cours, patient suivi)
+function useDayLog(patient: User, day: string, live: boolean) {
   const [log, setLog] = useState<DayLog | null>(null);
-
   const load = useCallback(() => {
     apiFetch<DayLog>(`/api/users/${patient.id}/logs/${day}`)
       .then(setLog)
@@ -113,11 +73,62 @@ function DayTable({ patient, day, nutrientTargets, live }: { patient: User; day:
     setLog(null);
     load();
   }, [load]);
-
-  // Journal du jour : mis à jour en direct quand le patient saisit
   useSocketEvent<{ patientId: string }>('log_updated', ({ patientId }) => {
     if (live && patientId === patient.id) load();
   });
+  return log;
+}
+
+export default function PatientJournal({ patient, until, day, onDay }: DayProps) {
+  return (
+    <section className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
+      <DayHeading icon={<Utensils className="w-5 h-5 text-emerald-400" />} title="Journal" until={until} day={day} onDay={onDay} />
+      <DayTable patient={patient} day={day} live={!until && day === todayKey()} />
+    </section>
+  );
+}
+
+export function PatientTracking({ patient, nutrientTargets, until, day, onDay }: DayProps) {
+  const log = useDayLog(patient, day, !until && day === todayKey());
+  return (
+    <section className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
+      <DayHeading icon={<Activity className="w-5 h-5 text-emerald-400" />} title="Suivi spécifique" until={until} day={day} onDay={onDay} />
+      {!log ? (
+        <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+      ) : (
+        <NutrientTracking
+          targets={nutrientTargets}
+          items={log.items}
+          title="Nutriments suivis"
+          subtitle="Nutriments activés par les étiquettes ou par un repère posé, sur le journal de ce jour."
+          showSource
+        />
+      )}
+    </section>
+  );
+}
+
+export function PatientHistory({ patient, until, onOpenDay }: { patient: User; until?: Date | null; onOpenDay: (day: string) => void }) {
+  useFullBleed();
+  return (
+    // La carte prend toute la largeur de la fenêtre (calendrier de 7 jours)
+    <section className="full-bleed bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
+      <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+        <History className="w-5 h-5 text-emerald-400" /> Historique
+      </h2>
+      <WeekCalendar
+        weekPath={`/api/users/${patient.id}/week`}
+        targets={{ calories: patient.targetCalories, proteins: patient.targetProteins, carbs: patient.targetCarbs, fats: patient.targetFats, fiber: patient.targetFiber }}
+        dietitian={{ patientId: patient.id, canComment: !until }}
+        until={until}
+        onOpenDay={onOpenDay}
+      />
+    </section>
+  );
+}
+
+function DayTable({ patient, day, live }: { patient: User; day: string; live: boolean }) {
+  const log = useDayLog(patient, day, live);
 
   if (!log) return <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />;
 
@@ -291,14 +302,6 @@ function DayTable({ patient, day, nutrientTargets, live }: { patient: User; day:
           </div>
         )}
       </dl>
-
-      <NutrientTracking
-        targets={nutrientTargets}
-        items={log.items}
-        title="Suivi spécifique"
-        subtitle="Nutriments activés par les étiquettes ou par un repère posé, sur le journal de ce jour."
-        showSource
-      />
     </div>
   );
 }

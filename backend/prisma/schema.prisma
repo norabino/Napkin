@@ -13,6 +13,7 @@ enum FoodSource {
   OPEN_FOOD_FACTS
   CUSTOM
   DRINK // Boisson de l'onglet Hydratation (src/drinks.ts) : valeurs de Clara, compléments CIQUAL
+  DIETITIAN // Aliment créé par Clara (« Mes recettes et aliments ») : public, recherchable par tous les patients
   FATSECRET
   USDA
   EDAMAM
@@ -200,6 +201,9 @@ model Food {
   createdById   String?
   createdBy     User?      @relation("UserCustomFoods", fields: [createdById], references: [id], onDelete: SetNull)
   customBarcode String?
+  // Aliment de Clara (source DIETITIAN) retiré alors qu'il est utilisé (journal, recette) : gardé pour
+  // l'historique, absent de la recherche
+  archivedAt    DateTime?
 
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt

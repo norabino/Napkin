@@ -16,7 +16,7 @@ const PAID = '#047857';
 const PENDING = '#b45309';
 
 // Caractères hors WinAnsi (espaces fines, tirets typographiques rares…) remplacés par un équivalent sûr
-const safe = (s: string) =>
+export const safe = (s: string) =>
   s
     .replace(/[   ]/g, ' ')
     .replace(/[‐-‒]/g, '-')

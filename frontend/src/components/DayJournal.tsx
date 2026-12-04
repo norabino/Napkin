@@ -222,8 +222,8 @@ function RecipeBlock({
         </div>
         <p className="text-[11px] text-slate-400 flex gap-3">
           <span><span className="inline-block w-2 h-2 rounded-full bg-blue-500 mr-1" />P {fmtG(total.proteins)} g</span>
-          <span><span className="inline-block w-2 h-2 rounded-full bg-amber-500 mr-1" />G {fmtG(total.carbs)} g</span>
-          <span><span className="inline-block w-2 h-2 rounded-full bg-rose-500 mr-1" />L {fmtG(total.fats)} g</span>
+          <span><span className="inline-block w-2 h-2 rounded-full bg-rose-500 mr-1" />G {fmtG(total.carbs)} g</span>
+          <span><span className="inline-block w-2 h-2 rounded-full bg-amber-500 mr-1" />L {fmtG(total.fats)} g</span>
         </p>
       </div>
 

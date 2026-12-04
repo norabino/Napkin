@@ -35,10 +35,12 @@ import {
   type InvoiceRecipient,
 } from './billing';
 import { invoiceFileName, renderInvoicePdf } from './invoicePdf';
+import { recipeFileName, renderRecipePdf } from './recipePdf';
+import { parseDietitianFood } from './dietitianFoods';
 import { mailConfigured, mailMode, sendMail } from './mailer';
 import { DRINKS, MAX_COUNT, MAX_SUGAR_LUMPS, MILKS, SUGAR_CIQUAL, SUGAR_LUMP_GRAMS, defaultVariant, drinkBarcode, drinkFoodName, drinkValues, findDrink, findMilk } from './drinks';
 import type { Drink, DrinkSize, DrinkVariant } from './drinks';
-import { incoherentReason, isInedibleName, isInedibleProduct, sanitizeMicros } from './offQuality';
+import { incoherentReason, isInedibleName, isInedibleProduct, isWaterName, isWaterProduct, sanitizeMicros } from './offQuality';
 import {
   DEFAULT_COLUMNS,
   DEFAULT_MEALS,
@@ -199,8 +201,8 @@ function offProductToFood(p: any, barcode: string): Prisma.FoodCreateInput | nul
   const obsolete = p.obsolete === 'on' || p.obsolete === true || names.some((x) => OFF_PLACEHOLDER.test(x));
   // brands : chaîne "a, b" (API produit) ou tableau (API de recherche)
   const brand = Array.isArray(p.brands) ? p.brands.join(', ') || null : p.brands ? String(p.brands) : null;
-  // Produit non comestible ou valeurs incohérentes : pas de fiche (src/offQuality.ts)
-  if (isInedibleProduct(p) || isInedibleName(name)) return null;
+  // Produit non comestible, eau ou valeurs incohérentes : pas de fiche (src/offQuality.ts)
+  if (isInedibleProduct(p) || isInedibleName(name) || isWaterProduct(p) || isWaterName(name)) return null;
   const main = {
     calories: kcal,
     proteins: Number(n.proteins_100g) || 0,
@@ -437,16 +439,20 @@ app.put('/api/auth/me/password', passwordCheckLimiter, requireAuth(), async (req
   return res.status(204).end();
 });
 
-// Couleurs du thème : { accent, background, band, highlight } en #rrggbb, ou null pour revenir au thème par défaut
+// Couleurs du thème : { mode: 'dark' | 'light', accent, background, surface, text, band, highlight } en #rrggbb
+// (surface et text facultatifs : dérivés côté front), ou null pour revenir au thème par défaut
 const THEME_KEYS = ['accent', 'background', 'band', 'highlight'] as const;
+const THEME_OPTIONAL_KEYS = ['surface', 'text'] as const;
 const HEX_RE = /^#[0-9a-f]{6}$/;
 app.put('/api/auth/me/theme', requireAuth(), async (req, res) => {
   const raw = req.body?.colors;
   let themeColors: Prisma.InputJsonValue | typeof Prisma.DbNull = Prisma.DbNull;
   if (raw !== null && raw !== undefined) {
     if (typeof raw !== 'object') return res.status(400).json({ error: 'Couleurs invalides.' });
-    const colors: Record<string, string> = {};
-    for (const key of THEME_KEYS) {
+    const colors: Record<string, string> = { mode: raw.mode === 'light' ? 'light' : 'dark' };
+    for (const key of [...THEME_KEYS, ...THEME_OPTIONAL_KEYS]) {
+      const optional = (THEME_OPTIONAL_KEYS as readonly string[]).includes(key);
+      if (optional && (raw[key] === undefined || raw[key] === null)) continue;
       const v = typeof raw[key] === 'string' ? raw[key].toLowerCase() : '';
       if (!HEX_RE.test(v)) return res.status(400).json({ error: 'Couleurs invalides (format #rrggbb attendu).' });
       colors[key] = v;
@@ -530,7 +536,8 @@ app.get('/api/foods/search', requireAuth(), async (req, res) => {
   const tokens = searchTokens(query);
   if (tokens.length === 0) return res.json([]);
   // Fiches des boissons (source DRINK) : ajoutées depuis l'onglet Hydratation, pas par la recherche
-  const visible: Prisma.FoodWhereInput = ciqualOnly ? { source: 'CIQUAL' } : { AND: [visibleFoodWhere(me), { source: { not: 'DRINK' } }] };
+  // Aliments de Clara archivés : gardés pour l'historique, plus proposés
+  const visible: Prisma.FoodWhereInput = ciqualOnly ? { source: 'CIQUAL' } : { AND: [visibleFoodWhere(me), { source: { not: 'DRINK' } }, { archivedAt: null }] };
   // Les noms qui commencent par la saisie d'abord : sur un mot courant (« lait », « pain »), les
   // 200 correspondances par début de mot ne contiendraient pas forcément « Lait demi-écrémé (aliment moyen) ».
   const prefix = await prisma.food.findMany({
@@ -645,6 +652,54 @@ app.post('/api/foods', requireAuth(), async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Aliments créés par Clara (« Mes recettes et aliments », src/dietitianFoods.ts) : publics, recherchables par
+// tous les patients ; utilisé dans un journal ou une recette → archivé (retiré de la recherche) au lieu d'être supprimé
+// ---------------------------------------------------------------------------
+const dietitianFoodInclude = { _count: { select: { mealItems: true, recipeIngredients: true } } } satisfies Prisma.FoodInclude;
+
+app.get('/api/dietitian-foods', requireAuth(), requireRole('DIETITIAN'), async (_req, res) => {
+  const foods = await prisma.food.findMany({ where: { source: 'DIETITIAN' }, orderBy: { name: 'asc' }, include: dietitianFoodInclude });
+  return res.json(foods);
+});
+
+app.post('/api/dietitian-foods', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const parsed = parseDietitianFood(req.body);
+  if ('error' in parsed) return res.status(400).json(parsed);
+  const food = await prisma.food.create({
+    data: { ...parsed, source: 'DIETITIAN', searchName: normalizeSearch(parsed.name), createdBy: { connect: { id: currentUser(req).id } } },
+    include: dietitianFoodInclude,
+  });
+  return res.status(201).json(food);
+});
+
+// Modification (les journaux et recettes qui l'utilisent suivent la fiche) ; { restore: true } : rétablit un aliment archivé
+app.put('/api/dietitian-foods/:id', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const existing = await prisma.food.findFirst({ where: { id: param(req, 'id'), source: 'DIETITIAN' } });
+  if (!existing) return res.status(404).json({ error: 'Aliment introuvable.' });
+  if (req.body?.restore === true) {
+    const food = await prisma.food.update({ where: { id: existing.id }, data: { archivedAt: null }, include: dietitianFoodInclude });
+    return res.json(food);
+  }
+  const parsed = parseDietitianFood(req.body);
+  if ('error' in parsed) return res.status(400).json(parsed);
+  const food = await prisma.food.update({ where: { id: existing.id }, data: { ...parsed, searchName: normalizeSearch(parsed.name) }, include: dietitianFoodInclude });
+  return res.json(food);
+});
+
+// Suppression : définitive si l'aliment n'est dans aucun journal ni aucune recette (liste de courses et planning
+// suivent en cascade), sinon archivé
+app.delete('/api/dietitian-foods/:id', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const food = await prisma.food.findFirst({ where: { id: param(req, 'id'), source: 'DIETITIAN' }, include: dietitianFoodInclude });
+  if (!food) return res.status(404).json({ error: 'Aliment introuvable.' });
+  if (food._count.mealItems > 0 || food._count.recipeIngredients > 0) {
+    const archived = await prisma.food.update({ where: { id: food.id }, data: { archivedAt: new Date() }, include: dietitianFoodInclude });
+    return res.json({ archived: true, food: archived });
+  }
+  await prisma.food.delete({ where: { id: food.id } });
+  return res.json({ deleted: true });
+});
+
+// ---------------------------------------------------------------------------
 // Journal alimentaire (DailyLog / MealItem) de l'utilisateur connecté
 // ---------------------------------------------------------------------------
 const glucoseSelect = { id: true, time: true, value: true, moment: true } satisfies Prisma.GlucoseReadingSelect;
@@ -723,10 +778,10 @@ const DRINK_MICROS = ['saturatedFat', 'sugars', 'salt', 'potassium', 'iron', 'vi
 // Fiche `Food` d'une boisson (source DRINK) : valeurs de Clara pour la portion ramenées à 100 g, valeurs
 // absentes et micronutriments repris de la fiche CIQUAL de référence. Créée ou remise à jour à chaque
 // utilisation : le catalogue reste la référence (une valeur corrigée s'applique aussi aux saisies passées).
-async function drinkFood(tx: Prisma.TransactionClient, drink: Drink, variant: DrinkVariant, size: DrinkSize, zero: boolean, ref: Food) {
-  const given = drinkValues(drink, size, zero);
+async function drinkFood(tx: Prisma.TransactionClient, drink: Drink, variant: DrinkVariant, size: DrinkSize, zero: boolean, ref: Food, addon = false) {
+  const given = drinkValues(drink, size, zero, addon ? variant.addon : undefined);
   const per100 = (v: number | undefined, fallback: number) => (v === undefined ? fallback : (v * 100) / size.ml);
-  const name = drinkFoodName(drink, variant, size, zero);
+  const name = drinkFoodName(drink, variant, size, zero, addon);
   const data = {
     name,
     searchName: normalizeSearch(name),
@@ -740,19 +795,19 @@ async function drinkFood(tx: Prisma.TransactionClient, drink: Drink, variant: Dr
     fiber: ref.fiber,
     ...Object.fromEntries(DRINK_MICROS.map((k) => [k, ref[k]])),
   };
-  const barcode = drinkBarcode(drink, variant, size, zero);
+  const barcode = drinkBarcode(drink, variant, size, zero, addon);
   return tx.food.upsert({ where: { barcode }, create: { barcode, ...data }, update: data });
 }
 
 // Une boisson : { drink, variant?, size?, count (verres / tasses), milk? (café au lait), zero? (soda),
-// sugar? (morceaux), mealType? } → fiches ajoutées au journal du jour (1 ml ≈ 1 g) ; volume ajouté à
+// sugar? (morceaux), addon? (cocktail « avec jus de fruits »), mealType? } → fiches ajoutées au journal du jour (1 ml ≈ 1 g) ; volume ajouté à
 // l'hydratation pour le café, le thé et l'infusion seulement
 app.post('/api/logs/:date/drinks', requireAuth(), async (req, res) => {
   const day = parseDay(param(req, 'date'));
   if (!day) return res.status(400).json({ error: 'Date invalide (format AAAA-MM-JJ).' });
   const body = req.body ?? {};
   const drink = findDrink(body.drink);
-  if (!drink || drink.placeholder) return res.status(400).json({ error: 'Boisson inconnue.' });
+  if (!drink) return res.status(400).json({ error: 'Boisson inconnue.' });
   const variant = body.variant === undefined ? defaultVariant(drink) : drink.variants.find((v) => v.key === body.variant);
   if (!variant) return res.status(400).json({ error: 'Type de boisson inconnu.' });
   const size = body.size === undefined ? variant.sizes[0] : variant.sizes.find((s) => s.key === body.size);
@@ -762,6 +817,8 @@ app.post('/api/logs/:date/drinks', requireAuth(), async (req, res) => {
   if (!(Number.isInteger(count) && count >= 1 && count <= MAX_COUNT)) return res.status(400).json({ error: `Nombre invalide (1 à ${MAX_COUNT}).` });
   const zero = body.zero === true;
   if (zero && !drink.zero) return res.status(400).json({ error: 'Option « 0 % de sucres » indisponible pour cette boisson.' });
+  const addon = body.addon === true;
+  if (addon && !variant.addon) return res.status(400).json({ error: 'Option indisponible pour cette boisson.' });
   const milk = variant.milk ? (body.milk === undefined ? MILKS[0] : findMilk(body.milk)) : undefined;
   if (variant.milk && !milk) return res.status(400).json({ error: 'Lait inconnu.' });
   const sugar = body.sugar === undefined ? 0 : toNumber(body.sugar);
@@ -796,7 +853,7 @@ app.post('/api/logs/:date/drinks', requireAuth(), async (req, res) => {
     for (const l of lines) {
       const ref = byBarcode.get(`CIQUAL-${l.ciqual}`)!;
       // Café du café au lait : jamais « 0 % de sucres »
-      const food = l.drink ? await drinkFood(tx, drink, l.drink.variant, l.drink.size, zero && !variant.milk, ref) : ref;
+      const food = l.drink ? await drinkFood(tx, drink, l.drink.variant, l.drink.size, zero && !variant.milk, ref, addon && l.drink.variant === variant) : ref;
       items.push(
         await tx.mealItem.create({
           data: { dailyLogId: log.id, foodId: food.id, weightInGrams: l.grams, ...(body.mealType ? { mealType: body.mealType } : {}) },
@@ -1559,6 +1616,19 @@ app.get('/api/recipes/:id', requireAuth(), async (req, res) => {
   const recipe = await prisma.recipe.findFirst({ where: visibleRecipe(currentUser(req), param(req, 'id')), include: recipeInclude });
   if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
   return res.json(recipe);
+});
+
+// PDF de la recette (titre, ingrédients et grammages, étapes) : mêmes droits que la lecture de la recette
+app.get('/api/recipes/:id/pdf', requireAuth(), async (req, res) => {
+  const recipe = await prisma.recipe.findFirst({ where: visibleRecipe(currentUser(req), param(req, 'id')), include: recipeInclude });
+  if (!recipe) return res.status(404).json({ error: 'Recette introuvable.' });
+  const pdf = await renderRecipePdf({
+    name: recipe.name,
+    servings: recipe.servings,
+    instructions: recipe.instructions,
+    ingredients: recipe.ingredients.map((i) => ({ name: i.food.name, grams: i.weightInGrams })),
+  });
+  return sendPdf(res, pdf, recipeFileName(recipe.name));
 });
 
 app.get('/api/recipes/:id/photo', requireAuth(), async (req, res) => {

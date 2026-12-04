@@ -12,10 +12,12 @@ import { RECIPE_CATEGORY_LABELS, RECIPE_TAGS, RECIPE_TAG_LABELS, recipeTotals, t
 import RecipePhoto from '@/components/RecipePhoto';
 import Empty from '@/components/Empty';
 import RecipeCarousel, { useWebGL2 } from '@/components/RecipeCarousel';
+import DietitianFoods from '@/components/DietitianFoods';
 import { ActiveRecipeFilters, EMPTY_FILTERS, RecipeFilterButton, activeFilterCount, matchesRecipe, type RecipeFilterState } from '@/components/RecipeFilters';
 
 // Onglet Recettes.
-// - Clara : ses recettes, à partager aux patients depuis l'onglet Discussions ; vignettes, un clic ouvre la vue détaillée /recipes/[id] ;
+// - Clara (« Mes recettes et aliments ») : deux vues, ?vue=aliments pour ses aliments (components/DietitianFoods) ;
+//   ses recettes, à partager aux patients depuis l'onglet Discussions ; vignettes, un clic ouvre la vue détaillée /recipes/[id] ;
 // - patient : ses recettes et celles apprises de Clara, en galerie circulaire plein écran (RecipeCarousel ;
 //   vignettes si le navigateur n'a pas WebGL2).
 // ?recipe=<id> (patient) : la galerie s'ouvre centrée sur cette recette (redirection après « Apprendre la recette »).
@@ -46,6 +48,9 @@ function Recipes() {
   const query = useDebounced(normalizeSearch(search));
   const isDietitian = session?.user.role === 'DIETITIAN';
   const webgl = useWebGL2();
+  // Clara : vue « Aliments » gardée dans l'URL (?vue=aliments)
+  const foodsView = params.get('vue') === 'aliments';
+  const setView = (foods: boolean) => router.replace(foods ? '/recipes?vue=aliments' : '/recipes', { scroll: false });
 
   useEffect(() => {
     if (ready && !session) router.replace('/login');
@@ -78,14 +83,16 @@ function Recipes() {
   const heading = (
     <div className="flex flex-wrap justify-between items-center gap-3">
       <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-        <ChefHat className="w-6 h-6 text-emerald-400" /> {isDietitian ? 'Mes recettes' : 'Recettes'}
+        <ChefHat className="w-6 h-6 text-emerald-400" /> {isDietitian ? 'Mes recettes et aliments' : 'Recettes'}
       </h1>
+      {!(isDietitian && foodsView) && (
       <Link
         href="/recipes/create"
         className="text-sm font-medium bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 px-4 py-2 rounded-lg border border-emerald-500/20 flex items-center gap-1.5"
       >
         <Plus className="w-4 h-4" /> Créer une recette
       </Link>
+      )}
     </div>
   );
 
@@ -106,9 +113,41 @@ function Recipes() {
     );
   }
 
+  const views = (
+    <div role="tablist" aria-label="Recettes ou aliments" className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-1 gap-1">
+      {(
+        [
+          [false, 'Recettes'],
+          [true, 'Aliments'],
+        ] as const
+      ).map(([foods, label]) => (
+        <button
+          key={label}
+          role="tab"
+          aria-selected={foodsView === foods}
+          onClick={() => setView(foods)}
+          className={`text-sm px-3 py-1.5 rounded-md ${foodsView === foods ? 'bg-emerald-500/15 text-emerald-300' : 'text-slate-400 hover:text-slate-100'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (foodsView) {
+    return (
+      <div className="max-w-5xl mx-auto px-4 pb-10 space-y-5">
+        {heading}
+        {views}
+        <DietitianFoods />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-5xl mx-auto px-4 pb-10 space-y-5">
       {heading}
+      {views}
       <div className="space-y-2">
         <Toolbar search={search} onSearch={setSearch}>
           <RecipeFilterButton recipes={recipes} value={filter} onChange={setFilter} />

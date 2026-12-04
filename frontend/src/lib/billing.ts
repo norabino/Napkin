@@ -165,6 +165,27 @@ export async function openAuthFile(path: string) {
   }
 }
 
+// Ouvre la fenêtre d'impression du navigateur sur le fichier (PDF), dans un cadre invisible
+export async function printAuthFile(path: string) {
+  const url = URL.createObjectURL(await fetchAuthBlob(path));
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+  frame.src = url;
+  frame.onload = () => {
+    try {
+      frame.contentWindow?.focus();
+      frame.contentWindow?.print();
+    } catch {
+      window.open(url, '_blank'); // impression bloquée dans un cadre : le PDF s'ouvre dans un onglet
+    }
+  };
+  document.body.appendChild(frame);
+  setTimeout(() => {
+    frame.remove();
+    URL.revokeObjectURL(url);
+  }, 120_000);
+}
+
 export const invoicePdfPath = (invoice: Pick<Invoice, 'id'>) => `/api/invoices/${invoice.id}/pdf`;
 export const invoiceFileName = (invoice: Pick<Invoice, 'number'>) => `Facture-${invoice.number}.pdf`;
 

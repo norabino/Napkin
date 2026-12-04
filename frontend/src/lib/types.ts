@@ -141,7 +141,7 @@ export interface Food {
   carbs: number;
   fats: number;
   fiber?: number | null; // g/100 g (0 si inconnu)
-  source: string; // CIQUAL | OPEN_FOOD_FACTS | CUSTOM (saisi à la main depuis l'emballage)
+  source: string; // CIQUAL | OPEN_FOOD_FACTS | CUSTOM (saisi à la main depuis l'emballage, « Mes produits ») | DIETITIAN (créé par Clara)
   obsolete?: boolean; // fiche Open Food Facts obsolète : valeurs à vérifier
   saturatedFat?: number | null;
   sugars?: number | null;

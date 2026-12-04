@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Archive, ArrowLeft, Calculator, CalendarDays, Check, Gauge, Loader2, MessagesSquare, NotebookPen, Paperclip, Pencil, ReceiptEuro, Save, Scale, SlidersHorizontal, StickyNote, Tags, Trash2, Utensils, X, type LucideIcon } from 'lucide-react';
+import { Activity, Archive, ArrowLeft, Calculator, CalendarDays, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Paperclip, Pencil, ReceiptEuro, Save, Scale, SlidersHorizontal, StickyNote, Tags, Trash2, Utensils, X, type LucideIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import {
@@ -22,7 +22,10 @@ import RenphoImport from '@/components/RenphoImport';
 import Avatar from '@/components/Avatar';
 import AppointmentsPanel from '@/components/AppointmentsPanel';
 import NutritionSettingsPanel from '@/components/NutritionSettingsPanel';
-import PatientJournal from '@/components/PatientJournal';
+import PatientJournal, { PatientHistory, PatientTracking, lastDayOf } from '@/components/PatientJournal';
+import ChatThread from '@/components/ChatThread';
+import RationWorkspace from '@/components/RationWorkspace';
+import { useFullBleed } from '@/lib/fullBleed';
 import DayCheckPill from '@/components/DayCheckPill';
 import { RecipeFeedbackInbox } from '@/components/RecipeFeedback';
 import PatientBillingPanel from '@/components/PatientBillingPanel';
@@ -39,6 +42,8 @@ export default function PatientPage() {
   const [notFound, setNotFound] = useState(false);
   const [catalog, setCatalog] = useState<TagInfo[]>([]);
   const [tab, setTab] = useTab();
+  // Jour affiché dans « Journal alimentaire » et « Suivi » (null = dernier jour : aujourd'hui, ou fin de suivi)
+  const [day, setDay] = useState<string | null>(null);
 
   const isDietitian = session?.user.role === 'DIETITIAN';
 
@@ -87,6 +92,7 @@ export default function PatientPage() {
   const tagLabel = (key: string) => catalog.find((t) => t.key === key)?.label ?? key;
   // Fin de prise en charge : archive figée à la date d'archivage, en lecture seule
   const archivedAt = patient.status === 'ARCHIVED' && patient.archivedAt ? new Date(patient.archivedAt) : null;
+  const shownDay = day ?? lastDayOf(archivedAt);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 p-6">
@@ -117,23 +123,6 @@ export default function PatientPage() {
               </ul>
             )}
           </div>
-          <div className="self-start flex flex-col gap-2">
-            {!archivedAt && (
-              <Link
-                href={`/messages?with=${patient.id}`}
-                className="text-sm text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 rounded-lg px-3 py-1.5 flex items-center gap-1.5"
-              >
-                <MessagesSquare className="w-4 h-4" /> Discussion
-              </Link>
-            )}
-            {/* Outil de calcul de la ration (archivé : répartitions enregistrées en lecture seule) */}
-            <Link
-              href={`/patients/${patient.id}/ration`}
-              className="text-sm text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 rounded-lg px-3 py-1.5 flex items-center gap-1.5"
-            >
-              <Calculator className="w-4 h-4" /> Ration et répartition
-            </Link>
-          </div>
         </div>
       </div>
 
@@ -150,7 +139,25 @@ export default function PatientPage() {
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="space-y-6">
         {tab === 'journal' && !archivedAt && <RecipeFeedbackInbox patientId={patient.id} />}
-        {tab === 'journal' && <PatientJournal patient={patient} nutrientTargets={nutrientTargets} until={archivedAt} />}
+        {tab === 'journal' && <PatientJournal patient={patient} nutrientTargets={nutrientTargets} until={archivedAt} day={shownDay} onDay={setDay} />}
+        {tab === 'tracking' && <PatientTracking patient={patient} nutrientTargets={nutrientTargets} until={archivedAt} day={shownDay} onDay={setDay} />}
+        {tab === 'history' && (
+          <PatientHistory
+            patient={patient}
+            until={archivedAt}
+            onOpenDay={(d) => {
+              setDay(d);
+              setTab('journal');
+            }}
+          />
+        )}
+        {tab === 'messages' && !archivedAt && session && <ChatThread me={session.user} other={patient} embedded />}
+        {/* Ration et répartition : tableau large, sur toute la largeur de la fenêtre (archivé : répartitions enregistrées seules) */}
+        {tab === 'ration' && (
+          <FullBleed>
+            <RationWorkspace patientId={patient.id} embedded />
+          </FullBleed>
+        )}
 
         {tab === 'adjust' && !archivedAt && (
           <>
@@ -206,10 +213,14 @@ export default function PatientPage() {
   );
 }
 
-type Tab = 'journal' | 'adjust' | 'weights' | 'appointments' | 'billing' | 'documents' | 'notes';
+type Tab = 'journal' | 'tracking' | 'history' | 'messages' | 'ration' | 'adjust' | 'weights' | 'appointments' | 'billing' | 'documents' | 'notes';
 
 const TABS: { key: Tab; label: string; Icon: LucideIcon; archived: boolean }[] = [
-  { key: 'journal', label: 'Journal', Icon: Utensils, archived: true },
+  { key: 'journal', label: 'Journal alimentaire', Icon: Utensils, archived: true },
+  { key: 'tracking', label: 'Suivi', Icon: Activity, archived: true },
+  { key: 'history', label: 'Historique', Icon: History, archived: true },
+  { key: 'messages', label: 'Discussions', Icon: MessagesSquare, archived: false },
+  { key: 'ration', label: 'Ration et répartition', Icon: Calculator, archived: true },
   { key: 'adjust', label: 'Ajustements', Icon: SlidersHorizontal, archived: false },
   { key: 'weights', label: 'Pesées', Icon: Scale, archived: true },
   { key: 'appointments', label: 'Rendez-vous', Icon: CalendarDays, archived: false },
@@ -234,7 +245,8 @@ function useTab(): [Tab, (t: Tab) => void] {
   return [tab, setTab];
 }
 
-// Sous-onglets de la fiche (patient archivé : Journal, Pesées et Notes en lecture seule, Factures et Documents)
+// Sous-onglets de la fiche (patient archivé : Journal alimentaire, Suivi, Historique, Ration, Pesées et Notes en
+// lecture seule, Factures et Documents ; pas de Discussions)
 function PatientTabs({ tab, onChange, archived }: { tab: Tab; onChange: (t: Tab) => void; archived: boolean }) {
   const shown = TABS.filter((t) => !archived || t.archived);
   const current = shown.some((t) => t.key === tab) ? tab : 'journal';
@@ -694,4 +706,10 @@ function NotesSection({
       )}
     </section>
   );
+}
+
+// Bloc élargi à toute la fenêtre (classe .full-bleed de globals.css)
+function FullBleed({ children }: { children: React.ReactNode }) {
+  useFullBleed();
+  return <div className="full-bleed">{children}</div>;
 }

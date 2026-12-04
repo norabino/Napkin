@@ -254,9 +254,11 @@ function pushRecent(food: Food) {
 type FoodGroup = { label: string; foods: Food[] };
 function groupFoods(results: Food[]): FoodGroup[] {
   const groups: FoodGroup[] = [
-    { label: 'Aliments génériques (CIQUAL)', foods: results.filter((f) => f.source !== 'OPEN_FOOD_FACTS' && f.source !== 'CUSTOM') },
+    { label: 'Aliments créés par Clara', foods: results.filter((f) => f.source === 'DIETITIAN') },
+    { label: 'Aliments génériques (CIQUAL)', foods: results.filter((f) => !['OPEN_FOOD_FACTS', 'CUSTOM', 'DIETITIAN'].includes(f.source)) },
     { label: 'Produits du commerce (Open Food Facts)', foods: results.filter((f) => f.source === 'OPEN_FOOD_FACTS') },
-    { label: 'Produits saisis à la main', foods: results.filter((f) => f.source === 'CUSTOM') },
+    // Produits saisis à la main après un scan (code-barres introuvable) : visibles par leur seul auteur
+    { label: 'Mes produits', foods: results.filter((f) => f.source === 'CUSTOM') },
   ];
   return groups.filter((g) => g.foods.length > 0);
 }

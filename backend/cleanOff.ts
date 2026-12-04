@@ -1,13 +1,13 @@
 // Nettoyage des fiches Open Food Facts déjà en base (`make db-clean-off`), mêmes règles qu'à l'import
 // (src/offQuality.ts) :
-// - produit non comestible ou valeurs principales incohérentes → fiche supprimée, avec ce qui la
+// - produit non comestible, eau ou valeurs principales incohérentes → fiche supprimée, avec ce qui la
 //   référence en cascade (liste de courses, planning) ; si elle est dans un journal ou une recette,
 //   elle est gardée (historique du patient) et signalée dans le rapport ;
 // - micronutriment aberrant → valeur retirée (null = inconnue). (Le sel repris du sodium se fait à
 //   l'import : le sodium n'est pas stocké.)
 // `--dry-run` : rapport seulement, rien n'est modifié.
 import { prisma } from './src/prisma';
-import { incoherentReason, isInedibleName, sanitizeMicros } from './src/offQuality';
+import { incoherentReason, isInedibleName, isWaterName, sanitizeMicros } from './src/offQuality';
 
 const dryRun = process.argv.includes('--dry-run');
 
@@ -18,7 +18,11 @@ async function main() {
   let fixed = 0;
 
   for (const f of foods) {
-    const reason = isInedibleName(`${f.name} ${f.brand ?? ''}`) ? 'non comestible' : incoherentReason({ ...f, fiber: f.fiber ?? 0 });
+    const reason = isInedibleName(`${f.name} ${f.brand ?? ''}`)
+      ? 'non comestible'
+      : isWaterName(f.name)
+        ? 'eau (retirée de l’appli)'
+        : incoherentReason({ ...f, fiber: f.fiber ?? 0 });
     if (reason) {
       const [inLogs, inRecipes] = await Promise.all([
         prisma.mealItem.count({ where: { foodId: f.id } }),

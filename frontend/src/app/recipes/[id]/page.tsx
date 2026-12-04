@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Camera, Loader2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Camera, Download, Loader2, Printer, Trash2 } from 'lucide-react';
+import { downloadAuthFile, printAuthFile } from '@/lib/billing';
 import { apiFetch } from '@/lib/api';
 import { toCoverJpeg } from '@/lib/image';
 import { useSession } from '@/lib/session';
@@ -118,6 +119,8 @@ export default function RecipeDetailPage() {
             </div>
           </div>
 
+          <RecipePdfButtons recipe={recipe} />
+
           {isPatient && (
             <div className="space-y-2">
               {/* Avis sur les recettes reçues de Clara (pas sur les siennes) */}
@@ -225,5 +228,33 @@ function DeleteRecipe({ recipe, onDeleted }: { recipe: Recipe; onDeleted: () => 
     <button onClick={remove} className="text-xs text-rose-400 hover:bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
       <Trash2 className="w-3.5 h-3.5" /> {armed ? 'Confirmer la suppression ?' : 'Supprimer la recette'}
     </button>
+  );
+}
+
+// « Télécharger / Imprimer » (Clara et patient) : PDF de la recette (titre, ingrédients et grammages, étapes)
+function RecipePdfButtons({ recipe }: { recipe: Recipe }) {
+  const [busy, setBusy] = useState<'download' | 'print' | null>(null);
+  const path = `/api/recipes/${recipe.id}/pdf`;
+  const run = async (kind: 'download' | 'print') => {
+    setBusy(kind);
+    try {
+      if (kind === 'download') await downloadAuthFile(path, `Recette-${recipe.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sans-titre'}.pdf`);
+      else await printAuthFile(path);
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const btn = 'text-sm text-slate-300 border border-slate-700 hover:bg-slate-800 rounded-lg px-3 py-1.5 flex items-center gap-1.5 disabled:opacity-50';
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button onClick={() => run('download')} disabled={busy !== null} className={btn}>
+        {busy === 'download' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Télécharger (PDF)
+      </button>
+      <button onClick={() => run('print')} disabled={busy !== null} className={btn}>
+        {busy === 'print' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />} Imprimer
+      </button>
+    </div>
   );
 }

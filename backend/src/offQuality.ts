@@ -3,6 +3,8 @@
 // le nettoyage de la base (cleanOff.ts, `make db-clean-off`).
 //
 // - Produit non comestible (aliment pour animaux, cosmétique, hygiène, entretien…) → rejeté.
+// - Eau (minérale, de source, gazeuse, aromatisée…) → rejetée : les eaux sont retirées de l'appli
+//   (CIQUAL : sous-groupe 0601 ignoré à l'import, importCiqual.ts).
 // - Valeurs principales incohérentes (énergie, macros) → fiche rejetée : impossible de la corriger.
 // - Micronutriment aberrant (ex. 300 g de sel pour 100 g) → valeur retirée (null = inconnue).
 
@@ -75,6 +77,21 @@ export function isInedibleProduct(p: { categories_tags?: unknown; product_type?:
   if (!Array.isArray(p.categories_tags)) return false;
   const tags = new Set(p.categories_tags.map(String));
   return INEDIBLE_CATEGORIES.some((c) => tags.has(c));
+}
+
+// Eaux : catégories Open Food Facts et noms (« Eau minérale… », « Eau de source… ») ; pas l'eau-de-vie,
+// l'eau de coco ni l'eau de fleur d'oranger / de rose (ingrédients)
+const WATER_CATEGORIES = ['en:waters', 'en:mineral-waters', 'en:spring-waters', 'en:natural-mineral-waters', 'en:sparkling-waters', 'en:flavoured-waters', 'en:flavored-waters'];
+const WATER_NAME = /^ eaux? (?!de vie |de coco |de fleur |de rose |de cuisson )/;
+
+export function isWaterName(name: string): boolean {
+  return WATER_NAME.test(normalize(name));
+}
+
+export function isWaterProduct(p: { categories_tags?: unknown }): boolean {
+  if (!Array.isArray(p.categories_tags)) return false;
+  const tags = new Set(p.categories_tags.map(String));
+  return WATER_CATEGORIES.some((c) => tags.has(c));
 }
 
 interface MainValues {

@@ -7,6 +7,7 @@
 // - importe les micronutriments suivis par les étiquettes (AGS, sucres, sel, K, Fe, vit. C, B9, D, Ca)
 // - rayon de la liste de courses dérivé du sous-groupe CIQUAL (src/aisles.ts)
 // - noms français officiels (ciqual-noms-fr.csv), sinon traduction mot à mot des libellés anglais
+// - eaux (sous-groupe 0601) ignorées : retirées de l'appli
 // - upsert par code CIQUAL (stocké dans barcode = "CIQUAL-<code>") : on peut relancer l'import sans doublons
 
 import 'dotenv/config';
@@ -19,6 +20,8 @@ import { ciqualAisle } from './src/aisles';
 
 const prisma = new PrismaClient();
 const BATCH_SIZE = 200;
+// Sous-groupes CIQUAL jamais importés : 0601 = eaux (retirées de l'appli)
+const EXCLUDED_SUBGROUPS = ['0601'];
 
 async function main() {
   const csvPath = process.argv[2] ?? './ciqual.csv';
@@ -35,8 +38,11 @@ async function main() {
   if (!firstRow) throw new Error('Le fichier CSV est vide.');
 
   const cols = detectColumns(Object.keys(firstRow));
-  const { foods, skippedNoKcal } = toCiqualFoods(rows, cols, loadFrenchNames());
-  console.log(`${rows.length} lignes lues, ${foods.length} aliments retenus, ${skippedNoKcal} ignorés (kcal manquantes).`);
+  const parsed = toCiqualFoods(rows, cols, loadFrenchNames());
+  const foods = parsed.foods.filter((f) => !EXCLUDED_SUBGROUPS.includes(f.subgroup ?? ''));
+  console.log(
+    `${rows.length} lignes lues, ${foods.length} aliments retenus, ${parsed.skippedNoKcal} ignorés (kcal manquantes), ${parsed.foods.length - foods.length} eaux ignorées.`
+  );
 
   // Les anciens imports CIQUAL n'avaient pas d'identifiant : on supprime ceux qui ne sont
   // référencés nulle part pour éviter les doublons.
