@@ -29,6 +29,7 @@ import DayCheckPill from '@/components/DayCheckPill';
 import { RecipeFeedbackInbox } from '@/components/RecipeFeedback';
 import PatientBillingPanel from '@/components/PatientBillingPanel';
 import PatientDocuments from '@/components/PatientDocuments';
+import { Bone, PatientFileSkeleton, SkeletonBlock } from '@/components/Skeleton';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
@@ -69,7 +70,7 @@ export default function PatientPage() {
       .catch((err) => toast.error(err.message));
   }, [isDietitian, load]);
 
-  if (!isDietitian) return null;
+  if (!isDietitian) return <PatientFileSkeleton />;
 
   if (notFound) {
     return (
@@ -81,9 +82,7 @@ export default function PatientPage() {
 
   if (!data) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <PatientFileSkeleton />
     );
   }
 
@@ -358,7 +357,7 @@ function TagsSection({
         <p className="text-xs text-slate-500 mt-1">Chaque étiquette active le suivi de nutriments dans le journal du patient.</p>
       </div>
       {catalog.length === 0 ? (
-        <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+        <SkeletonBlock className="grid gap-2 sm:grid-cols-2">{Array.from({ length: 8 }, (_, i) => <Bone key={i} className="h-9" />)}</SkeletonBlock>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-2">
           {catalog.map((t) => {

@@ -11,6 +11,7 @@ import { MEAL_LABELS } from '@/lib/types';
 import { parseKey, type MealComment } from '@/lib/week';
 import { cn } from '@/lib/cn';
 import WeekCalendar from '@/components/WeekCalendar';
+import { SkeletonPage, SkeletonSection, WeekCalendarSkeleton } from '@/components/Skeleton';
 
 // Onglet Historique (patient) : avis de Clara sur ses repas (notifications), puis le calendrier de la semaine
 export default function HistoryPage() {
@@ -41,7 +42,15 @@ export default function HistoryPage() {
   }, [isPatient, load]);
   useSocketEvent('meal_comment_updated', load);
 
-  if (!session || !isPatient) return null;
+  if (!session || !isPatient) {
+    return (
+      <SkeletonPage>
+        <SkeletonSection title={false}>
+          <WeekCalendarSkeleton />
+        </SkeletonSection>
+      </SkeletonPage>
+    );
+  }
   const u = session.user;
 
   return (

@@ -7,6 +7,7 @@ import { apiFetch } from '@/lib/api';
 import { useSocketEvent } from '@/lib/socket';
 import { documentToDataUrl, downloadAuthFile, formatSize, openAuthFile, type PatientDocument } from '@/lib/billing';
 import Empty from './Empty';
+import { SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
 
 // Documents du patient (ordonnance, résultats…). Le patient les dépose (PDF ou photo) et peut les retirer ;
 // Clara les consulte sur la fiche (`patientId`), sans pouvoir les modifier.
@@ -90,9 +91,7 @@ export default function PatientDocuments({ patientId }: { patientId?: string }) 
       </div>
 
       {!docs ? (
-        <div className="flex justify-center p-4">
-          <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-        </div>
+        <SkeletonBlock><SkeletonRows rows={3} /></SkeletonBlock>
       ) : docs.length === 0 ? (
         <Empty icon={Paperclip} title="Aucun document" compact>
           {own ? 'Ajoutez votre ordonnance pour que Clara l’ait sous la main.' : 'Le patient n’a déposé aucun document.'}

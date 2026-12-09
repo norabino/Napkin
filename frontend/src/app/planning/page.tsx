@@ -12,6 +12,7 @@ import { notify } from '@/lib/notify';
 import { MEAL_LABELS, portionMacros, recipeTotals, todayKey, type Food, type MealType, type PlannedMeal, type Recipe, type User } from '@/lib/types';
 import { FoodNotice, FoodSearch, MacroPreview, RecipeList } from '@/components/AddToJournal';
 import { WeekGrid, WeekNav, mondayOf, parseKey } from '@/components/PlanningWeek';
+import { PlanningSkeleton, SkeletonPage } from '@/components/Skeleton';
 
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
 const field = 'w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500';
@@ -54,7 +55,13 @@ export default function PlanningPage() {
   }, [isPatient]);
   useSocketEvent<{ user: User }>('targets_updated', ({ user }) => updateSessionUser(user));
 
-  if (!isPatient) return null;
+  if (!isPatient) {
+    return (
+      <SkeletonPage>
+        <PlanningSkeleton />
+      </SkeletonPage>
+    );
+  }
 
   const run = async (key: string, action: () => Promise<void>) => {
     setBusy(key);

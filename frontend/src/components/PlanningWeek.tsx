@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChefHat, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, GripVertical, Loader2, NotebookPen, Plus, Trash2, Utensils } from 'lucide-react';
 import { MEAL_LABELS, portionMacros, recipeTotals, todayKey, type MealType, type PlannedMeal } from '@/lib/types';
+import { PlanningSkeleton } from '@/components/Skeleton';
 
 const MEALS: MealType[] = ['BREAKFAST', 'LUNCH', 'SNACK', 'DINNER'];
 export const parseKey = (key: string) => new Date(`${key}T12:00:00`);
@@ -78,9 +79,7 @@ export function WeekGrid({
 
   if (!entries) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <PlanningSkeleton />
     );
   }
 

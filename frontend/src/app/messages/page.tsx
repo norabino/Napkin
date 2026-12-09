@@ -4,13 +4,14 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, Loader2, MessagesSquare } from 'lucide-react';
+import { ArrowLeft, MessagesSquare } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
 import type { Conversation } from '@/lib/types';
 import Avatar from '@/components/Avatar';
 import ChatThread, { fullName } from '@/components/ChatThread';
+import { MessagesSkeleton } from '@/components/Skeleton';
 
 // Discussions privées patient ↔ Clara, avec les rendez-vous à côté du fil.
 // Clara : liste de ses patients à gauche (?with=<id> pour en ouvrir un) ; patient : directement sa discussion avec Clara.
@@ -18,9 +19,7 @@ export default function MessagesPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex justify-center p-12">
-          <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-        </div>
+        <MessagesSkeleton list={false} />
       }
     >
       <Messages />
@@ -70,9 +69,7 @@ function Messages() {
 
   if (!me || !conversations) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <MessagesSkeleton list={isDietitian} />
     );
   }
 

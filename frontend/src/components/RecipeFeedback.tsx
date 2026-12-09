@@ -8,6 +8,7 @@ import { apiFetch } from '@/lib/api';
 import { useSocketEvent } from '@/lib/socket';
 import { RECIPE_CATEGORY_LABELS, type DietitianRecipeFeedback, type FeedbackSuggestion, type Person, type Recipe, type RecipeFeedback } from '@/lib/types';
 import Avatar from '@/components/Avatar';
+import { SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
 
 const fullName = (p: Person) => `${p.firstName} ${p.lastName}`.trim();
 
@@ -250,7 +251,7 @@ export function RecipeFeedbackInbox({ patientId }: { patientId?: string } = {}) 
       </h2>
 
       {!feedbacks ? (
-        <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+        <SkeletonBlock><SkeletonRows rows={2} /></SkeletonBlock>
       ) : feedbacks.length === 0 ? (
         <p className="text-slate-500 text-sm">Aucune recette à remplacer.</p>
       ) : (
@@ -342,7 +343,7 @@ function ReplacementPicker({ feedback, onClose, onSent }: { feedback: DietitianR
         </button>
       </div>
       {!suggestions ? (
-        <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+        <SkeletonBlock><SkeletonRows rows={3} action={false} /></SkeletonBlock>
       ) : suggestions.length === 0 ? (
         <p className="text-xs text-slate-500">
           Aucune autre recette.{' '}

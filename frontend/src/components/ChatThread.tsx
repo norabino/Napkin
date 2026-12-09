@@ -13,6 +13,7 @@ import RecipeCard from '@/components/RecipeCard';
 import Empty from '@/components/Empty';
 import { openAuthFile } from '@/lib/billing';
 import { rationPlanPdfPath } from '@/lib/ration';
+import { ChatBubblesSkeleton, SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
 
 // Fil de discussion privé patient ↔ Clara (page Discussions, et sous-onglet « Discussions » de la fiche patient côté Clara) :
 // messages, recettes partagées (Clara) à apprendre (patient), plans alimentaires envoyés, « Lu ».
@@ -117,7 +118,7 @@ export default function ChatThread({ me, other, embedded = false }: { me: User; 
 
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
         {!messages ? (
-          <Loader2 className="w-5 h-5 animate-spin text-emerald-400 mx-auto mt-6" />
+          <ChatBubblesSkeleton />
         ) : messages.length === 0 ? (
           <Empty icon={MessagesSquare} title="Aucun message" compact>
             Écrivez le premier !
@@ -234,7 +235,7 @@ function RecipePicker({ disabled, onPick, onClose }: { disabled: boolean; onPick
         </button>
       </div>
       {!recipes ? (
-        <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+        <SkeletonBlock><SkeletonRows rows={2} action={false} /></SkeletonBlock>
       ) : recipes.length === 0 ? (
         <p className="text-xs text-slate-500 pb-2">
           Aucune recette.{' '}

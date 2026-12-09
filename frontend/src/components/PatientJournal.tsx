@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
-import { Activity, Bike, ChefHat, Droplet, History, Loader2, Utensils } from 'lucide-react';
+import { Activity, Bike, ChefHat, Droplet, History, Utensils } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSocketEvent } from '@/lib/socket';
 import {
@@ -23,6 +23,7 @@ import { MEAL_ICONS, groupByMeal } from './DayJournal';
 import NutrientTracking from './NutrientTracking';
 import WeekCalendar from './WeekCalendar';
 import { cn } from '@/lib/cn';
+import { SkeletonBlock, SkeletonRows, SkeletonTable } from '@/components/Skeleton';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 const parseKey = (key: string) => new Date(`${key}T12:00:00`);
@@ -93,7 +94,7 @@ export function PatientTracking({ patient, nutrientTargets, until, day, onDay }:
     <section className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
       <DayHeading icon={<Activity className="w-5 h-5 text-emerald-400" />} title="Suivi spécifique" until={until} day={day} onDay={onDay} />
       {!log ? (
-        <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+        <SkeletonBlock><SkeletonRows rows={3} action={false} /></SkeletonBlock>
       ) : (
         <NutrientTracking
           targets={nutrientTargets}
@@ -127,7 +128,11 @@ export function PatientHistory({ patient, until, onOpenDay }: { patient: User; u
 function DayTable({ patient, day, live }: { patient: User; day: string; live: boolean }) {
   const log = useDayLog(patient, day, live);
 
-  if (!log) return <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />;
+  if (!log) return (
+      <SkeletonBlock>
+        <SkeletonTable rows={6} cols={6} />
+      </SkeletonBlock>
+    );
 
   const totals = sumMacros(log.items);
   const targets = { calories: patient.targetCalories, proteins: patient.targetProteins, carbs: patient.targetCarbs, fats: patient.targetFats, fiber: patient.targetFiber };

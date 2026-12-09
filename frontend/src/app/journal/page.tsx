@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Flame, Loader2, RotateCcw, PieChart, Lightbulb, Utensils } from 'lucide-react';
+import { Flame, RotateCcw, PieChart, Lightbulb, Utensils } from 'lucide-react';
 import { markPageReady } from '@/lib/splash';
 import { apiFetch } from '@/lib/api';
 import { getSession, updateSessionUser, useSession } from '@/lib/session';
@@ -18,6 +18,7 @@ import ReceivedRationPlans from '@/components/ReceivedRationPlans';
 import Empty from '@/components/Empty';
 import { sumMacros, todayKey, type Activity, type DayLog, type GlucoseReading, type MealItem, type NutrientTarget, type User } from '@/lib/types';
 import { gaugeStyle, useGaugePop } from '@/lib/gauge';
+import { JournalSkeleton } from '@/components/Skeleton';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -153,13 +154,7 @@ export default function Dashboard() {
     }
   }, [confirmReset, day]);
 
-  if (!user) {
-    return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
-    );
-  }
+  if (!user || logLoading) return <JournalSkeleton />;
 
   return (
     <div className="touch-ui w-full px-4 md:px-8 space-y-6 pb-10">
@@ -219,11 +214,7 @@ export default function Dashboard() {
           <section className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
             <h2 className="text-lg font-semibold text-slate-100">Consommé aujourd&apos;hui</h2>
 
-            {logLoading ? (
-              <div className="flex justify-center py-4">
-                <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-              </div>
-            ) : items.length === 0 ? (
+            {items.length === 0 ? (
               <Empty icon={Utensils} title="Rien de saisi pour l’instant" compact>
                 Touchez « + » en bas à droite pour ajouter un aliment ou une recette.
               </Empty>

@@ -23,6 +23,7 @@ import {
 import Empty from '@/components/Empty';
 import InvoiceForm, { type PatientOption } from '@/components/InvoiceForm';
 import InvoiceList from '@/components/InvoiceList';
+import { BillingSkeleton, SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
 
 const inputClass =
   'w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 outline-none [color-scheme:dark]';
@@ -40,9 +41,7 @@ export default function BillingPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex justify-center p-12">
-          <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-        </div>
+        <BillingSkeleton />
       }
     >
       <Billing />
@@ -76,9 +75,7 @@ function Billing() {
 
   if (!isDietitian || !settings) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <BillingSkeleton />
     );
   }
 
@@ -162,9 +159,7 @@ function InvoicesTab({ mailConfigured }: { mailConfigured: boolean }) {
 
   if (!invoices) {
     return (
-      <div className="flex justify-center p-8">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <SkeletonBlock><SkeletonRows rows={5} /></SkeletonBlock>
     );
   }
 
@@ -256,9 +251,7 @@ function ServicesTab() {
 
   if (!services) {
     return (
-      <div className="flex justify-center p-8">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <SkeletonBlock><SkeletonRows rows={5} /></SkeletonBlock>
     );
   }
 

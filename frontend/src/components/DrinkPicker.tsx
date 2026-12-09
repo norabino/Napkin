@@ -7,6 +7,7 @@ import { Info, Loader2, Minus, Plus, TriangleAlert, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { MEAL_LABELS, defaultMealType, type MealItem } from '@/lib/types';
+import { Bone, SkeletonBlock } from '@/components/Skeleton';
 
 // Boissons de l'hydratation (catalogue : backend/src/drinks.ts, GET /api/drinks).
 // Chaque boisson ouvre une fenêtre : type, taille, lait, « 0 % de sucres », nombre de verres ou tasses.
@@ -82,7 +83,13 @@ export default function DrinkPicker({
   const text = immersive ? 'text-slate-50 drop-shadow' : 'text-slate-300';
   const muted = immersive ? 'text-slate-50/90 drop-shadow' : 'text-slate-500';
 
-  if (!catalog) return <Loader2 className="w-5 h-5 animate-spin text-emerald-400 mx-auto" />;
+  if (!catalog) return (
+      <SkeletonBlock className="grid grid-cols-3 gap-2">
+        {Array.from({ length: 9 }, (_, i) => (
+          <Bone key={i} className="h-20" />
+        ))}
+      </SkeletonBlock>
+    );
 
   return (
     <section className="space-y-3" aria-label="Boissons">

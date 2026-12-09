@@ -13,12 +13,14 @@ import SwipeToDismiss from '@/components/SwipeToDismiss';
 import { RecipeFeedbackInbox } from '@/components/RecipeFeedback';
 import { useSocketEvent } from '@/lib/socket';
 import { formatAppointmentDate, type Appointment, type Notification, type User } from '@/lib/types';
+import { Bone, DashboardSkeleton, SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
 
 export default function DietDashboard() {
   const router = useRouter();
   const { session, ready } = useSession();
   const [pendingPatients, setPendingPatients] = useState<User[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [notificationsLoaded, setNotificationsLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [validatingId, setValidatingId] = useState<string | null>(null);
   const [naps, setNaps] = useState<Record<string, string>>({});
@@ -48,6 +50,8 @@ export default function DietDashboard() {
       setNotifications(await apiFetch<Notification[]>('/api/notifications?unread=true'));
     } catch (err) {
       console.error(err);
+    } finally {
+      setNotificationsLoaded(true);
     }
   }, []);
 
@@ -115,7 +119,7 @@ export default function DietDashboard() {
     }
   };
 
-  if (!isDietitian) return null;
+  if (!isDietitian) return <DashboardSkeleton />;
 
   return (
     <div className="w-full px-4 md:px-8 py-6 space-y-6">
@@ -146,7 +150,11 @@ export default function DietDashboard() {
               )}
             </div>
 
-            {notifications.length === 0 ? (
+            {!notificationsLoaded ? (
+              <SkeletonBlock>
+                <SkeletonRows rows={3} action={false} />
+              </SkeletonBlock>
+            ) : notifications.length === 0 ? (
               <p className="text-slate-500 text-sm">Aucune nouvelle notification.</p>
             ) : (
               <ul className="space-y-2">
@@ -188,9 +196,7 @@ export default function DietDashboard() {
             </h2>
 
             {loading ? (
-              <div className="flex justify-center p-8">
-                <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-              </div>
+              <SkeletonBlock><SkeletonRows rows={2} avatar /></SkeletonBlock>
             ) : pendingPatients.length === 0 ? (
               <p className="text-slate-500 text-center py-8">Aucun patient en attente.</p>
             ) : (
@@ -256,7 +262,7 @@ export default function DietDashboard() {
 
 // Emploi du temps : rendez-vous à venir (confirmés et propositions) en trois périodes
 function Schedule() {
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[] | null>(null);
 
   const load = useCallback(() => {
     apiFetch<Appointment[]>('/api/appointments')
@@ -270,7 +276,7 @@ function Schedule() {
   const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
   // Fin de semaine : dimanche soir (semaine du lundi au dimanche)
   const endOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (7 - ((now.getDay() + 6) % 7))).getTime();
-  const upcoming = appointments
+  const upcoming = (appointments ?? [])
     .filter((a) => a.status === 'CONFIRMED' && new Date(a.date).getTime() > now.getTime())
     .sort((a, b) => a.date.localeCompare(b.date));
   const groups = [
@@ -284,7 +290,16 @@ function Schedule() {
       <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
         <CalendarClock className="w-5 h-5 text-emerald-400" /> Emploi du temps
       </h2>
-      {groups.map((g) => (
+      {!appointments ? (
+        <SkeletonBlock className="space-y-4">
+          {[2, 1].map((rows, i) => (
+            <div key={i} className="space-y-2">
+              <Bone className="h-3 w-28" />
+              <SkeletonRows rows={rows} avatar action={false} />
+            </div>
+          ))}
+        </SkeletonBlock>
+      ) : groups.map((g) => (
         <div key={g.title}>
           <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1">
             {g.title} <span className="text-slate-600">({g.items.length})</span>

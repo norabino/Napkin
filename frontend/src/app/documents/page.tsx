@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { useSession } from '@/lib/session';
 import PatientDocuments from '@/components/PatientDocuments';
+import { SkeletonPage } from '@/components/Skeleton';
 
 // Mes documents (patient) : ordonnance, analyses… déposées pour Clara
 export default function DocumentsPage() {
@@ -19,9 +20,7 @@ export default function DocumentsPage() {
 
   if (session?.user.role !== 'PATIENT') {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <SkeletonPage />
     );
   }
 

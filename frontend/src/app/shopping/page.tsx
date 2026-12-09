@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { CalendarDays, Check, ChefHat, LayoutList, Loader2, Minus, Plus, ShoppingCart, Store, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, ChefHat, LayoutList, Minus, Plus, ShoppingCart, Store, Trash2, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import Empty from '@/components/Empty';
 import { AISLES, AISLE_LABELS, formatGrams, type ShoppingItem } from '@/lib/types';
+import { ShoppingSkeleton } from '@/components/Skeleton';
 
 // Onglet Liste de courses (patient) : alimentée par les recettes (« Ajouter à ma liste de courses »)
 // et le planning, une ligne par aliment, rangée par rayon (Protéines, Légumes, Fruits, Épicerie, Crémerie,
@@ -81,9 +82,7 @@ export default function ShoppingPage() {
 
   if (!items || !session) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <ShoppingSkeleton />
     );
   }
 

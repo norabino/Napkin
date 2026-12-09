@@ -11,11 +11,11 @@ export default function SplashScreen() {
         <svg viewBox={LOGO_VIEWBOX} className="splash-logo">
           {/* Grains du fond puis de devant, un par un */}
           <circle className="sp-grain" style={{ animationDelay: '0s' }} cx="735" cy="635" r="55" fill="#a51f4b" />
-          <circle className="sp-grain" style={{ animationDelay: '0.13s' }} cx="690" cy="722" r="64" fill="#a51f4b" />
-          <circle className="sp-grain" style={{ animationDelay: '0.26s' }} cx="612" cy="758" r="70" fill="#b0224f" />
-          <circle className="sp-grain" style={{ animationDelay: '0.42s' }} cx="535" cy="606" r="72" fill="#c8234f" stroke="#9c1c45" strokeWidth="5" />
-          <circle className="sp-grain" style={{ animationDelay: '0.58s' }} cx="560" cy="712" r="72" fill="#c8234f" stroke="#9c1c45" strokeWidth="5" />
-          <circle className="sp-grain" style={{ animationDelay: '0.74s' }} cx="660" cy="664" r="68" fill="#c8234f" stroke="#9c1c45" strokeWidth="5" />
+          <circle className="sp-grain" style={{ animationDelay: '0.2s' }} cx="690" cy="722" r="64" fill="#a51f4b" />
+          <circle className="sp-grain" style={{ animationDelay: '0.4s' }} cx="612" cy="758" r="70" fill="#b0224f" />
+          <circle className="sp-grain" style={{ animationDelay: '0.65s' }} cx="535" cy="606" r="72" fill="#c8234f" stroke="#9c1c45" strokeWidth="5" />
+          <circle className="sp-grain" style={{ animationDelay: '0.9s' }} cx="560" cy="712" r="72" fill="#c8234f" stroke="#9c1c45" strokeWidth="5" />
+          <circle className="sp-grain" style={{ animationDelay: '1.15s' }} cx="660" cy="664" r="68" fill="#c8234f" stroke="#9c1c45" strokeWidth="5" />
           {/* Reflets */}
           <g className="sp-shine">
             <ellipse cx="522" cy="610" rx="34" ry="29" transform="rotate(-35 522 610)" fill="#e04866" />

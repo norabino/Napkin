@@ -91,8 +91,38 @@ input[type='number'] {
   }
 }
 
+/* Écrans squelettes (components/Skeleton.tsx) : blocs gris de la rampe slate (suivent le thème, clair ou sombre)
+   avec un reflet qui passe ; immobiles avec « animations réduites ». */
+@layer components {
+  /* Dans la couche components : les classes rounded-* / opacity-* posées sur un bloc l'emportent */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background-color: rgb(var(--slate-800) / 0.75);
+    border-radius: var(--radius-lg);
+  }
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(var(--slate-600) / 0.35), transparent);
+  animation: skeleton-shimmer 1.5s ease-in-out infinite;
+}
+@keyframes skeleton-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after {
+    display: none;
+  }
+}
+
 /* Écran de lancement des patients (components/SplashScreen.tsx, lib/splash.ts) : fond prune du logo,
-   la framboise se compose (grains un par un, reflets, tige, feuilles) puis « Napkin » glisse à côté (≈ 2,5 s).
+   la framboise se compose (grains un par un, reflets, tige, feuilles) puis « Napkin » glisse à côté (≈ 4 s).
    Non passable : il couvre le chargement de la page d'accueil. */
 #splash {
   display: none;
@@ -130,7 +160,7 @@ html.splash-out #splash {
   letter-spacing: -0.02em;
   color: #f8e9ee;
   opacity: 0;
-  animation: splash-name 600ms cubic-bezier(0.22, 1, 0.36, 1) 1.85s forwards;
+  animation: splash-name 900ms cubic-bezier(0.22, 1, 0.36, 1) 2.95s forwards;
 }
 #splash .sp-grain,
 #splash .sp-leaf {
@@ -139,29 +169,29 @@ html.splash-out #splash {
 }
 #splash .sp-grain {
   transform: scale(0);
-  animation: splash-grain 600ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation: splash-grain 900ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
 }
 #splash .sp-shine {
   opacity: 0;
-  animation: splash-fade 350ms ease-out 1.15s forwards;
+  animation: splash-fade 550ms ease-out 1.85s forwards;
 }
 #splash .sp-stem {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: splash-stem 450ms ease-out 1.2s forwards;
+  animation: splash-stem 700ms ease-out 1.9s forwards;
 }
 #splash .sp-leaf {
   transform: scale(0) rotate(-25deg);
-  animation: splash-leaf 600ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  animation: splash-leaf 900ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
 }
 #splash .sp-leaf-left {
   transform-origin: 100% 100%;
-  animation-delay: 1.4s;
+  animation-delay: 2.2s;
 }
 #splash .sp-leaf-right {
   transform-origin: 0% 100%;
   transform: scale(0) rotate(25deg);
-  animation-delay: 1.55s;
+  animation-delay: 2.45s;
 }
 @keyframes splash-grain {
   to {

@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarClock, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { formatAppointmentDate, todayKey } from '@/lib/types';
 import { addDays, mondayOf, parseKey } from './PlanningWeek';
+import { Bone, SkeletonBlock } from '@/components/Skeleton';
 
 // Horaires de consultation proposés en créneaux (à ajuster avec Clara) : lundi → vendredi, 9 h → 19 h, toutes les 30 min.
 // Un horaire hors grille reste possible avec « Autre horaire ».
@@ -126,9 +127,7 @@ export default function SlotPicker({ value, onChange, patientId }: { value: stri
       </div>
 
       {!busy ? (
-        <div className="flex justify-center py-4">
-          <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-        </div>
+        <SkeletonBlock className="grid grid-cols-3 sm:grid-cols-4 gap-2">{Array.from({ length: 8 }, (_, i) => <Bone key={i} className="h-10" />)}</SkeletonBlock>
       ) : slots.length === 0 ? (
         <p className="text-sm text-slate-500 text-center py-3">Plus de créneau ce jour-là.</p>
       ) : (

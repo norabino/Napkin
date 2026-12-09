@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { CalendarCheck, Loader2, Plus, ReceiptEuro } from 'lucide-react';
+import { CalendarCheck, Plus, ReceiptEuro } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSocketEvent } from '@/lib/socket';
 import { formatAppointmentDate } from '@/lib/types';
@@ -10,6 +10,7 @@ import type { BillableAppointment, BillingSettings, Invoice } from '@/lib/billin
 import Empty from './Empty';
 import InvoiceForm from './InvoiceForm';
 import InvoiceList from './InvoiceList';
+import { InvoicesSkeleton } from '@/components/Skeleton';
 
 // Onglet « Factures » de la fiche patient (Clara) : rendez-vous passés à facturer, nouvelle facture,
 // factures du patient (encaissement, envoi). Reste disponible pour un patient archivé.
@@ -51,9 +52,7 @@ export default function PatientBillingPanel({ patientId }: { patientId: string }
 
   if (!invoices) {
     return (
-      <div className="flex justify-center p-8">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <InvoicesSkeleton rows={3} />
     );
   }
 

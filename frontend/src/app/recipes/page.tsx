@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode, typ
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ChefHat, Loader2, Plus, Search, SearchX, UtensilsCrossed, X } from 'lucide-react';
+import { ChefHat, Plus, Search, SearchX, UtensilsCrossed, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { normalizeSearch, useDebounced } from '@/lib/search';
@@ -14,6 +14,7 @@ import Empty from '@/components/Empty';
 import RecipeCarousel, { useWebGL2 } from '@/components/RecipeCarousel';
 import DietitianFoods from '@/components/DietitianFoods';
 import { ActiveRecipeFilters, EMPTY_FILTERS, RecipeFilterButton, activeFilterCount, matchesRecipe, type RecipeFilterState } from '@/components/RecipeFilters';
+import { RecipesSkeleton } from '@/components/Skeleton';
 
 // Onglet Recettes.
 // - Clara (« Mes recettes et aliments ») : deux vues, ?vue=aliments pour ses aliments (components/DietitianFoods) ;
@@ -28,9 +29,7 @@ export default function RecipesPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex justify-center p-12">
-          <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-        </div>
+        <RecipesSkeleton />
       }
     >
       <Recipes />
@@ -74,9 +73,7 @@ function Recipes() {
 
   if (!recipes || !session) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <RecipesSkeleton gallery={!isDietitian && webgl !== false} />
     );
   }
 

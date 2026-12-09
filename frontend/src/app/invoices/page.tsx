@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Loader2, ReceiptEuro } from 'lucide-react';
+import { ReceiptEuro } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
 import type { Invoice } from '@/lib/billing';
 import Empty from '@/components/Empty';
 import InvoiceList from '@/components/InvoiceList';
+import { SkeletonPage, SkeletonRows } from '@/components/Skeleton';
 
 // Mes factures (patient) : les factures réglées, en PDF. Restent accessibles après la fin du suivi.
 export default function InvoicesPage() {
@@ -38,9 +39,7 @@ export default function InvoicesPage() {
 
   if (!session || !invoices) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <SkeletonPage><SkeletonRows rows={4} /></SkeletonPage>
     );
   }
 

@@ -23,6 +23,7 @@ import {
   type WeekRow,
 } from '@/lib/week';
 import { groupByMeal } from './DayJournal';
+import { WeekCalendarSkeleton } from '@/components/Skeleton';
 
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 const TONE = { ok: 'text-emerald-400', warn: 'text-amber-400', bad: 'text-rose-400' };
@@ -168,7 +169,7 @@ export default function WeekCalendar({
       </div>
 
       {!week ? (
-        <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+        <WeekCalendarSkeleton />
       ) : (
         <div className="overflow-x-auto -mx-1 px-1 pb-1">
           <table className="w-full min-w-[46rem] md:min-w-0 table-fixed border-separate border-spacing-0 text-sm">

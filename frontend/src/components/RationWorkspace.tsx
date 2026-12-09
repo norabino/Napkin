@@ -9,6 +9,7 @@ import { useSession } from '@/lib/session';
 import { useDebounced } from '@/lib/search';
 import { openAuthFile } from '@/lib/billing';
 import type { Food } from '@/lib/types';
+import { RationSkeleton } from '@/components/Skeleton';
 import {
   computeTotals,
   MACRO_KEYS,
@@ -82,9 +83,7 @@ export default function RationWorkspace({ patientId: id, embedded = false }: { p
   }
   if (!state) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <RationSkeleton />
     );
   }
 

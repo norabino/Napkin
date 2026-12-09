@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Archive, ChevronDown, ChevronRight, Loader2, Search, StickyNote, Users } from 'lucide-react';
+import { Archive, ChevronDown, ChevronRight, Search, StickyNote, Users } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { bmi, type TagInfo, type User } from '@/lib/types';
 import Avatar from '@/components/Avatar';
 import Empty from '@/components/Empty';
 import DayCheckPill from '@/components/DayCheckPill';
+import { PatientsSkeleton } from '@/components/Skeleton';
 
 // Sans accents ni casse, pour la recherche
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -46,12 +47,10 @@ export default function PatientsPage() {
       .catch(() => {});
   }, [isDietitian]);
 
-  if (!isDietitian) return null;
+  if (!isDietitian) return <PatientsSkeleton />;
   if (!patients) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <PatientsSkeleton />
     );
   }
 

@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Loader2, Send, UserRound } from 'lucide-react';
+import { ArrowRight, Send, UserRound } from 'lucide-react';
 import CircularGallery, { type GalleryItem } from '@/components/CircularGallery';
 import { loadAuthImage } from '@/lib/authImage';
 import { RECIPE_CATEGORY_LABELS, recipeTotals, type Recipe } from '@/lib/types';
+import { Bone, SkeletonBlock } from '@/components/Skeleton';
 
 // Galerie circulaire des recettes (onglet Recettes du patient) : glisser (ou ← →) pour parcourir, un clic
 // centre une recette, un clic sur la recette centrale ouvre la vue détaillée. Liste finie (chaque recette
@@ -38,9 +39,7 @@ export default function RecipeCarousel({
 
   if (!items || !theme) {
     return (
-      <div className="flex h-full items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-emerald-400" />
-      </div>
+      <SkeletonBlock className="flex h-full items-center justify-center gap-4 overflow-hidden px-4"><Bone className="hidden md:block h-3/5 w-1/5 rounded-2xl" /><Bone className="h-4/5 w-3/4 md:w-2/5 rounded-2xl" /><Bone className="hidden md:block h-3/5 w-1/5 rounded-2xl" /></SkeletonBlock>
     );
   }
 

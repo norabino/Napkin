@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Loader2, TrendingUp } from 'lucide-react';
+import { TrendingUp } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { bmi, bmiCategory, type WeightEntry } from '@/lib/types';
 import WeightPanel from '@/components/WeightPanel';
+import { ProgressSkeleton } from '@/components/Skeleton';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
 
@@ -37,9 +38,7 @@ export default function ProgressPage() {
 
   if (!session || !weights) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <ProgressSkeleton />
     );
   }
 

@@ -3,9 +3,9 @@
 // Pas de bouton pour le passer. Voir components/SplashScreen.tsx (dessin) et SplashGate.tsx (fin).
 
 // Durée minimale d'affichage, depuis le début du chargement de la page (fin de l'animation + courte pause)
-export const SPLASH_MIN_MS = 2800;
+export const SPLASH_MIN_MS = 4400;
 // Plafond : l'écran disparaît quoi qu'il arrive (réseau très lent, page qui ne signale rien)
-export const SPLASH_MAX_MS = 8000;
+export const SPLASH_MAX_MS = 10000;
 // Durée du fondu de sortie (doit correspondre à .splash-out dans globals.css)
 export const SPLASH_FADE_MS = 350;
 

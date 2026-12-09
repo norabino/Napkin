@@ -11,6 +11,7 @@ import Empty from './Empty';
 import HydrationCard from './HydrationCard';
 import DrinkPicker from './DrinkPicker';
 import LiquidFill from './LiquidFill';
+import { SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
 import {
   HYDRATION_GOAL,
   MEAL_LABELS,
@@ -534,7 +535,11 @@ export function RecipeList({ onPick }: { onPick: (recipe: Recipe) => void }) {
       .catch((err) => toast.error(err.message));
   }, []);
 
-  if (!recipes) return <Loader2 className="w-5 h-5 animate-spin text-emerald-400 m-6" />;
+  if (!recipes) return (
+      <SkeletonBlock className="p-4">
+        <SkeletonRows rows={4} />
+      </SkeletonBlock>
+    );
   const q = query.trim().toLowerCase();
   const shown = q ? recipes.filter((r) => r.name.toLowerCase().includes(q)) : recipes;
 

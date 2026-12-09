@@ -7,6 +7,7 @@ import { apiFetch } from '@/lib/api';
 import { useSocketEvent } from '@/lib/socket';
 import { formatAppointmentDate, type Appointment } from '@/lib/types';
 import SlotPicker from './SlotPicker';
+import { SkeletonBlock, SkeletonRows, SkeletonSection } from '@/components/Skeleton';
 
 const isFuture = (a: Appointment) => new Date(a.date).getTime() > Date.now();
 const inputClass =
@@ -44,9 +45,7 @@ export default function AppointmentsPanel({ patientId }: { patientId: string }) 
 
   if (!appointments) {
     return (
-      <section className="bg-slate-900 p-5 rounded-xl border border-slate-800">
-        <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-      </section>
+      <SkeletonBlock><SkeletonSection><SkeletonRows rows={3} /></SkeletonSection></SkeletonBlock>
     );
   }
 

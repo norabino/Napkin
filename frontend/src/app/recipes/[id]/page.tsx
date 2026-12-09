@@ -14,6 +14,7 @@ import RecipePhoto from '@/components/RecipePhoto';
 import { CategoryBadge, LogRecipeForm, RecipeTags } from '@/components/RecipeCard';
 import { AddRecipeToShopping } from '@/components/AddToShopping';
 import { RecipeFeedbackSummary, RecipeThumbs } from '@/components/RecipeFeedback';
+import { RecipeDetailSkeleton } from '@/components/Skeleton';
 
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 
@@ -49,9 +50,7 @@ export default function RecipeDetailPage() {
   }
   if (!recipe || !session) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <RecipeDetailSkeleton />
     );
   }
 

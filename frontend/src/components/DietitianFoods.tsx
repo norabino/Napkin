@@ -9,6 +9,7 @@ import { normalizeSearch } from '@/lib/search';
 import { cn } from '@/lib/cn';
 import type { Food } from '@/lib/types';
 import Empty from './Empty';
+import { SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
 
 // Aliments créés par Clara (« Mes recettes et aliments » → Aliments) : nom, macros pour 100 g, fibres, sel,
 // fer et calcium facultatifs. Recherchables par tous les patients (encart « Aliments créés par Clara »).
@@ -61,7 +62,11 @@ export default function DietitianFoods() {
     }
   };
 
-  if (!foods) return <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />;
+  if (!foods) return (
+      <SkeletonBlock>
+        <SkeletonRows rows={5} />
+      </SkeletonBlock>
+    );
 
   const q = normalizeSearch(search);
   const shown = foods.filter((f) => !q || normalizeSearch(f.name).includes(q));

@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { AlertTriangle, Loader2, Plus, ReceiptEuro, Trash2, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { todayKey } from '@/lib/types';
+import { Bone, SkeletonBlock } from '@/components/Skeleton';
 import {
   centsToInput,
   formatDay,
@@ -93,9 +94,7 @@ export default function InvoiceForm({
 
   if (!settings) {
     return (
-      <div className="flex justify-center p-6">
-        <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-      </div>
+      <SkeletonBlock className="space-y-3"><Bone className="h-10 w-full" /><Bone className="h-10 w-full" /><Bone className="h-24 w-full" /></SkeletonBlock>
     );
   }
 

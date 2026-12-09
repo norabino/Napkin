@@ -22,6 +22,7 @@ import {
   type ThemeMode,
 } from '@/lib/theme';
 import type { User } from '@/lib/types';
+import { SkeletonPage } from '@/components/Skeleton';
 
 // Paramètres du compte (menu du compte, en haut à droite) : adresse email, couleurs du thème,
 // suppression du compte (patient uniquement, RGPD).
@@ -41,7 +42,7 @@ export default function SettingsPage() {
     if (ready && !session) router.replace('/login');
   }, [ready, session, router]);
 
-  if (!session) return null;
+  if (!session) return <SkeletonPage />;
   const user = session.user;
 
   return (

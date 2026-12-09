@@ -9,6 +9,7 @@ import { useSession } from '@/lib/session';
 import { useSocketEvent } from '@/lib/socket';
 import { todayKey } from '@/lib/types';
 import { MONTH_LONG, MONTH_SHORT, downloadAuthFile, formatEuros, type Revenue } from '@/lib/billing';
+import { RevenueSkeleton } from '@/components/Skeleton';
 
 const inputClass =
   'bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 outline-none [color-scheme:dark]';
@@ -41,9 +42,7 @@ export default function RevenuePage() {
 
   if (!isDietitian || !data) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-      </div>
+      <RevenueSkeleton />
     );
   }
 
