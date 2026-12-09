@@ -1,4 +1,4 @@
-# NutriApp
+# Napkin
 
 Plateforme de suivi diététique entre une diététicienne et ses patients : journal alimentaire, objectifs nutritionnels calculés, recettes, messagerie, rendez-vous et facturation.
 
