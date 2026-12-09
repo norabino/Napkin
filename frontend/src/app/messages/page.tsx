@@ -81,7 +81,7 @@ function Messages() {
   const selected = conversations.find((c) => c.user.id === selectedId)?.user ?? null;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 pb-10">
+    <div className="w-full px-4 md:px-8 pb-10">
       <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2 mb-4">
         <MessagesSquare className="w-6 h-6 text-emerald-400" /> Discussions
       </h1>

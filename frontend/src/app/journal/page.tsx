@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { Flame, Loader2, RotateCcw, PieChart, Lightbulb, Utensils } from 'lucide-react';
+import { markPageReady } from '@/lib/splash';
 import { apiFetch } from '@/lib/api';
 import { getSession, updateSessionUser, useSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
@@ -72,7 +73,10 @@ export default function Dashboard() {
         setActivities(data.activities);
       })
       .catch((err) => toast.error(`Journal indisponible : ${err.message}`))
-      .finally(() => setLogLoading(false));
+      .finally(() => {
+        setLogLoading(false);
+        markPageReady(); // fin de l'écran de lancement (lib/splash.ts)
+      });
   }, [userId, day]);
 
   // Post-it et objectifs mis à jour en direct par la diététicienne
@@ -158,7 +162,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="touch-ui space-y-6 px-4 pb-10">
+    <div className="touch-ui w-full px-4 md:px-8 space-y-6 pb-10">
       {/* En-tête */}
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-xl font-bold text-slate-100">Synthèse du jour</h1>
@@ -183,48 +187,55 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Objectifs : les calories en bandeau (macro principale), puis les 4 macros */}
-      <section className="space-y-2 sm:space-y-3">
-        <CaloriesCard current={current.calories} target={targets.calories} />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
-          <MacroCard label="Protéines" current={current.proteins} target={targets.proteins} unit="g" color="blue-500" />
-          <MacroCard label="Glucides" current={current.carbs} target={targets.carbs} unit="g" color="rose-500" />
-          <MacroCard label="Lipides" current={current.fats} target={targets.fats} unit="g" color="amber-500" />
-          <MacroCard label="Fibres" current={current.fiber} target={targets.fiber} unit="g" color="sky-500" />
-        </div>
-      </section>
+      {/* Grand écran : objectifs, activités et plans à gauche ; journal du jour à droite */}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start">
+        <div className="space-y-6 min-w-0">
+          {/* Objectifs : les calories en bandeau (macro principale), puis les 4 macros */}
+          <section className="space-y-2 sm:space-y-3">
+            <CaloriesCard current={current.calories} target={targets.calories} />
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
+              <MacroCard label="Protéines" current={current.proteins} target={targets.proteins} unit="g" color="blue-500" />
+              <MacroCard label="Glucides" current={current.carbs} target={targets.carbs} unit="g" color="rose-500" />
+              <MacroCard label="Lipides" current={current.fats} target={targets.fats} unit="g" color="amber-500" />
+              <MacroCard label="Fibres" current={current.fiber} target={targets.fiber} unit="g" color="sky-500" />
+            </div>
+          </section>
 
-      {/* Camembert des objectifs du jour : parts remplies selon ce qui est mangé */}
-      <MacroPieSection current={current} targets={targets} />
+          {/* Camembert des objectifs du jour : parts remplies selon ce qui est mangé */}
+          <MacroPieSection current={current} targets={targets} />
 
-      <div className={`grid gap-6 ${user.tags.includes('DIABETES') ? 'lg:grid-cols-2' : ''}`}>
-        <ActivitiesCard activities={activities} day={day} onChange={setActivities} />
-        {/* Relevé de glycémie : suivi du diabète (étiquette posée par Clara) */}
-        {user.tags.includes('DIABETES') && <GlucoseCard readings={glucose} day={day} onChange={setGlucose} />}
-      </div>
-
-      {/* Plans alimentaires envoyés par Clara */}
-      <ReceivedRationPlans />
-
-      {/* Journal */}
-      <section className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
-        <h2 className="text-lg font-semibold text-slate-100">Consommé aujourd&apos;hui</h2>
-
-        {logLoading ? (
-          <div className="flex justify-center py-4">
-            <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+          <div className={`grid gap-6 ${user.tags.includes('DIABETES') ? 'lg:grid-cols-2 xl:grid-cols-1' : ''}`}>
+            <ActivitiesCard activities={activities} day={day} onChange={setActivities} />
+            {/* Relevé de glycémie : suivi du diabète (étiquette posée par Clara) */}
+            {user.tags.includes('DIABETES') && <GlucoseCard readings={glucose} day={day} onChange={setGlucose} />}
           </div>
-        ) : items.length === 0 ? (
-          <Empty icon={Utensils} title="Rien de saisi pour l’instant" compact>
-            Touchez « + » en bas à droite pour ajouter un aliment ou une recette.
-          </Empty>
-        ) : (
-          <DayJournal items={items} onRemoveItem={handleRemoveItem} onRemoveRecipe={handleRemoveRecipe} />
-        )}
-      </section>
 
-      {/* Nutriments suivis à la demande de Clara (étiquettes, repères posés) : tout en bas du journal */}
-      <NutrientTracking targets={nutrientTargets} items={items} />
+          {/* Plans alimentaires envoyés par Clara */}
+          <ReceivedRationPlans />
+        </div>
+
+        <div className="space-y-6 min-w-0">
+          {/* Journal */}
+          <section className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
+            <h2 className="text-lg font-semibold text-slate-100">Consommé aujourd&apos;hui</h2>
+
+            {logLoading ? (
+              <div className="flex justify-center py-4">
+                <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+              </div>
+            ) : items.length === 0 ? (
+              <Empty icon={Utensils} title="Rien de saisi pour l’instant" compact>
+                Touchez « + » en bas à droite pour ajouter un aliment ou une recette.
+              </Empty>
+            ) : (
+              <DayJournal items={items} onRemoveItem={handleRemoveItem} onRemoveRecipe={handleRemoveRecipe} />
+            )}
+          </section>
+
+          {/* Nutriments suivis à la demande de Clara (étiquettes, repères posés) : tout en bas du journal */}
+          <NutrientTracking targets={nutrientTargets} items={items} />
+        </div>
+      </div>
 
       {/* Ajout d'aliments, de recettes et de l'hydratation : bouton flottant « + » */}
       <AddToJournal day={day} onAdded={(added) => setItems((prev) => [...added, ...prev])} water={water} onWaterChange={setWater} />

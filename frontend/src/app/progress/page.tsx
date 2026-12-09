@@ -51,7 +51,7 @@ export default function ProgressPage() {
   const imc = bmi(user.weight, user.height);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 pb-10 space-y-5">
+    <div className="w-full px-4 md:px-8 pb-10 space-y-5">
       <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
         <TrendingUp className="w-6 h-6 text-emerald-400" /> Progression
       </h1>

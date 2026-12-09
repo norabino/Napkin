@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { CalendarDays, ChartNoAxesCombined, ChefHat, History, LayoutDashboard, MessagesSquare, NotebookText, Paperclip, ReceiptEuro, ShoppingCart, TrendingUp, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { notify } from '@/lib/notify';
+import Logo from '@/components/Logo';
 import { apiFetch } from '@/lib/api';
 import { toSquareJpeg } from '@/lib/image';
 import { clearSession, updateSessionUser, useSession } from '@/lib/session';
@@ -158,8 +159,9 @@ export default function Header() {
     <header ref={headerRef} className="sticky top-0 z-40 bg-slate-900 border-b border-slate-800 px-3 sm:px-6 py-3 sm:py-4 flex justify-between items-center gap-2 mb-6">
       {/* Étroit : logo masqué (l'accueil reste dans la navigation), libellés des onglets à partir de md, nom à partir de lg */}
       <div className="flex items-center gap-2 sm:gap-6 min-w-0">
-        <Link href={home} className="hidden sm:inline font-bold text-lg text-emerald-400">
-          NutriApp
+        <Link href={home} className="hidden sm:inline-flex items-center gap-2 font-bold text-lg text-emerald-400">
+          <Logo size={28} />
+          Napkin
         </Link>
         {loggedIn && (
           <nav className="flex items-center gap-0.5 sm:gap-1" aria-label="Navigation principale">

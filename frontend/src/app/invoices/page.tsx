@@ -45,7 +45,7 @@ export default function InvoicesPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 pb-10 space-y-5">
+    <div className="w-full px-4 md:px-8 pb-10 space-y-5">
       <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
         <ReceiptEuro className="w-6 h-6 text-emerald-400" /> Mes factures
       </h1>

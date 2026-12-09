@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mini éditeur de couleurs du thème NutriApp (aucune dépendance).
+"""Mini éditeur de couleurs du thème Napkin (aucune dépendance).
 
 Lit / réécrit :
   - frontend/src/app/theme.css       : variables `--nom: R G B;` du :root

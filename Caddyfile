@@ -1,0 +1,28 @@
+# Reverse proxy de la beta : un seul point d'entrée (tunnel Cloudflare → caddy:80).
+# Les routes du backend sont déjà sous /api : pas de strip_prefix.
+{
+	servers {
+		# Vraie IP du visiteur : en-tête posé par Cloudflare (le tunnel arrive d'une IP privée du réseau Docker)
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip
+	}
+}
+
+(backend) {
+	reverse_proxy backend:4000 {
+		# Une seule IP, celle du visiteur : lue par Express (trust proxy) pour la limitation par IP
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+:80 {
+	handle /api/* {
+		import backend
+	}
+	handle /socket.io/* {
+		import backend
+	}
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

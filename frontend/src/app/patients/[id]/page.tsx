@@ -25,7 +25,6 @@ import NutritionSettingsPanel from '@/components/NutritionSettingsPanel';
 import PatientJournal, { PatientHistory, PatientTracking, lastDayOf } from '@/components/PatientJournal';
 import ChatThread from '@/components/ChatThread';
 import RationWorkspace from '@/components/RationWorkspace';
-import { useFullBleed } from '@/lib/fullBleed';
 import DayCheckPill from '@/components/DayCheckPill';
 import { RecipeFeedbackInbox } from '@/components/RecipeFeedback';
 import PatientBillingPanel from '@/components/PatientBillingPanel';
@@ -74,7 +73,7 @@ export default function PatientPage() {
 
   if (notFound) {
     return (
-      <div className="max-w-4xl mx-auto p-6 text-slate-400">
+      <div className="w-full px-4 md:px-8 py-6 text-slate-400">
         Patient introuvable. <Link href="/patients" className="text-emerald-400">Retour aux patients</Link>
       </div>
     );
@@ -95,7 +94,7 @@ export default function PatientPage() {
   const shownDay = day ?? lastDayOf(archivedAt);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 p-6">
+    <div className="w-full px-4 md:px-8 py-6 space-y-6">
       <div>
         <Link href="/patients" className="text-sm text-slate-400 hover:text-emerald-400 inline-flex items-center gap-1 mb-3">
           <ArrowLeft className="w-4 h-4" /> Patients
@@ -152,12 +151,8 @@ export default function PatientPage() {
           />
         )}
         {tab === 'messages' && !archivedAt && session && <ChatThread me={session.user} other={patient} embedded />}
-        {/* Ration et répartition : tableau large, sur toute la largeur de la fenêtre (archivé : répartitions enregistrées seules) */}
-        {tab === 'ration' && (
-          <FullBleed>
-            <RationWorkspace patientId={patient.id} embedded />
-          </FullBleed>
-        )}
+        {/* Ration et répartition (archivé : répartitions enregistrées seules) */}
+        {tab === 'ration' && <RationWorkspace patientId={patient.id} embedded />}
 
         {tab === 'adjust' && !archivedAt && (
           <>
@@ -259,7 +254,7 @@ function PatientTabs({ tab, onChange, archived }: { tab: Tab; onChange: (t: Tab)
     document.getElementById(`tab-${next.key}`)?.focus();
   };
   return (
-    <div role="tablist" aria-label="Dossier du patient" className="-mx-2 px-2 py-2 flex gap-1 overflow-x-auto border-b border-slate-800">
+    <div role="tablist" aria-label="Dossier du patient" className="-mx-2 px-2 py-2 flex flex-wrap gap-1 border-b border-slate-800">
       {shown.map(({ key, label, Icon }, i) => {
         const active = key === current;
         return (
@@ -708,8 +703,3 @@ function NotesSection({
   );
 }
 
-// Bloc élargi à toute la fenêtre (classe .full-bleed de globals.css)
-function FullBleed({ children }: { children: React.ReactNode }) {
-  useFullBleed();
-  return <div className="full-bleed">{children}</div>;
-}

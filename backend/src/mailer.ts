@@ -48,7 +48,7 @@ export async function sendMail(mail: {
 }): Promise<void> {
   const t = getTransporter();
   if (!t) throw new Error("L'envoi d'emails n'est pas configuré (SMTP_HOST).");
-  const address = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@nutriapp.local';
+  const address = process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@napkin.local';
   await t.sendMail({
     from: mail.fromName ? { name: mail.fromName, address } : address,
     to: mail.to,

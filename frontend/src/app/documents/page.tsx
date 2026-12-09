@@ -26,7 +26,7 @@ export default function DocumentsPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 pb-10">
+    <div className="w-full px-4 md:px-8 pb-10">
       <PatientDocuments />
     </div>
   );

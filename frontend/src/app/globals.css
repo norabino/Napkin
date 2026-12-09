@@ -15,20 +15,6 @@ body {
   overflow-x: clip;
 }
 
-/* Bloc élargi à toute la fenêtre depuis un conteneur étroit et centré (calendrier de l'Historique : page patient,
-   fiche patient de Clara), marge de chaque côté (--bleed-gap : 1rem sur téléphone, 3rem au-delà). --scrollbar (largeur de la barre de défilement) est posé par
-   useFullBleed (lib/fullBleed.ts) : 100vw la compte, la zone visible non. */
-.full-bleed {
-  --bleed-gap: 1rem;
-  width: calc(100vw - var(--scrollbar, 0px) - 2 * var(--bleed-gap));
-  margin-left: calc(50% - (100vw - var(--scrollbar, 0px)) / 2 + var(--bleed-gap));
-}
-@media (min-width: 768px) {
-  .full-bleed {
-    --bleed-gap: 3rem;
-  }
-}
-
 /* Masquer les flèches (spinners) des inputs de type number */
 input[type='number']::-webkit-inner-spin-button,
 input[type='number']::-webkit-outer-spin-button {
@@ -102,5 +88,121 @@ input[type='number'] {
   }
   .touch-ui button:has(> svg:only-child) {
     min-width: 44px;
+  }
+}
+
+/* Écran de lancement des patients (components/SplashScreen.tsx, lib/splash.ts) : fond prune du logo,
+   la framboise se compose (grains un par un, reflets, tige, feuilles) puis « Napkin » glisse à côté (≈ 2,5 s).
+   Non passable : il couvre le chargement de la page d'accueil. */
+#splash {
+  display: none;
+}
+html.splash body {
+  overflow: hidden;
+}
+html.splash #splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #331522;
+  transition: opacity 350ms ease;
+}
+html.splash-out #splash {
+  opacity: 0;
+}
+.splash-mark {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.75rem, 3vw, 1.5rem);
+}
+.splash-logo {
+  width: clamp(5.5rem, 22vw, 9rem);
+  height: auto;
+  overflow: visible;
+}
+.splash-name {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(2.75rem, 11vw, 4.75rem);
+  letter-spacing: -0.02em;
+  color: #f8e9ee;
+  opacity: 0;
+  animation: splash-name 600ms cubic-bezier(0.22, 1, 0.36, 1) 1.85s forwards;
+}
+#splash .sp-grain,
+#splash .sp-leaf {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+#splash .sp-grain {
+  transform: scale(0);
+  animation: splash-grain 600ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+#splash .sp-shine {
+  opacity: 0;
+  animation: splash-fade 350ms ease-out 1.15s forwards;
+}
+#splash .sp-stem {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: splash-stem 450ms ease-out 1.2s forwards;
+}
+#splash .sp-leaf {
+  transform: scale(0) rotate(-25deg);
+  animation: splash-leaf 600ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+#splash .sp-leaf-left {
+  transform-origin: 100% 100%;
+  animation-delay: 1.4s;
+}
+#splash .sp-leaf-right {
+  transform-origin: 0% 100%;
+  transform: scale(0) rotate(25deg);
+  animation-delay: 1.55s;
+}
+@keyframes splash-grain {
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes splash-leaf {
+  to {
+    transform: scale(1) rotate(0deg);
+  }
+}
+@keyframes splash-stem {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes splash-fade {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes splash-name {
+  from {
+    opacity: 0;
+    transform: translateX(-0.6em);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+/* Animations réduites : logo complet d'emblée, l'écran reste le temps du chargement */
+@media (prefers-reduced-motion: reduce) {
+  #splash *,
+  .splash-name {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+  html.splash #splash {
+    transition: none;
   }
 }

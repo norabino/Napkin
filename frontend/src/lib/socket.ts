@@ -6,7 +6,8 @@ import { useSession } from './session';
 // Connexion Socket.IO authentifiée : le backend place le client dans sa room
 // (et dans la room des diététiciennes le cas échéant).
 export function connectSocket(token: string): Socket {
-  return io(socketUrl, { auth: { token } });
+  // Base vide (reverse proxy) : io() sans URL = origine de la page ; io('') visait un hôte vide
+  return socketUrl ? io(socketUrl, { auth: { token } }) : io({ auth: { token } });
 }
 
 // Connexion partagée par les composants (header, discussions, rendez-vous) : une seule par session.

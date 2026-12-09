@@ -85,7 +85,7 @@ function Billing() {
   const missing = missingIssuerFields(settings.issuer);
 
   return (
-    <div className="max-w-5xl mx-auto px-4 pb-10 space-y-5">
+    <div className="w-full px-4 md:px-8 pb-10 space-y-5">
       <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
         <ReceiptEuro className="w-6 h-6 text-emerald-400" /> Facturation
       </h1>
@@ -102,7 +102,7 @@ function Billing() {
         </p>
       )}
 
-      <div role="tablist" aria-label="Facturation" className="flex gap-1 border-b border-slate-800 pb-2 overflow-x-auto">
+      <div role="tablist" aria-label="Facturation" className="flex flex-wrap gap-1 border-b border-slate-800 pb-2">
         {TABS.map(({ key, label, Icon }) => (
           <button
             key={key}

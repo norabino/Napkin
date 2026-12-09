@@ -63,7 +63,7 @@ export default function PatientsPage() {
   const archivedOpen = showArchived || (q !== '' && shownArchived.length > 0);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 pb-10 space-y-5">
+    <div className="w-full px-4 md:px-8 pb-10 space-y-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
           <Users className="w-6 h-6 text-emerald-400" /> Patients
@@ -96,7 +96,7 @@ export default function PatientsPage() {
             Aucun nom, email ni étiquette ne correspond à « {query} ».
           </Empty>
         ) : (
-          <ul className="space-y-2">
+          <ul className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
             {shown.map((p) => (
               <li key={p.id}>
                 <PatientRow patient={p} tagLabels={tagLabels} />
@@ -122,7 +122,7 @@ export default function PatientsPage() {
             (shownArchived.length === 0 ? (
               <p className="text-slate-500 text-sm">Aucun patient archivé ne correspond.</p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="grid gap-2 lg:grid-cols-2 2xl:grid-cols-3">
                 {shownArchived.map((p) => (
                   <li key={p.id} className="opacity-80">
                     <PatientRow patient={p} tagLabels={tagLabels} />

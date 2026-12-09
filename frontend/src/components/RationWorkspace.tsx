@@ -75,7 +75,7 @@ export default function RationWorkspace({ patientId: id, embedded = false }: { p
   if (!isDietitian) return null;
   if (notFound) {
     return (
-      <div className="max-w-4xl mx-auto p-6 text-slate-400">
+      <div className="w-full px-4 md:px-8 py-6 text-slate-400">
         Patient introuvable. <Link href="/patients" className="text-emerald-400">Retour aux patients</Link>
       </div>
     );
@@ -92,7 +92,7 @@ export default function RationWorkspace({ patientId: id, embedded = false }: { p
   const base = `/api/users/${patient.id}/ration`;
 
   return (
-    <div className={embedded ? 'space-y-6' : 'max-w-7xl mx-auto space-y-6 p-6'}>
+    <div className={embedded ? 'space-y-6' : 'w-full px-4 md:px-8 py-6 space-y-6'}>
       {!embedded && (
         <div>
           <Link href={`/patients/${patient.id}`} className="text-sm text-slate-400 hover:text-emerald-400 inline-flex items-center gap-1 mb-3">

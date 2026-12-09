@@ -14,7 +14,7 @@ import { AISLES, AISLE_LABELS, formatGrams, type ShoppingItem } from '@/lib/type
 // et le planning, une ligne par aliment, rangée par rayon (Protéines, Légumes, Fruits, Épicerie, Crémerie,
 // Autres) ; cocher, retirer, vider. « Trier par repas » : mêmes articles regroupés par repas d'origine,
 // quantités ajustables (+/−) — cela ne change que la liste, jamais le planning.
-const SORT_KEY = 'nutriapp_shopping_sort';
+const SORT_KEY = 'napkin_shopping_sort';
 
 // Pas du +/− selon la quantité
 const stepOf = (g: number) => (g < 100 ? 10 : g < 500 ? 25 : 50);
@@ -124,7 +124,7 @@ export default function ShoppingPage() {
   };
 
   return (
-    <div className="touch-ui max-w-3xl mx-auto px-4 pb-10 space-y-5">
+    <div className="touch-ui w-full px-4 md:px-8 pb-10 space-y-5">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
           <ShoppingCart className="w-6 h-6 text-emerald-400" /> Liste de courses
@@ -168,22 +168,25 @@ export default function ShoppingPage() {
       ) : byMeal ? (
         <MealView items={items} onToggle={toggle} onAdjust={adjust} />
       ) : (
-        <>
+        <div className={`grid gap-5 items-start ${inCart.length > 0 ? 'xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''}`}>
           <section className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-2">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">À acheter ({toBuy.length})</h2>
             {toBuy.length === 0 ? (
               <p className="text-sm text-slate-500">Tout est dans le panier.</p>
             ) : (
-              AISLES.map((aisle) => {
-                const ofAisle = toBuy.filter((i) => i.food.aisle === aisle);
-                if (ofAisle.length === 0) return null;
-                return (
-                  <div key={aisle} className="pt-2">
-                    <h3 className="text-xs font-semibold text-emerald-400">{AISLE_LABELS[aisle]}</h3>
-                    <ItemList items={ofAisle} onToggle={toggle} onRemove={remove} />
-                  </div>
-                );
-              })
+              // Rayons en colonnes sur grand écran
+              <div className="grid gap-x-6 lg:grid-cols-2 2xl:grid-cols-3">
+                {AISLES.map((aisle) => {
+                  const ofAisle = toBuy.filter((i) => i.food.aisle === aisle);
+                  if (ofAisle.length === 0) return null;
+                  return (
+                    <div key={aisle} className="pt-2 min-w-0">
+                      <h3 className="text-xs font-semibold text-emerald-400">{AISLE_LABELS[aisle]}</h3>
+                      <ItemList items={ofAisle} onToggle={toggle} onRemove={remove} />
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </section>
           {inCart.length > 0 && (
@@ -197,7 +200,7 @@ export default function ShoppingPage() {
               <ItemList items={inCart} onToggle={toggle} onRemove={remove} />
             </section>
           )}
-        </>
+        </div>
       )}
     </div>
   );
@@ -246,36 +249,39 @@ function MealView({
   return (
     <div className="space-y-4">
       <p className="text-xs text-slate-500">Les quantités modifiées ici ne changent que la liste de courses, pas votre planning.</p>
-      {groups.map((g) => (
-        <section key={g.key} className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-1">
-          <h2 className="text-sm font-semibold text-emerald-400 first-letter:uppercase">{g.label}</h2>
-          <ul className="divide-y divide-slate-800">
-            {g.lines.map(({ item, grams }) => (
-              <li key={item.id} className="flex items-center gap-3 py-2">
-                <button
-                  onClick={() => onToggle(item)}
-                  role="checkbox"
-                  aria-checked={item.checked}
-                  aria-label={`${item.food.name} : ${item.checked ? 'dans le panier' : 'à acheter'}`}
-                  className={`w-6 h-6 rounded border flex items-center justify-center shrink-0 ${item.checked ? 'bg-emerald-500 border-emerald-500 text-slate-950' : 'border-slate-600 hover:border-emerald-500'}`}
-                >
-                  {item.checked && <Check className="w-4 h-4" />}
-                </button>
-                <span className={`flex-1 min-w-0 text-sm ${item.checked ? 'line-through text-slate-500' : 'text-slate-200'}`}>{item.food.name}</span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button className={btn} onClick={() => onAdjust(item, g.key, grams - stepOf(grams - 1))} aria-label={`Moins de ${item.food.name}`}>
-                    <Minus className="w-4 h-4" />
+      {/* Repas en colonnes sur grand écran */}
+      <div className="grid gap-4 items-start lg:grid-cols-2 2xl:grid-cols-3">
+        {groups.map((g) => (
+          <section key={g.key} className="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-1">
+            <h2 className="text-sm font-semibold text-emerald-400 first-letter:uppercase">{g.label}</h2>
+            <ul className="divide-y divide-slate-800">
+              {g.lines.map(({ item, grams }) => (
+                <li key={item.id} className="flex items-center gap-3 py-2">
+                  <button
+                    onClick={() => onToggle(item)}
+                    role="checkbox"
+                    aria-checked={item.checked}
+                    aria-label={`${item.food.name} : ${item.checked ? 'dans le panier' : 'à acheter'}`}
+                    className={`w-6 h-6 rounded border flex items-center justify-center shrink-0 ${item.checked ? 'bg-emerald-500 border-emerald-500 text-slate-950' : 'border-slate-600 hover:border-emerald-500'}`}
+                  >
+                    {item.checked && <Check className="w-4 h-4" />}
                   </button>
-                  <span className="w-16 text-center text-sm text-slate-100 tabular-nums">{formatGrams(grams)}</span>
-                  <button className={btn} onClick={() => onAdjust(item, g.key, grams + stepOf(grams))} aria-label={`Plus de ${item.food.name}`}>
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+                  <span className={`flex-1 min-w-0 text-sm ${item.checked ? 'line-through text-slate-500' : 'text-slate-200'}`}>{item.food.name}</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button className={btn} onClick={() => onAdjust(item, g.key, grams - stepOf(grams - 1))} aria-label={`Moins de ${item.food.name}`}>
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="w-16 text-center text-sm text-slate-100 tabular-nums">{formatGrams(grams)}</span>
+                    <button className={btn} onClick={() => onAdjust(item, g.key, grams + stepOf(grams))} aria-label={`Plus de ${item.food.name}`}>
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

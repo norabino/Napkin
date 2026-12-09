@@ -413,6 +413,8 @@ export interface Recipe {
   category: RecipeCategory;
   tags: RecipeTag[];
   photoUpdatedAt: string | null; // null = pas de photo
+  // Crédit d'une photo trouvée en ligne (recettes modèles), null = photo de l'auteur
+  photoCredit?: { title: string | null; author: string; license: string; source: string | null; licenseUrl: string | null } | null;
   creatorId: string;
   ingredients: RecipeIngredient[];
 }

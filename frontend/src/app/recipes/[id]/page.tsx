@@ -39,7 +39,7 @@ export default function RecipeDetailPage() {
 
   if (notFound) {
     return (
-      <div className="max-w-4xl mx-auto p-6 text-slate-400">
+      <div className="w-full px-4 md:px-8 py-6 text-slate-400">
         Recette introuvable.{' '}
         <Link href="/recipes" className="text-emerald-400">
           Retour aux recettes
@@ -62,14 +62,35 @@ export default function RecipeDetailPage() {
   const per = (n: number) => n / recipe.servings;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 pb-10 space-y-6">
+    <div className="w-full px-4 md:px-8 pb-10 space-y-6">
       <Link href="/recipes" className="text-sm text-slate-400 hover:text-emerald-400 inline-flex items-center gap-1">
         <ArrowLeft className="w-4 h-4" /> Recettes
       </Link>
 
-      <div className="grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-6 items-start">
+      <div className="grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] gap-6 items-start">
         <div className="space-y-2">
           <RecipePhoto recipe={recipe} className="w-full aspect-[4/3] rounded-xl" />
+          {recipe.photoCredit && (
+            <p className="text-[11px] text-slate-500">
+              Photo :{' '}
+              {recipe.photoCredit.source ? (
+                <a href={recipe.photoCredit.source} target="_blank" rel="noopener noreferrer" className="underline hover:text-emerald-400">
+                  {recipe.photoCredit.author}
+                </a>
+              ) : (
+                recipe.photoCredit.author
+              )}
+              ,{' '}
+              {recipe.photoCredit.licenseUrl ? (
+                <a href={recipe.photoCredit.licenseUrl} target="_blank" rel="noopener noreferrer" className="underline hover:text-emerald-400">
+                  {recipe.photoCredit.license}
+                </a>
+              ) : (
+                recipe.photoCredit.license
+              )}
+              {recipe.photoCredit.license.includes('BY') && ' (recadrée)'}
+            </p>
+          )}
           {owner && <PhotoControls recipe={recipe} onChange={setRecipe} />}
         </div>
 

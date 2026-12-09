@@ -2,8 +2,11 @@ import { clearSession, getSession } from './session';
 
 // URL de l'API : NEXT_PUBLIC_API_URL si défini, sinon la même machine que la page, port 4000
 // (http://localhost:4000 sur l'ordinateur, http://<ip-du-pc>:4000 depuis un téléphone du réseau local).
+// Valeur relative (`/api` ou `/`) : même origine que la page, derrière le reverse proxy (Caddyfile). Les chemins
+// passés à apiFetch commencent déjà par /api : la base est alors vide (pas de /api/api/…).
 function resolveApiBaseUrl() {
   const configured = process.env.NEXT_PUBLIC_API_URL;
+  if (configured?.startsWith('/')) return configured.replace(/\/+$/, '').replace(/\/api$/, '');
   if (configured) return configured.replace(/\/$/, '');
   if (typeof window !== 'undefined') return `${window.location.protocol}//${window.location.hostname}:4000`;
   return 'http://localhost:4000';
@@ -15,6 +18,7 @@ export const apiUrl = (path: string) => {
   return `${API_BASE_URL}${normalizedPath}`;
 };
 
+// Vide = même origine que la page (Socket.IO sur /socket.io, routé vers le backend par le reverse proxy)
 export const socketUrl = API_BASE_URL;
 
 export class ApiError extends Error {

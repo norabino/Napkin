@@ -11,7 +11,6 @@ import { MEAL_LABELS } from '@/lib/types';
 import { parseKey, type MealComment } from '@/lib/week';
 import { cn } from '@/lib/cn';
 import WeekCalendar from '@/components/WeekCalendar';
-import { useFullBleed } from '@/lib/fullBleed';
 
 // Onglet Historique (patient) : avis de Clara sur ses repas (notifications), puis le calendrier de la semaine
 export default function HistoryPage() {
@@ -27,7 +26,6 @@ export default function HistoryPage() {
   }, [ready, session, router]);
 
   const isPatient = session?.user.role === 'PATIENT';
-  useFullBleed();
 
   // Avis chargés puis marqués comme vus (ils restent signalés « Nouveau » pendant cette visite)
   const load = useCallback(() => {
@@ -47,8 +45,7 @@ export default function HistoryPage() {
   const u = session.user;
 
   return (
-    // Toute la largeur de la fenêtre (le <main> du layout est limité à max-w-5xl)
-    <div className="full-bleed pb-10 space-y-5">
+    <div className="w-full px-4 md:px-8 pb-10 space-y-5">
       <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
         <History className="w-6 h-6 text-emerald-400" /> Historique
       </h1>

@@ -68,6 +68,10 @@ const io = new Server(httpServer, { cors: { origin: corsOrigin } });
 
 app.disable('x-powered-by');
 app.use(cors({ origin: corsOrigin }));
+// Derrière le reverse proxy (Caddy, beta via tunnel) : req.ip = X-Forwarded-For posé par Caddy (IP du visiteur),
+// sinon toutes les requêtes partageraient l'IP de Caddy dans la limitation par IP (rateLimit). Sans proxy
+// (localhost:4000), pas d'en-tête : req.ip reste l'adresse de la connexion.
+app.set('trust proxy', 1);
 // En-têtes de sécurité de base (API JSON : rien à afficher en iframe ni à interpréter comme script)
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -439,10 +443,15 @@ app.put('/api/auth/me/password', passwordCheckLimiter, requireAuth(), async (req
   return res.status(204).end();
 });
 
-// Couleurs du thème : { mode: 'dark' | 'light', accent, background, surface, text, band, highlight } en #rrggbb
-// (surface et text facultatifs : dérivés côté front), ou null pour revenir au thème par défaut
+// Couleurs du thème : { mode: 'dark' | 'light', accent, background, band, highlight, … } en #rrggbb, une couleur
+// par élément de l'interface (frontend/src/lib/theme.ts) ; seules les 4 premières sont obligatoires, les autres
+// sont dérivées côté front quand elles manquent. null = thème par défaut
 const THEME_KEYS = ['accent', 'background', 'band', 'highlight'] as const;
-const THEME_OPTIONAL_KEYS = ['surface', 'text'] as const;
+const THEME_OPTIONAL_KEYS = [
+  'surface', 'text', 'card', 'field', 'bandText', 'tabText', 'logo', 'logoShadow',
+  'hill1', 'hill2', 'hill3', 'leaf1', 'leaf2', 'leaf3', 'leafDot',
+  'sheet1', 'sheet2', 'sheet3', 'sheet4', 'tape', 'postit', 'protein', 'carbs', 'fat', 'tags',
+] as const;
 const HEX_RE = /^#[0-9a-f]{6}$/;
 app.put('/api/auth/me/theme', requireAuth(), async (req, res) => {
   const raw = req.body?.colors;
@@ -1648,7 +1657,9 @@ app.put('/api/recipes/:id/photo', requireAuth(), async (req, res) => {
   if (req.body?.photo !== null && !photo) return res.status(400).json({ error: 'Photo invalide (JPEG, PNG ou WebP, 500 Ko max).' });
   const result = await prisma.recipe.updateMany({
     where: { id: param(req, 'id'), creatorId: currentUser(req).id },
-    data: photo ? { photo: photo.bytes, photoMime: photo.mime, photoUpdatedAt: new Date() } : { photo: null, photoMime: null, photoUpdatedAt: null },
+    data: photo
+      ? { photo: photo.bytes, photoMime: photo.mime, photoUpdatedAt: new Date(), photoCredit: Prisma.DbNull }
+      : { photo: null, photoMime: null, photoUpdatedAt: null, photoCredit: Prisma.DbNull },
   });
   if (result.count === 0) return res.status(404).json({ error: 'Recette introuvable.' });
   return res.json(await prisma.recipe.findUnique({ where: { id: param(req, 'id') }, include: recipeInclude }));
@@ -2508,7 +2519,7 @@ async function emailInvoice(invoice: InvoiceWithPatient): Promise<InvoiceWithPat
         `Bonjour ${recipient.name},`,
         '',
         `Veuillez trouver ci-joint votre facture n° ${invoice.number} du ${formatDay(invoice.date)}, d'un montant de ${formatEuros(invoice.totalCents)}${paidLine}.`,
-        'Vous la retrouvez aussi dans l\'application NutriApp, menu « Mon suivi » → « Mes factures ».',
+        'Vous la retrouvez aussi dans l\'application Napkin, menu « Mon suivi » → « Mes factures ».',
         '',
         'Cordialement,',
         issuer.fullName,
@@ -2543,8 +2554,8 @@ app.post('/api/billing/test-email', requireAuth(), requireRole('DIETITIAN'), tes
   try {
     await sendMail({
       to,
-      subject: 'NutriApp : email de test',
-      text: 'Cet email confirme que l\'envoi depuis NutriApp fonctionne (factures envoyées aux patients).',
+      subject: 'Napkin : email de test',
+      text: 'Cet email confirme que l\'envoi depuis Napkin fonctionne (factures envoyées aux patients).',
     });
   } catch (err: any) {
     console.error('Email de test :', err);

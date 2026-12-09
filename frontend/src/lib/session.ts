@@ -8,8 +8,8 @@ export interface Session {
   token: string;
 }
 
-const STORAGE_KEY = 'nutriapp_session';
-const CHANGE_EVENT = 'nutriapp:session-change';
+const STORAGE_KEY = 'napkin_session';
+const CHANGE_EVENT = 'napkin:session-change';
 
 export function getSession(): Session | null {
   if (typeof window === 'undefined') return null;

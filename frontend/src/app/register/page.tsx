@@ -10,6 +10,7 @@ import { setSession } from '@/lib/session';
 import { connectSocket } from '@/lib/socket';
 import { toSquareJpeg } from '@/lib/image';
 import type { User } from '@/lib/types';
+import Logo from '@/components/Logo';
 
 interface Targets {
   targetCalories: number;
@@ -108,7 +109,7 @@ export default function RegisterPage() {
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <h1 className="text-2xl font-bold text-slate-100 flex items-center gap-2">
-          <UserPlus className="w-6 h-6 text-emerald-400" />
+          <Logo size={32} />
           Création de compte
         </h1>
       </div>

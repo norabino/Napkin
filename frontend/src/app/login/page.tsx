@@ -7,6 +7,8 @@ import { LogIn, Loader2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { setSession, useSession } from '@/lib/session';
 import type { User } from '@/lib/types';
+import Logo from '@/components/Logo';
+import { startSplash } from '@/lib/splash';
 
 const homeFor = (user: User) => (user.role === 'DIETITIAN' ? '/diet-dashboard' : '/journal');
 
@@ -34,6 +36,8 @@ export default function LoginPage() {
         token: null,
       });
       setSession({ user: data.user, token: data.token });
+      // Lancement de l'appli pour un patient : écran de lancement jusqu'au chargement du journal
+      if (data.user.role === 'PATIENT' && data.user.status !== 'PENDING') startSplash();
       router.push(homeFor(data.user));
     } catch (err: any) {
       setError(err.message);
@@ -45,7 +49,7 @@ export default function LoginPage() {
   return (
     <div className="max-w-md mx-auto space-y-6 p-6 mt-12">
       <h1 className="text-2xl font-bold text-slate-100 flex items-center gap-2 mb-8">
-        <LogIn className="w-6 h-6 text-emerald-400" />
+        <Logo size={32} />
         Connexion
       </h1>
 

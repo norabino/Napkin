@@ -102,7 +102,7 @@ export default function PlanningPage() {
 
 
   return (
-    <div className="touch-ui max-w-7xl mx-auto px-4 pb-10 space-y-5">
+    <div className="touch-ui w-full px-4 md:px-8 pb-10 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
           <CalendarDays className="w-6 h-6 text-emerald-400" /> Planning des repas

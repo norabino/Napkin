@@ -3,19 +3,20 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { AlertTriangle, Check, KeyRound, Loader2, Mail, Moon, Palette, RotateCcw, Settings, Sun, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, ChevronRight, KeyRound, Loader2, Mail, Moon, Palette, RotateCcw, Settings, Sun, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { clearSession, getSession, updateSessionUser, useSession } from '@/lib/session';
 import { disconnectSharedSocket } from '@/lib/socket';
 import {
   DEFAULT_THEME,
+  THEME_GROUPS,
   THEME_LABELS,
   THEME_PRESETS,
   applyTheme,
-  colorsReadable,
   normalizeTheme,
   sameColors,
   switchMode,
+  themeIssues,
   type ThemeColorKey,
   type ThemeColors,
   type ThemeMode,
@@ -44,14 +45,23 @@ export default function SettingsPage() {
   const user = session.user;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 pb-10 space-y-5">
+    <div className="w-full px-4 md:px-8 pb-10 space-y-5">
       <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
         <Settings className="w-6 h-6 text-emerald-400" /> Paramètres
       </h1>
-      <EmailSection user={user} />
-      <PasswordSection />
-      <ThemeSection user={user} />
-      {user.role === 'PATIENT' && <DeleteAccountSection />}
+      {/* Grand écran : email et mot de passe côte à côte, thème et suppression sur toute la largeur */}
+      <div className="grid gap-5 xl:grid-cols-2 items-start">
+        <EmailSection user={user} />
+        <PasswordSection />
+        <div className="xl:col-span-2">
+          <ThemeSection user={user} />
+        </div>
+        {user.role === 'PATIENT' && (
+          <div className="xl:col-span-2">
+            <DeleteAccountSection />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -178,7 +188,8 @@ function PasswordSection() {
 // ---------------------------------------------------------------------------
 // Couleurs du thème : aperçu en direct, enregistrées sur le compte
 // ---------------------------------------------------------------------------
-// Mode clair / sombre choisi à la main ; chaque palette existe dans les deux modes
+// Mode clair / sombre choisi à la main ; chaque palette existe dans les deux modes. Une couleur par élément de
+// l'interface, rangées par familles dépliables (Général, Bandeau, Décors du fond, Papiers, Macros et alertes).
 function ThemeSection({ user }: { user: User }) {
   const saved = normalizeTheme(user.themeColors) ?? DEFAULT_THEME;
   const [colors, setColors] = useState<ThemeColors>(saved);
@@ -190,8 +201,11 @@ function ThemeSection({ user }: { user: User }) {
   useEffect(() => applyTheme(sameColors(colors, DEFAULT_THEME) ? null : colors), [colors]);
   useEffect(() => () => applyTheme(getSession()?.user.themeColors ?? null), []);
 
-  const readable = colorsReadable(colors);
+  const issues = themeIssues(colors);
+  const readable = !issues.some((i) => i.blocking);
+  const flagged = new Set(issues.flatMap((i) => i.keys));
   const dirty = !sameColors(colors, saved);
+  const setColor = (key: ThemeColorKey, value: string) => setColors((c) => ({ ...c, [key]: value.toLowerCase() }));
 
   const save = async (value: ThemeColors | null) => {
     setBusy(true);
@@ -213,7 +227,10 @@ function ThemeSection({ user }: { user: User }) {
         <h2 className="font-semibold text-slate-100 flex items-center gap-2">
           <Palette className="w-4 h-4 text-emerald-400" /> Couleurs du thème
         </h2>
-        <p className="text-sm text-slate-400 mt-1">L&apos;aperçu est immédiat ; enregistrez pour retrouver ces couleurs à chaque connexion.</p>
+        <p className="text-sm text-slate-400 mt-1">
+          Partez d&apos;une palette puis ajustez chaque élément, jusqu&apos;aux vagues du fond. L&apos;aperçu est immédiat ; enregistrez pour
+          retrouver ces couleurs à chaque connexion.
+        </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -256,7 +273,7 @@ function ThemeSection({ user }: { user: User }) {
               }`}
             >
               <span className="flex -space-x-1">
-                {(['background', 'surface', 'band', 'accent', 'text'] as const).map((k) => (
+                {(['background', 'surface', 'band', 'accent', 'hill3', 'text'] as const).map((k) => (
                   <span key={k} className="w-4 h-4 rounded-full border border-black/30" style={{ backgroundColor: p.colors[k] }} />
                 ))}
               </span>
@@ -266,28 +283,47 @@ function ThemeSection({ user }: { user: User }) {
         })}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {(Object.keys(THEME_LABELS) as ThemeColorKey[]).map((key) => (
-          <label key={key} className="flex items-center gap-3 rounded-lg border border-slate-800 p-3 cursor-pointer hover:border-slate-700">
-            <input
-              type="color"
-              value={colors[key]}
-              onChange={(e) => setColors((c) => ({ ...c, [key]: e.target.value }))}
-              className="w-10 h-10 shrink-0 cursor-pointer rounded-md border border-slate-700 bg-transparent p-0.5"
-            />
-            <span className="min-w-0">
-              <span className="block text-sm font-medium text-slate-100">{THEME_LABELS[key].label}</span>
-              <span className="block text-xs text-slate-500">{THEME_LABELS[key].hint}</span>
-            </span>
-            <span className="ml-auto text-xs text-slate-500 font-mono">{colors[key]}</span>
-          </label>
-        ))}
+      <div className="space-y-3">
+        {THEME_GROUPS.map((group, i) => {
+          const warn = group.keys.some((k) => flagged.has(k));
+          return (
+            <details key={group.id} open={i === 0} className="group rounded-lg border border-slate-800">
+              <summary className="flex items-center gap-3 cursor-pointer select-none list-none p-3 [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="w-4 h-4 text-slate-500 shrink-0 transition-transform group-open:rotate-90" />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-100">
+                    {group.title}
+                    {warn && <AlertTriangle className="w-3.5 h-3.5 text-amber-400" aria-label="Couleurs peu lisibles" />}
+                  </span>
+                  <span className="block text-xs text-slate-500">{group.hint}</span>
+                </span>
+                <span className="ml-auto flex -space-x-1 shrink-0" aria-hidden>
+                  {group.keys.map((k) => (
+                    <span key={k} className="w-4 h-4 rounded-full border border-black/30" style={{ backgroundColor: colors[k] }} />
+                  ))}
+                </span>
+              </summary>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 p-3 pt-0">
+                {group.keys.map((key) => (
+                  <ColorField key={key} name={key} value={colors[key]} warn={flagged.has(key)} onChange={(v) => setColor(key, v)} />
+                ))}
+              </div>
+            </details>
+          );
+        })}
       </div>
 
-      {!readable && (
-        <p className="text-sm text-amber-400 flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" /> Texte peu lisible sur le fond ou les encarts : choisissez des couleurs plus contrastées.
-        </p>
+      {issues.length > 0 && (
+        <ul className="space-y-1">
+          {issues.map((issue) => (
+            <li key={issue.message} className={`text-sm flex items-start gap-2 ${issue.blocking ? 'text-amber-400' : 'text-slate-400'}`}>
+              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>
+                {issue.message} {issue.blocking ? 'Choisissez des couleurs plus contrastées pour enregistrer.' : '(conseil)'}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
 
       <div className="flex flex-wrap justify-end gap-2">
@@ -304,6 +340,47 @@ function ThemeSection({ user }: { user: User }) {
         </button>
       </div>
     </section>
+  );
+}
+
+// Une couleur : nuancier du navigateur + code #rrggbb modifiable à la main (collé depuis ailleurs)
+function ColorField({ name, value, warn, onChange }: { name: ThemeColorKey; value: string; warn: boolean; onChange: (v: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const id = `theme-${name}`;
+  const commit = (raw: string) => {
+    const v = raw.trim().startsWith('#') ? raw.trim() : `#${raw.trim()}`;
+    if (/^#[0-9a-f]{6}$/i.test(v)) onChange(v);
+    else setDraft(value);
+  };
+  return (
+    <div className={`flex items-center gap-3 rounded-lg border p-3 ${warn ? 'border-amber-500/60' : 'border-slate-800 hover:border-slate-700'}`}>
+      <input
+        id={id}
+        type="color"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-10 h-10 shrink-0 cursor-pointer rounded-md border border-slate-700 bg-transparent p-0.5"
+      />
+      <label htmlFor={id} className="min-w-0 cursor-pointer">
+        <span className="block text-sm font-medium text-slate-100">{THEME_LABELS[name].label}</span>
+        <span className="block text-xs text-slate-500">{THEME_LABELS[name].hint}</span>
+      </label>
+      <input
+        type="text"
+        aria-label={`Code de la couleur : ${THEME_LABELS[name].label}`}
+        value={draft}
+        maxLength={7}
+        spellCheck={false}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          if (/^#[0-9a-f]{6}$/i.test(e.target.value)) onChange(e.target.value);
+        }}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && commit(e.currentTarget.value)}
+        className="ml-auto w-[5.5rem] shrink-0 rounded-md px-2 py-1 text-xs font-mono text-slate-300 bg-slate-950 border border-slate-700 focus:border-emerald-500 outline-none"
+      />
+    </div>
   );
 }
 

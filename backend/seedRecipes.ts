@@ -2,6 +2,10 @@
 // sont des fiches CIQUAL, retrouvées par leur code → foods.barcode = "CIQUAL-<code>").
 // Idempotent : une recette déjà présente chez la diététicienne (même nom) n'est ni recréée ni modifiée.
 // Pour en ajouter une : un objet de plus dans TEMPLATE_RECIPES (grammages pour la recette entière).
+// Photos : seed-images/<fichier>.jpg (960 × 720, licences libres trouvées via Openverse), crédit dans
+// seed-images/credits.json (clé = nom de la recette) ; posées sur toute recette modèle encore sans photo.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { PrismaClient, RecipeCategory, RecipeTag } from '@prisma/client';
 
 interface TemplateRecipe {
@@ -205,6 +209,167 @@ export const TEMPLATE_RECIPES: TemplateRecipe[] = [
       ['17270', 5, "Huile d'olive"],
     ],
   },
+  // ---------------------------------------------------------------- Petits-déjeuners (suite)
+  {
+    name: 'Pancakes banane-avoine',
+    category: 'BREAKFAST',
+    servings: 1,
+    tags: ['QUICK', 'PROTEIN', 'HIGH_FIBER', 'VEGETARIAN'],
+    instructions:
+      "Écraser la banane, ajouter les œufs battus, les flocons d'avoine, le lait et la cannelle.\nLaisser reposer 5 min.\nCuire de petits pancakes dans une poêle antiadhésive chaude, 2 min de chaque côté.",
+    ingredients: [
+      ['13005', 100, 'Banane'],
+      ['22000', 100, 'Œufs (2)'],
+      ['32140', 40, "Flocons d'avoine"],
+      ['19041', 50, 'Lait demi-écrémé'],
+      ['11025', 1, 'Cannelle'],
+    ],
+  },
+  {
+    name: 'Œufs brouillés, pain de seigle et tomate',
+    category: 'BREAKFAST',
+    servings: 1,
+    tags: ['QUICK', 'PROTEIN', 'VEGETARIAN'],
+    instructions:
+      "Battre les œufs et les cuire à feu doux dans l'huile en remuant sans cesse, retirer encore crémeux.\nGriller le pain de seigle.\nServir avec la tomate en tranches et le basilic ciselé.",
+    ingredients: [
+      ['22000', 100, 'Œufs (2)'],
+      ['17270', 5, "Huile d'olive"],
+      ['7106', 60, 'Pain complet au seigle'],
+      ['20385', 120, 'Tomate'],
+      ['11033', 2, 'Basilic'],
+    ],
+  },
+  // ---------------------------------------------------------------- Collations (suite)
+  {
+    name: 'Compote pomme-poire et amandes',
+    category: 'SNACK',
+    servings: 1,
+    tags: ['AUTUMN', 'WINTER', 'QUICK', 'LIGHT', 'VEGETARIAN', 'GLUTEN_FREE'],
+    instructions: 'Couper la poire en dés et la mélanger à la compote.\nParsemer d’amandes concassées.',
+    ingredients: [
+      ['13187', 100, 'Compote sans sucres ajoutés'],
+      ['13037', 100, 'Poire'],
+      ['15000', 15, 'Amandes'],
+    ],
+  },
+  {
+    name: 'Tartine beurre de cacahuète et banane',
+    category: 'SNACK',
+    servings: 1,
+    tags: ['QUICK', 'HIGH_FIBER', 'VEGETARIAN'],
+    instructions: 'Griller le pain, tartiner de beurre de cacahuète.\nRecouvrir de rondelles de banane.',
+    ingredients: [
+      ['7110', 40, 'Pain complet'],
+      ['15202', 15, 'Beurre de cacahuète'],
+      ['13005', 80, 'Banane'],
+    ],
+  },
+  // ---------------------------------------------------------------- Repas (suite)
+  {
+    name: 'Chili sin carne et riz complet',
+    category: 'MEAL',
+    servings: 2,
+    tags: ['AUTUMN', 'WINTER', 'HIGH_FIBER', 'LOW_GI', 'VEGETARIAN', 'GLUTEN_FREE'],
+    instructions:
+      "Faire revenir l'oignon et le poivron émincés dans l'huile 5 min.\nAjouter le cumin, les tomates pelées, les haricots rouges et le maïs égouttés ; mijoter 20 min.\nServir avec le riz complet.",
+    ingredients: [
+      ['20503', 250, 'Haricots rouges cuits'],
+      ['20066', 100, 'Maïs doux'],
+      ['20137', 400, 'Tomates pelées'],
+      ['20034', 100, 'Oignon'],
+      ['20087', 150, 'Poivron rouge'],
+      ['17270', 10, "Huile d'olive"],
+      ['11042', 3, 'Cumin'],
+      ['9103', 300, 'Riz complet cuit'],
+    ],
+  },
+  {
+    name: 'Pâtes semi-complètes à la bolognaise',
+    category: 'MEAL',
+    servings: 2,
+    tags: ['PROTEIN', 'HIGH_FIBER'],
+    instructions:
+      "Faire revenir l'oignon et la carotte hachés dans l'huile, ajouter le bœuf et le faire dorer.\nAjouter les tomates pelées, mijoter 20 min à couvert.\nServir sur les pâtes, avec le basilic.",
+    ingredients: [
+      ['6250', 250, 'Bœuf haché 5 % MG'],
+      ['20137', 400, 'Tomates pelées'],
+      ['20034', 80, 'Oignon'],
+      ['20009', 100, 'Carotte'],
+      ['17270', 10, "Huile d'olive"],
+      ['9877', 400, 'Pâtes semi-complètes cuites'],
+      ['11033', 5, 'Basilic'],
+    ],
+  },
+  {
+    name: 'Wok de tofu, légumes croquants et vermicelles de riz',
+    category: 'MEAL',
+    servings: 1,
+    tags: ['QUICK', 'PROTEIN', 'VEGETARIAN'],
+    instructions:
+      "Couper le tofu en dés et le dorer dans l'huile avec l'ail et le gingembre.\nAjouter le brocoli, la carotte et le poivron émincés, sauter 5 min à feu vif.\nAjouter les vermicelles et la sauce soja, mélanger 1 min.",
+    ingredients: [
+      ['20904', 125, 'Tofu nature'],
+      ['20057', 100, 'Brocoli'],
+      ['20009', 80, 'Carotte'],
+      ['20087', 80, 'Poivron rouge'],
+      ['9901', 150, 'Vermicelles de riz cuits'],
+      ['11104', 15, 'Sauce soja'],
+      ['11074', 5, 'Gingembre frais'],
+      ['11000', 5, 'Ail'],
+      ['17270', 5, "Huile d'olive"],
+    ],
+  },
+  {
+    name: 'Curry de pois chiches, épinards et lait de coco',
+    category: 'MEAL',
+    servings: 2,
+    tags: ['AUTUMN', 'WINTER', 'HIGH_FIBER', 'VEGETARIAN', 'GLUTEN_FREE'],
+    instructions:
+      "Faire revenir l'oignon émincé avec le curry.\nAjouter les tomates, les pois chiches égouttés et le lait de coco ; mijoter 15 min.\nIncorporer les épinards 2 min avant la fin. Servir avec le riz basmati.",
+    ingredients: [
+      ['20532', 300, 'Pois chiches'],
+      ['18041', 150, 'Lait de coco'],
+      ['20137', 200, 'Tomates pelées'],
+      ['20059', 150, 'Épinards'],
+      ['20034', 80, 'Oignon'],
+      ['11005', 5, 'Curry'],
+      ['9125', 300, 'Riz basmati cuit'],
+    ],
+  },
+  {
+    name: 'Escalope de dinde, carottes et pommes de terre persillées',
+    category: 'MEAL',
+    servings: 1,
+    tags: ['PROTEIN', 'LIGHT', 'GLUTEN_FREE'],
+    instructions:
+      "Cuire les pommes de terre et les carottes en rondelles 20 min à la vapeur.\nPoêler l'escalope 3 min de chaque côté dans l'huile.\nServir avec le persil ciselé.",
+    ingredients: [
+      ['36304', 130, 'Escalope de dinde'],
+      ['4003', 200, 'Pommes de terre'],
+      ['20009', 150, 'Carottes'],
+      ['17270', 5, "Huile d'olive"],
+      ['11014', 3, 'Persil'],
+    ],
+  },
+  {
+    name: 'Salade niçoise au thon',
+    category: 'MEAL',
+    servings: 1,
+    tags: ['SUMMER', 'PROTEIN', 'GLUTEN_FREE'],
+    instructions:
+      "Cuire les haricots verts 8 min et les pommes de terre 20 min, laisser refroidir.\nDisposer sur la laitue avec la tomate en quartiers, le thon émietté, l'œuf dur et les olives.\nArroser d'huile d'olive.",
+    ingredients: [
+      ['26039', 100, 'Thon au naturel'],
+      ['22010', 50, 'Œuf dur (1)'],
+      ['20061', 100, 'Haricots verts'],
+      ['20276', 150, 'Tomate'],
+      ['4003', 150, 'Pommes de terre'],
+      ['13032', 15, 'Olives noires'],
+      ['20031', 40, 'Laitue'],
+      ['17270', 10, "Huile d'olive"],
+    ],
+  },
 ];
 
 export async function seedTemplateRecipes(prisma: PrismaClient, dietitianId: string) {
@@ -243,4 +408,36 @@ export async function seedTemplateRecipes(prisma: PrismaClient, dietitianId: str
     created++;
   }
   console.log(`${created} recette(s) modèle(s) créée(s), ${TEMPLATE_RECIPES.length - created} déjà présente(s) ou ignorée(s).`);
+  await seedTemplatePhotos(prisma, dietitianId);
+}
+
+interface PhotoCredit {
+  file: string;
+  title: string | null;
+  author: string;
+  license: string;
+  source: string | null;
+  licenseUrl: string | null;
+}
+
+// Photo des recettes modèles qui n'en ont pas (une photo changée ou retirée par Clara n'est pas remise)
+async function seedTemplatePhotos(prisma: PrismaClient, dietitianId: string) {
+  const dir = join(__dirname, 'seed-images');
+  const creditsPath = join(dir, 'credits.json');
+  if (!existsSync(creditsPath)) return;
+  const credits = JSON.parse(readFileSync(creditsPath, 'utf8')) as Record<string, PhotoCredit>;
+  const recipes = await prisma.recipe.findMany({
+    where: { creatorId: dietitianId, photoUpdatedAt: null, name: { in: Object.keys(credits) } },
+    select: { id: true, name: true },
+  });
+  for (const recipe of recipes) {
+    const { file, ...credit } = credits[recipe.name]!;
+    const path = join(dir, file);
+    if (!existsSync(path)) continue;
+    await prisma.recipe.update({
+      where: { id: recipe.id },
+      data: { photo: readFileSync(path), photoMime: 'image/jpeg', photoUpdatedAt: new Date(), photoCredit: { ...credit } },
+    });
+  }
+  console.log(`${recipes.length} photo(s) de recette modèle ajoutée(s).`);
 }

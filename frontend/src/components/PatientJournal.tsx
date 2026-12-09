@@ -22,7 +22,6 @@ import {
 import { MEAL_ICONS, groupByMeal } from './DayJournal';
 import NutrientTracking from './NutrientTracking';
 import WeekCalendar from './WeekCalendar';
-import { useFullBleed } from '@/lib/fullBleed';
 import { cn } from '@/lib/cn';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
@@ -109,10 +108,8 @@ export function PatientTracking({ patient, nutrientTargets, until, day, onDay }:
 }
 
 export function PatientHistory({ patient, until, onOpenDay }: { patient: User; until?: Date | null; onOpenDay: (day: string) => void }) {
-  useFullBleed();
   return (
-    // La carte prend toute la largeur de la fenêtre (calendrier de 7 jours)
-    <section className="full-bleed bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
+    <section className="bg-slate-900 p-5 rounded-xl border border-slate-800 space-y-4">
       <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
         <History className="w-5 h-5 text-emerald-400" /> Historique
       </h2>

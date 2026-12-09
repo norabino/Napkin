@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ChevronDown } from 'lucide-react';
 import ScrollExpand from '@/components/ScrollExpand';
+import Logo from '@/components/Logo';
 import { useSession } from '@/lib/session';
 
 // Image de fond provisoire (Unsplash) en attendant un visuel définitif
@@ -22,7 +23,12 @@ export default function Landing() {
       alt="Bol de légumes frais"
       // Pas de défilement au-delà de l'agrandissement complet
       holdDistance={0}
-      title="NutriApp"
+      title={
+        <span className="inline-flex items-center gap-[0.25em]">
+          <Logo className="h-[1em] w-[1em]" />
+          Napkin
+        </span>
+      }
       scrollHint={
         <span className="inline-flex flex-col items-center gap-1">
           Faites défiler
@@ -31,7 +37,10 @@ export default function Landing() {
       }
     >
       <div className="flex max-w-xl flex-col items-center gap-6 text-white">
-        <p className="text-4xl font-bold tracking-tight sm:text-5xl">NutriApp</p>
+        <p className="flex items-center gap-3 text-4xl font-bold tracking-tight sm:text-5xl">
+          <Logo className="h-[1em] w-[1em]" />
+          Napkin
+        </p>
         <p className="text-base text-white/85 sm:text-lg">
           Votre journal alimentaire, vos objectifs et le suivi de votre diététicienne, au même endroit.
         </p>

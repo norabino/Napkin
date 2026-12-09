@@ -139,7 +139,7 @@ export default function CreateRecipe() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 p-6">
+    <div className="w-full px-4 md:px-8 py-6 space-y-6">
       <div className="flex items-center gap-4 mb-8">
         <Link href={backHref} className="text-slate-400 hover:text-emerald-400 transition-colors p-2 bg-slate-900 rounded-lg">
           <ArrowLeft className="w-5 h-5" />

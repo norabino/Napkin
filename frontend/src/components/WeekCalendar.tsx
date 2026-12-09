@@ -26,7 +26,7 @@ import { groupByMeal } from './DayJournal';
 
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 const TONE = { ok: 'text-emerald-400', warn: 'text-amber-400', bad: 'text-rose-400' };
-const REF_SIDE_KEY = 'nutriapp_week_ref_side';
+const REF_SIDE_KEY = 'napkin_week_ref_side';
 
 export interface WeekTargets {
   calories: number;

@@ -136,7 +136,7 @@ function Recipes() {
 
   if (foodsView) {
     return (
-      <div className="max-w-5xl mx-auto px-4 pb-10 space-y-5">
+      <div className="w-full px-4 md:px-8 pb-10 space-y-5">
         {heading}
         {views}
         <DietitianFoods />
@@ -145,7 +145,7 @@ function Recipes() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 pb-10 space-y-5">
+    <div className="w-full px-4 md:px-8 pb-10 space-y-5">
       {heading}
       {views}
       <div className="space-y-2">
@@ -311,7 +311,7 @@ function RecipeGrid({
   const shown = recipes.filter((r) => matchesRecipe(r, filter, meId));
   if (shown.length === 0) return <NoMatch filter={filter} onReset={() => onFilter({ ...filter, ...EMPTY_FILTERS })} />;
   return (
-    <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+    <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
       {shown.map((r) => (
         <RecipeTile key={r.id} recipe={r} />
       ))}

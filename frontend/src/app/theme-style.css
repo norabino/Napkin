@@ -5,6 +5,24 @@
 :root {
   --paper-fiber: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9 0.35' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
   --paper-sheet: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 2px 2px rgb(0 0 0 / 0.35), 0 12px 24px rgb(0 0 0 / 0.35);
+  /* Couleurs de chaque élément (Paramètres → Thème : lib/theme.ts les pose sur <html>) ; par défaut, celles
+     du thème Papier. Triplets « R G B », sauf les décors (images SVG). */
+  --paper-band-text: var(--paper-cream);
+  --paper-tab-text: var(--paper-band);
+  --paper-card: var(--slate-800);
+  --paper-field: var(--paper-night);
+  --paper-logo: var(--amber-500);
+  --paper-logo-shadow: var(--rose-500);
+  --paper-sheet-1: var(--emerald-600);
+  --paper-sheet-2: var(--rose-600);
+  --paper-sheet-3: var(--amber-600);
+  --paper-sheet-4: var(--blue-600);
+  --paper-tape: var(--amber-500);
+  --paper-postit: var(--amber-200);
+  --paper-postit-text: var(--amber-950);
+  /* Collines de papier (vague du fond, du milieu, de devant) et feuilles découpées en haut à droite */
+  --decor-hills: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 260' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='s' x='-5%' y='-30%' width='110%' height='160%'%3E%3CfeDropShadow dx='0' dy='-4' stdDeviation='6' flood-color='%23000' flood-opacity='.45'/%3E%3C/filter%3E%3C/defs%3E%3Cpath filter='url(%23s)' fill='%23344a6e' d='M0 120 C 180 60 320 150 520 100 S 860 40 1040 110 S 1320 70 1440 90 V260 H0Z'/%3E%3Cpath filter='url(%23s)' fill='%23487a5c' d='M0 170 C 200 120 380 200 600 160 S 980 110 1180 170 S 1380 150 1440 160 V260 H0Z'/%3E%3Cpath filter='url(%23s)' fill='%236cb878' d='M0 215 C 240 180 420 240 700 210 S 1120 180 1440 220 V260 H0Z'/%3E%3C/svg%3E");
+  --decor-leaves: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 260'%3E%3Cdefs%3E%3Cfilter id='s' x='-30%' y='-30%' width='160%' height='160%'%3E%3CfeDropShadow dx='3' dy='6' stdDeviation='5' flood-color='%23000' flood-opacity='.5'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23s)'%3E%3Cpath fill='%23e8604c' d='M200 30 C 250 60 250 130 200 160 C 150 130 150 60 200 30Z'/%3E%3Cpath fill='%23f0b43c' d='M120 20 C 190 40 210 110 170 150 C 110 130 90 60 120 20Z' transform='rotate(-25 150 85)'/%3E%3Cpath fill='%236cb878' d='M220 120 C 270 170 240 240 180 250 C 160 190 180 140 220 120Z'/%3E%3Ccircle fill='%23f4eee4' cx='150' cy='190' r='26'/%3E%3C/g%3E%3C/svg%3E");
   --paper-torn: polygon(0% 0%, 100% 0%, 100.0% 39%, 98.7% 50%, 97.4% 70%, 96.7% 21%, 95.1% 41%, 94.3% 100%, 93.1% 87%, 91.9% 71%, 91.1% 71%, 89.5% 62%, 88.0% 74%, 87.3% 81%, 86.0% 44%, 85.4% 89%, 84.2% 78%, 82.6% 77%, 80.9% 52%, 79.3% 56%, 77.6% 90%, 76.9% 31%, 76.0% 97%, 74.9% 70%, 73.9% 61%, 72.9% 48%, 71.5% 67%, 69.9% 75%, 68.1% 89%, 66.4% 74%, 65.6% 89%, 63.8% 92%, 62.5% 77%, 61.7% 87%, 60.4% 43%, 59.7% 88%, 57.9% 27%, 56.4% 53%, 55.6% 44%, 54.1% 90%, 53.4% 69%, 52.7% 77%, 51.7% 90%, 50.0% 60%, 48.2% 45%, 47.5% 68%, 46.8% 36%, 45.8% 69%, 45.0% 23%, 43.3% 45%, 41.6% 92%, 40.5% 57%, 39.3% 72%, 38.0% 65%, 36.6% 95%, 35.4% 54%, 34.0% 39%, 33.0% 98%, 31.8% 64%, 31.2% 53%, 29.9% 22%, 28.5% 71%, 27.9% 70%, 26.7% 74%, 25.7% 77%, 24.2% 22%, 23.5% 74%, 21.8% 40%, 20.6% 67%, 19.6% 49%, 18.7% 50%, 17.3% 44%, 16.3% 82%, 15.7% 66%, 14.2% 45%, 13.3% 84%, 12.4% 35%, 11.3% 76%, 10.6% 46%, 9.6% 87%, 8.4% 88%, 7.6% 47%, 6.3% 91%, 5.1% 38%, 4.4% 62%, 3.5% 85%, 1.9% 35%, 1.0% 85%, 0% 60%);
 }
 
@@ -22,7 +40,7 @@ body::before {
   height: 170px;
   z-index: -1;
   pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 260' preserveAspectRatio='none'%3E%3Cdefs%3E%3Cfilter id='s' x='-5%' y='-30%' width='110%' height='160%'%3E%3CfeDropShadow dx='0' dy='-4' stdDeviation='6' flood-color='%23000' flood-opacity='.45'/%3E%3C/filter%3E%3C/defs%3E%3Cpath filter='url(%23s)' fill='%23344a6e' d='M0 120 C 180 60 320 150 520 100 S 860 40 1040 110 S 1320 70 1440 90 V260 H0Z'/%3E%3Cpath filter='url(%23s)' fill='%23487a5c' d='M0 170 C 200 120 380 200 600 160 S 980 110 1180 170 S 1380 150 1440 160 V260 H0Z'/%3E%3Cpath filter='url(%23s)' fill='%236cb878' d='M0 215 C 240 180 420 240 700 210 S 1120 180 1440 220 V260 H0Z'/%3E%3C/svg%3E") bottom / 100% 100% no-repeat;
+  background: var(--decor-hills) bottom / 100% 100% no-repeat;
   opacity: 0.75;
 }
 /* Feuilles découpées en haut à droite */
@@ -35,7 +53,7 @@ body::after {
   height: 230px;
   z-index: -1;
   pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 260'%3E%3Cdefs%3E%3Cfilter id='s' x='-30%' y='-30%' width='160%' height='160%'%3E%3CfeDropShadow dx='3' dy='6' stdDeviation='5' flood-color='%23000' flood-opacity='.5'/%3E%3C/filter%3E%3C/defs%3E%3Cg filter='url(%23s)'%3E%3Cpath fill='%23e8604c' d='M200 30 C 250 60 250 130 200 160 C 150 130 150 60 200 30Z'/%3E%3Cpath fill='%23f0b43c' d='M120 20 C 190 40 210 110 170 150 C 110 130 90 60 120 20Z' transform='rotate(-25 150 85)'/%3E%3Cpath fill='%236cb878' d='M220 120 C 270 170 240 240 180 250 C 160 190 180 140 220 120Z'/%3E%3Ccircle fill='%23f4eee4' cx='150' cy='190' r='26'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  background: var(--decor-leaves) center / contain no-repeat;
 }
 
 h1,
@@ -60,7 +78,7 @@ h1::after {
   right: -14px;
   top: 52%;
   height: 0.75em;
-  background: rgb(var(--amber-500) / 0.45);
+  background: rgb(var(--paper-tape) / 0.45);
   transform: rotate(-1.2deg);
   clip-path: polygon(0 8%, 3% 0, 97% 4%, 100% 0, 99% 92%, 96% 100%, 4% 96%, 1% 100%);
 }
@@ -89,7 +107,7 @@ body > header::after {
   filter: drop-shadow(0 3px 2px rgb(0 0 0 / 0.4));
 }
 body > header [class] {
-  color: rgb(var(--paper-cream)) !important;
+  color: rgb(var(--paper-band-text)) !important;
 }
 body > header a[href].font-bold {
   font-family: var(--font-display);
@@ -99,16 +117,6 @@ body > header a[href].font-bold {
   align-items: center;
   gap: 0.5rem;
 }
-/* Logo : feuille de papier découpée */
-body > header a[href].font-bold::before {
-  content: '';
-  width: 22px;
-  height: 22px;
-  background: rgb(var(--amber-500));
-  border-radius: 0 70% 0 70%;
-  transform: rotate(-10deg);
-  box-shadow: 2px 3px 0 rgb(var(--rose-500));
-}
 body > header nav a[aria-current='page'] {
   background: rgb(var(--paper-cream)) !important;
   transform: rotate(-1.5deg);
@@ -116,7 +124,7 @@ body > header nav a[aria-current='page'] {
 }
 body > header nav a[aria-current='page'],
 body > header nav a[aria-current='page'] [class] {
-  color: rgb(var(--paper-band)) !important;
+  color: rgb(var(--paper-tab-text)) !important;
 }
 
 /* Bouton du menu déroulant (NavMenu) quand l'onglet ouvert en fait partie : même papier que l'onglet actif */
@@ -127,7 +135,7 @@ body > header nav button[data-active] {
 }
 body > header nav button[data-active],
 body > header nav button[data-active] [class] {
-  color: rgb(var(--paper-band)) !important;
+  color: rgb(var(--paper-tab-text)) !important;
 }
 /* Menu déroulant : feuille crème posée sous le bandeau */
 body > header [role='menu'] {
@@ -137,21 +145,21 @@ body > header [role='menu'] {
   box-shadow: 0 8px 18px rgb(0 0 0 / 0.45), 0 1px 2px rgb(0 0 0 / 0.3) !important;
 }
 body > header [role='menu'] [class] {
-  color: rgb(var(--paper-band)) !important;
+  color: rgb(var(--paper-tab-text)) !important;
 }
 body > header [role='menu'] .text-slate-500 {
-  color: rgb(var(--paper-band) / 0.65) !important;
+  color: rgb(var(--paper-tab-text) / 0.65) !important;
 }
 body > header [role='menu'] a:hover,
 body > header [role='menu'] a:focus-visible,
 body > header nav [role='menu'] a[aria-current='page'] {
-  background: rgb(var(--paper-band) / 0.1) !important;
+  background: rgb(var(--paper-tab-text) / 0.1) !important;
   transform: none;
   box-shadow: none;
 }
 body > header [role='menu'] a > span:first-child {
-  background: rgb(var(--paper-band) / 0.08) !important;
-  border-color: rgb(var(--paper-band) / 0.25) !important;
+  background: rgb(var(--paper-tab-text) / 0.08) !important;
+  border-color: rgb(var(--paper-tab-text) / 0.25) !important;
 }
 
 /* Feuilles : la face (::after) et une feuille colorée de travers derrière (::before) */
@@ -177,21 +185,21 @@ main section.border::after {
 }
 main section.border::before {
   z-index: -2;
-  background-color: var(--sheet, rgb(var(--emerald-600)));
+  background-color: var(--sheet, rgb(var(--paper-sheet-1)));
   background-image: var(--paper-fiber);
   transform: rotate(-1.4deg) translate(6px, 5px);
   box-shadow: 0 6px 14px rgb(0 0 0 / 0.35);
 }
 main section.border:nth-of-type(4n + 2)::before {
-  --sheet: rgb(var(--rose-600));
+  --sheet: rgb(var(--paper-sheet-2));
   transform: rotate(1.2deg) translate(-5px, 6px);
 }
 main section.border:nth-of-type(4n + 3)::before {
-  --sheet: rgb(var(--amber-600));
+  --sheet: rgb(var(--paper-sheet-3));
   transform: rotate(-0.8deg) translate(5px, 7px);
 }
 main section.border:nth-of-type(4n)::before {
-  --sheet: rgb(var(--blue-600));
+  --sheet: rgb(var(--paper-sheet-4));
   transform: rotate(1.6deg) translate(-6px, 4px);
 }
 /* Les autres cartes (hors section) : simple feuille posée */
@@ -206,7 +214,7 @@ section .rounded-xl.border,
 section .rounded-lg.border,
 .rounded-xl.border .rounded-lg.border {
   border-color: transparent !important;
-  background-color: rgb(var(--slate-800)) !important;
+  background-color: rgb(var(--paper-card)) !important;
   background-image: var(--paper-fiber);
   box-shadow: 0 1px 0 rgb(255 255 255 / 0.05) inset, 0 2px 2px rgb(0 0 0 / 0.3), 0 5px 10px rgb(0 0 0 / 0.2);
 }
@@ -216,7 +224,7 @@ input:not([type='checkbox']):not([type='file']),
 select,
 textarea:not(.postit) {
   border-color: transparent !important;
-  background-color: rgb(var(--paper-night)) !important;
+  background-color: rgb(var(--paper-field)) !important;
   box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5), 0 1px 0 rgb(255 255 255 / 0.06);
 }
 input:focus,
@@ -260,7 +268,7 @@ button[class*='bg-rose-500/10'] {
 .h-1\.5.rounded-full {
   height: 11px !important;
   border-radius: 3px !important;
-  background-color: rgb(var(--paper-night)) !important;
+  background-color: rgb(var(--paper-field)) !important;
   box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.55);
 }
 .h-2.rounded-full:not(.w-2) > div,
@@ -293,11 +301,15 @@ svg.rounded-full path {
 
 /* Post-it : papier moutarde + ruban adhésif */
 .postit {
-  background-color: rgb(var(--amber-200)) !important;
+  background-color: rgb(var(--paper-postit)) !important;
+  color: rgb(var(--paper-postit-text)) !important;
   background-image: var(--paper-fiber) !important;
   box-shadow: 0 2px 2px rgb(0 0 0 / 0.35), 0 12px 22px rgb(0 0 0 / 0.4) !important;
   border-radius: 2px !important;
   position: relative;
+}
+.postit::placeholder {
+  color: rgb(var(--paper-postit-text) / 0.5) !important;
 }
 div.postit::before {
   content: '';

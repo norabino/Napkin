@@ -29,7 +29,7 @@ type Tab = 'foods' | 'water';
 const parseNum = (v: string) => parseFloat(v.replace(',', '.'));
 const fmt = (n: number, digits = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 // Largeur du panneau (ordinateur) : réglable en tirant son bord gauche, mémorisée par navigateur
-const WIDTH_KEY = 'nutriapp_add_panel_width';
+const WIDTH_KEY = 'napkin_add_panel_width';
 const MIN_WIDTH = 360;
 const maxWidth = () => Math.max(MIN_WIDTH, window.innerWidth - 48);
 const clampWidth = (w: number) => Math.round(Math.min(Math.max(w, MIN_WIDTH), maxWidth()));
@@ -232,7 +232,7 @@ export default function AddToJournal({
 
 // Recherche d'aliments et liste de recettes : réutilisées par le planning (app/planning)
 // Aliments choisis récemment (par navigateur), proposés avant toute saisie
-const RECENT_KEY = 'nutriapp_recent_foods';
+const RECENT_KEY = 'napkin_recent_foods';
 const RECENT_MAX = 8;
 function readRecent(): Food[] {
   try {

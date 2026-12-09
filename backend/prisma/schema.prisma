@@ -290,6 +290,8 @@ model Recipe {
   photo          Bytes?
   photoMime      String?
   photoUpdatedAt DateTime?
+  // Crédit d'une photo trouvée en ligne (recettes modèles du seed) : { author, license, source } ; null = photo de l'auteur
+  photoCredit    Json?
   creatorId    String
   creator      User               @relation("RecipesCreated", fields: [creatorId], references: [id], onDelete: Cascade)
 

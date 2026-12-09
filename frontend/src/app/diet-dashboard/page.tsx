@@ -118,7 +118,7 @@ export default function DietDashboard() {
   if (!isDietitian) return null;
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 p-6">
+    <div className="w-full px-4 md:px-8 py-6 space-y-6">
       <div className="flex flex-wrap justify-between items-center gap-3 mb-8">
         <h1 className="text-2xl font-bold text-slate-100 flex items-center gap-2">
           <Activity className="w-6 h-6 text-emerald-400" />
@@ -126,123 +126,129 @@ export default function DietDashboard() {
         </h1>
       </div>
 
-      {/* Notifications non lues */}
-      <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
-        <div className="flex justify-between items-center">
-          <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-            <Bell className="w-5 h-5 text-emerald-400" />
-            Notifications
-            {notifications.length > 0 && (
-              <span className="text-xs bg-emerald-500 text-slate-950 font-bold rounded-full px-2 py-0.5">{notifications.length}</span>
+      {/* Grand écran : notifications et patients en attente à gauche ; avis sur les recettes et emploi du temps à droite */}
+      <div className="grid gap-6 xl:grid-cols-2 items-start">
+        <div className="space-y-6 min-w-0">
+          {/* Notifications non lues */}
+          <section className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+            <div className="flex justify-between items-center">
+              <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+                <Bell className="w-5 h-5 text-emerald-400" />
+                Notifications
+                {notifications.length > 0 && (
+                  <span className="text-xs bg-emerald-500 text-slate-950 font-bold rounded-full px-2 py-0.5">{notifications.length}</span>
+                )}
+              </h2>
+              {notifications.length > 0 && (
+                <button onClick={markAllRead} className="text-xs text-slate-400 hover:text-emerald-400">
+                  Tout marquer comme lu
+                </button>
+              )}
+            </div>
+
+            {notifications.length === 0 ? (
+              <p className="text-slate-500 text-sm">Aucune nouvelle notification.</p>
+            ) : (
+              <ul className="space-y-2">
+                {notifications.map((n) => (
+                  // Toucher : ouvrir (inscription → patients en attente, sinon la fiche) ; glisser : marquer comme lue
+                  <li key={n.id}>
+                    <SwipeToDismiss
+                      onDismiss={() => markRead(n.id)}
+                      onOpen={() => {
+                        if (n.type === 'NEW_PATIENT' || !n.patientId) document.getElementById('pending-patients')?.scrollIntoView({ behavior: 'smooth' });
+                        else router.push(`/patients/${n.patientId}`);
+                      }}
+                      label={`${n.message} (toucher pour ouvrir, glisser pour retirer)`}
+                      className="bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-lg p-3 flex justify-between items-start gap-3"
+                    >
+                      <div>
+                        <p className="text-sm text-slate-200">{n.message}</p>
+                        <p className="text-xs text-slate-500 mt-1">{new Date(n.createdAt).toLocaleString('fr-FR')}</p>
+                      </div>
+                      <button
+                        onClick={() => markRead(n.id)}
+                        className="p-1.5 text-slate-500 hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg"
+                        aria-label="Marquer comme lue"
+                      >
+                        <Check className="w-4 h-4" />
+                      </button>
+                    </SwipeToDismiss>
+                  </li>
+                ))}
+              </ul>
             )}
-          </h2>
-          {notifications.length > 0 && (
-            <button onClick={markAllRead} className="text-xs text-slate-400 hover:text-emerald-400">
-              Tout marquer comme lu
-            </button>
-          )}
-        </div>
+          </section>
 
-        {notifications.length === 0 ? (
-          <p className="text-slate-500 text-sm">Aucune nouvelle notification.</p>
-        ) : (
-          <ul className="space-y-2">
-            {notifications.map((n) => (
-              // Toucher : ouvrir (inscription → patients en attente, sinon la fiche) ; glisser : marquer comme lue
-              <li key={n.id}>
-                <SwipeToDismiss
-                  onDismiss={() => markRead(n.id)}
-                  onOpen={() => {
-                    if (n.type === 'NEW_PATIENT' || !n.patientId) document.getElementById('pending-patients')?.scrollIntoView({ behavior: 'smooth' });
-                    else router.push(`/patients/${n.patientId}`);
-                  }}
-                  label={`${n.message} (toucher pour ouvrir, glisser pour retirer)`}
-                  className="bg-slate-950 border border-slate-800 hover:border-slate-700 rounded-lg p-3 flex justify-between items-start gap-3"
-                >
-                  <div>
-                    <p className="text-sm text-slate-200">{n.message}</p>
-                    <p className="text-xs text-slate-500 mt-1">{new Date(n.createdAt).toLocaleString('fr-FR')}</p>
-                  </div>
-                  <button
-                    onClick={() => markRead(n.id)}
-                    className="p-1.5 text-slate-500 hover:text-emerald-400 hover:bg-emerald-500/10 rounded-lg"
-                    aria-label="Marquer comme lue"
-                  >
-                    <Check className="w-4 h-4" />
-                  </button>
-                </SwipeToDismiss>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          {/* Patients en attente */}
+          <section id="pending-patients" className="scroll-mt-24 bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
+            <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
+              <Users className="w-5 h-5 text-emerald-400" />
+              Patients en attente de validation (NAP)
+            </h2>
 
-      {session && <RecipeFeedbackInbox />}
-
-      {session && <Schedule />}
-
-      {/* Patients en attente */}
-      <section id="pending-patients" className="scroll-mt-24 bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
-        <h2 className="text-lg font-semibold text-slate-100 flex items-center gap-2">
-          <Users className="w-5 h-5 text-emerald-400" />
-          Patients en attente de validation (NAP)
-        </h2>
-
-        {loading ? (
-          <div className="flex justify-center p-8">
-            <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
-          </div>
-        ) : pendingPatients.length === 0 ? (
-          <p className="text-slate-500 text-center py-8">Aucun patient en attente.</p>
-        ) : (
-          <div className="space-y-4">
-            {pendingPatients.map((patient) => (
-              <div
-                key={patient.id}
-                className="bg-slate-950 p-4 rounded-lg border border-slate-800 flex flex-col md:flex-row justify-between items-center gap-4"
-              >
-                <Avatar user={patient} size="xl" />
-                <div className="flex-1">
-                  <h3 className="font-bold text-slate-100 text-lg">
-                    {patient.firstName} {patient.lastName}
-                  </h3>
-                  <div className="text-sm text-slate-400 flex flex-wrap gap-x-4 gap-y-1 mt-1">
-                    <span>{patient.age} ans</span>
-                    <span>{patient.weight} kg</span>
-                    <span>{patient.height} m</span>
-                    <span>{patient.sex === 'MALE' ? 'Homme' : 'Femme'}</span>
-                    <span className="text-emerald-400 font-medium">MB: {Math.round(patient.baseMetabolism ?? 0)} kcal</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div>
-                    <label className="text-xs text-slate-500 block mb-1">Attribuer un NAP</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min={1}
-                      max={3}
-                      placeholder="ex: 1.4"
-                      value={naps[patient.id] || ''}
-                      onChange={(e) => setNaps({ ...naps, [patient.id]: e.target.value })}
-                      className="w-24 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 outline-none"
-                    />
-                  </div>
-                  <button
-                    onClick={() => handleValidate(patient.id)}
-                    disabled={validatingId === patient.id || !naps[patient.id]}
-                    className="mt-5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 px-4 rounded-lg flex items-center gap-2 disabled:opacity-50 transition-colors"
-                  >
-                    {validatingId === patient.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
-                    Valider
-                  </button>
-                </div>
+            {loading ? (
+              <div className="flex justify-center p-8">
+                <Loader2 className="w-6 h-6 animate-spin text-emerald-400" />
               </div>
-            ))}
-          </div>
-        )}
-      </section>
+            ) : pendingPatients.length === 0 ? (
+              <p className="text-slate-500 text-center py-8">Aucun patient en attente.</p>
+            ) : (
+              <div className="space-y-4">
+                {pendingPatients.map((patient) => (
+                  <div
+                    key={patient.id}
+                    className="bg-slate-950 p-4 rounded-lg border border-slate-800 flex flex-col md:flex-row justify-between items-center gap-4"
+                  >
+                    <Avatar user={patient} size="xl" />
+                    <div className="flex-1">
+                      <h3 className="font-bold text-slate-100 text-lg">
+                        {patient.firstName} {patient.lastName}
+                      </h3>
+                      <div className="text-sm text-slate-400 flex flex-wrap gap-x-4 gap-y-1 mt-1">
+                        <span>{patient.age} ans</span>
+                        <span>{patient.weight} kg</span>
+                        <span>{patient.height} m</span>
+                        <span>{patient.sex === 'MALE' ? 'Homme' : 'Femme'}</span>
+                        <span className="text-emerald-400 font-medium">MB: {Math.round(patient.baseMetabolism ?? 0)} kcal</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div>
+                        <label className="text-xs text-slate-500 block mb-1">Attribuer un NAP</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min={1}
+                          max={3}
+                          placeholder="ex: 1.4"
+                          value={naps[patient.id] || ''}
+                          onChange={(e) => setNaps({ ...naps, [patient.id]: e.target.value })}
+                          className="w-24 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:border-emerald-500 outline-none"
+                        />
+                      </div>
+                      <button
+                        onClick={() => handleValidate(patient.id)}
+                        disabled={validatingId === patient.id || !naps[patient.id]}
+                        className="mt-5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 px-4 rounded-lg flex items-center gap-2 disabled:opacity-50 transition-colors"
+                      >
+                        {validatingId === patient.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserCheck className="w-4 h-4" />}
+                        Valider
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+        <div className="space-y-6 min-w-0">
+          {session && <RecipeFeedbackInbox />}
+
+          {session && <Schedule />}
+        </div>
+      </div>
 
     </div>
   );

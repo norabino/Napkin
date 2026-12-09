@@ -1,5 +1,25 @@
 # Les secrets viennent du fichier .env à la racine (non versionné) : cp .env.example .env
 services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: appli_caddy
+    restart: always
+    depends_on:
+      - frontend
+      - backend
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:8080:80"
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: appli_tunnel
+    restart: always
+    depends_on:
+      - caddy
+    command: tunnel --no-autoupdate --url http://caddy:80
+
   postgres:
     image: postgres:16-alpine
     container_name: appli_postgres
@@ -39,9 +59,10 @@ services:
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
-      SMTP_FROM: ${SMTP_FROM:-factures@nutriapp.local}
+      SMTP_FROM: ${SMTP_FROM:-factures@napkin.local}
+    # Exposé seulement sur la machine locale ; la beta passe par caddy (tunnel)
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
 
   # Boîte mail de dev : capture tous les emails envoyés par le backend (rien ne part vraiment)
   mailpit:

@@ -26,15 +26,14 @@ Un patient s'inscrit, la diététicienne valide son compte en lui attribuant un 
 | --- | --- |
 | Backend | Node.js 20, Express 5, TypeScript (`tsx`), Prisma 5, PostgreSQL 16, Socket.IO, pdfkit, nodemailer |
 | Frontend | Next.js 14 (App Router), React 18, Tailwind CSS, lucide-react, socket.io-client |
-| Aperçu mobile | Expo (Expo Go) + WebView |
-| Infra de dev | Docker Compose, Mailpit (boîte mail de test) |
+| Infra | Docker Compose, Caddy (reverse proxy), cloudflared (tunnel de la beta), Mailpit (boîte mail de test) |
 
 ## Démarrage
 
-Prérequis : Docker et Docker Compose, `make`. Pour l'aperçu mobile : Node.js ≥ 22 (ou [nvm](https://github.com/nvm-sh/nvm)) et l'application **Expo Go** sur le téléphone.
+Prérequis : Docker et Docker Compose, `make`.
 
 ```bash
-git clone <url-du-depot> nutriapp && cd nutriapp
+git clone <url-du-depot> napkin && cd napkin
 
 # 1. Secrets : copier le modèle puis remplacer chaque "change-me"
 cp .env.example .env
@@ -51,15 +50,19 @@ make db-seed
 
 | Service | Adresse |
 | --- | --- |
-| Application | http://localhost:3000 |
-| API | http://localhost:4000 |
+| Application | http://localhost:3000 (ou http://localhost:8080 via le reverse proxy, obligatoire si `NEXT_PUBLIC_API_URL=/api`) |
+| API | http://localhost:4000 (machine locale seulement) |
 | Boîte mail de test (Mailpit) | http://localhost:8025 |
+
+### Beta publique (tunnel Cloudflare)
+
+Un reverse proxy Caddy (`Caddyfile`, http://localhost:8080) sert l'application sur une seule origine : `/api/*` et `/socket.io/*` vers le backend (routes déjà sous `/api`, pas de réécriture), le reste vers le frontend. Le service `tunnel` (cloudflared, tunnel rapide trycloudflare sans compte) l'expose en HTTPS. Dans `.env` : `NEXT_PUBLIC_API_URL=/api`. L'adresse publique, qui change à chaque démarrage du tunnel, s'affiche avec `docker compose logs tunnel | grep trycloudflare.com`. La vraie IP des visiteurs (limitation des tentatives de connexion) vient de l'en-tête `Cf-Connecting-Ip`.
 
 Comptes de démonstration créés par `make db-seed` (mot de passe : la valeur de `SEED_PASSWORD` du `.env`) :
 - diététicienne : `admin@diet.com`
 - patient : `patient@test.com`
 
-La diététicienne reçoit aussi 12 recettes modèles (petits-déjeuners, collations, repas) avec leurs étiquettes. Relancer `make db-seed` ne crée pas de doublon.
+La diététicienne reçoit aussi 22 recettes modèles (petits-déjeuners, collations, repas) avec leurs étiquettes. Chaque recette a une photo sous licence libre (Flickr via Openverse) ; auteurs et licences dans `backend/seed-images/credits.json`, et sous chaque photo dans l'appli. Relancer `make db-seed` ne crée pas de doublon.
 
 ## Commandes
 
@@ -72,25 +75,17 @@ La diététicienne reçoit aussi 12 recettes modèles (petits-déjeuners, collat
 | `make db-translate` | Réapplique les noms français CIQUAL |
 | `make db-clean-off` | Nettoie les fiches Open Food Facts en base : produits non comestibles et valeurs incohérentes (`ARGS=--dry-run` pour simuler) |
 | `make typecheck` | Vérifie les types (backend en mode strict, frontend) |
-| `make mobile` | Aperçu sur téléphone via un QR code dans le terminal (voir plus bas) |
+| `make tunnel-url` | Adresse publique de la beta (tunnel Cloudflare) |
+| `make tunnel` | Relance le tunnel quand l'adresse ne répond plus (nouvelle adresse) |
 | `make theme` | Éditeur de couleurs du thème (http://127.0.0.1:5050) |
 | `make fclean` | Arrête tout et **supprime la base de données** et les `node_modules` |
 | `make re` | `fclean` puis réinstallation complète |
 
 Le code est copié dans les images Docker : après une modification, `docker compose up --build -d backend` (ou `frontend`).
 
-## Aperçu sur téléphone
+## Sur téléphone
 
-```bash
-make mobile
-```
-
-La commande démarre la stack, autorise temporairement l'adresse locale du PC dans le CORS du backend, puis lance Expo, qui affiche un QR code dans le terminal. Il faut scanner ce QR code avec Expo Go (Android) ou l'appareil photo (iOS) : la petite application de `mobile/` affiche alors le site dans une WebView. Aucun compte Expo n'est nécessaire : Expo est lancé en `--offline`, donc n'importe quel téléphone sur le même Wi-Fi peut scanner le QR code.
-
-- Le téléphone doit être sur le **même réseau Wi-Fi** que l'ordinateur. Le pare-feu du PC doit laisser passer les ports 3000, 4000 et 8081.
-- L'IP locale est détectée automatiquement. Pour la forcer : `make mobile IP=192.168.1.42`.
-- Le site est servi en HTTP sur le réseau local : le scan de code-barres par la caméra (qui exige HTTPS) n'y est pas disponible.
-- `make up` remet le CORS défini dans le `.env`.
+Ouvrir l'adresse publique du tunnel (`make tunnel-url`) dans le navigateur du téléphone. Elle est en HTTPS : le scan de code-barres par la caméra y fonctionne.
 
 ## Configuration
 
@@ -103,7 +98,7 @@ Toute la configuration passe par le fichier `.env` à la racine. Il n'est **jama
 | `CORS_ORIGIN` | Origines autorisées à appeler l'API, séparées par des virgules |
 | `SEED_PASSWORD` | Mot de passe des comptes de démonstration |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Envoi des factures par email. Par défaut Mailpit : les emails sont capturés sur http://localhost:8025 et n'arrivent chez personne. Pour un envoi réel, renseigner un serveur SMTP (ex. Brevo `smtp-relay.brevo.com:587`, Gmail `smtp.gmail.com:465` + mot de passe d'application) ; « Facturation → Réglages → Envoyer un email de test » vérifie la configuration. Sans `SMTP_HOST`, aucun email ne part |
-| `NEXT_PUBLIC_API_URL` | URL de l'API vue par le navigateur. Vide = même machine que la page, port 4000 |
+| `NEXT_PUBLIC_API_URL` | URL de l'API vue par le navigateur. Vide = même machine que la page, port 4000 ; `/api` = même origine que la page, derrière le reverse proxy Caddy |
 
 Pour lancer le backend hors Docker, `backend/.env` doit fournir `DATABASE_URL`, `JWT_SECRET` et `SEED_PASSWORD`.
 
@@ -125,7 +120,6 @@ frontend/
   src/app/            pages (App Router)
   src/components/     composants
   src/lib/            client API, session, socket, thème, types
-mobile/               aperçu Expo (WebView)
 theme-editor/         éditeur de couleurs du thème
 ```
 
