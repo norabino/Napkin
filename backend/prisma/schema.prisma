@@ -161,6 +161,7 @@ model User {
   rationSheet             RationSheet?
   rationPlans             RationPlan[]
   mealComments            MealComment[]
+  questionnaires          WeeklyQuestionnaire[]
 
   @@map("users")
 }
@@ -450,6 +451,7 @@ model Appointment {
   proposedById String   // auteur de la dernière proposition : c'est à l'autre partie de répondre
   notes       String?  // message joint à la dernière proposition
   objectives  String?  // objectifs du rendez-vous, fixés par Clara, visibles par le patient
+  reason      String?  // motif (« Première consultation », « Suivi »…), affiché dans l'agenda du jour de Clara
 
   patient     User     @relation("PatientAppointments", fields: [patientId], references: [id], onDelete: Cascade)
   dietitian   User     @relation("DietitianAppointments", fields: [dietitianId], references: [id], onDelete: Cascade)
@@ -480,6 +482,8 @@ model WeightEntry {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   weight    Float
+  waist     Float?   // tour de taille (cm)
+  hips      Float?   // tour de hanches (cm)
   date      DateTime @default(now())
   source    WeightSource @default(CABINET)
   createdAt DateTime @default(now())
@@ -624,15 +628,26 @@ model Invoice {
 }
 
 // Documents déposés par le patient (ordonnance…), visibles par Clara sur la fiche ; contenu jamais chargé par défaut
+// PATIENT : déposé par le patient (ordonnance…) ; RENPHO : rapport de pesée Renpho (PDF) déposé par Clara
+enum DocumentCategory {
+  PATIENT
+  RENPHO
+}
+
 model PatientDocument {
-  id        String   @id @default(uuid())
-  patientId String
-  patient   User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  name      String
-  mime      String
-  size      Int
-  data      Bytes
-  createdAt DateTime @default(now())
+  id         String   @id @default(uuid())
+  patientId  String
+  patient    User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  category   DocumentCategory @default(PATIENT)
+  reportDate DateTime? @db.Date // rapport Renpho : jour de la pesée (ordre chronologique)
+  name       String
+  mime       String
+  size       Int
+  data       Bytes
+  pageCount  Int      @default(0) // pages converties en images pour l'aperçu (rapports Renpho)
+  createdAt  DateTime @default(now())
+
+  pages      DocumentPage[]
 
   @@index([patientId])
   @@map("patient_documents")
@@ -641,6 +656,38 @@ model PatientDocument {
 // « Ration et répartition » (outil de Clara, fiche patient) : tableau propre à chaque patient.
 // Les colonnes et les lignes sont enregistrées ; les grammages ne le sont pas (calcul ponctuel),
 // sauf quand Clara enregistre une répartition (RationPlan).
+// Aperçu d'une page de rapport Renpho (PNG rendu par pdftoppm à l'envoi)
+model DocumentPage {
+  id         String   @id @default(uuid())
+  documentId String
+  document   PatientDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  index      Int
+  data       Bytes
+
+  @@unique([documentId, index])
+  @@map("document_pages")
+}
+
+// Questionnaire de la semaine (src/questionnaire.ts) : envoyé le dimanche à 20 h à chaque patient suivi.
+// `questions` = copie des questions à l'envoi (les anciens rapports restent lisibles si elles changent).
+model WeeklyQuestionnaire {
+  id          String    @id @default(uuid())
+  patientId   String
+  patient     User      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  weekStart   DateTime  @db.Date // lundi de la semaine concernée
+  questions   Json
+  answers     Json?     // { [questionId]: number | string }
+  sentAt      DateTime  @default(now())
+  completedAt DateTime?
+  feedback    String?   // retour écrit de Clara sur la semaine
+  feedbackAt  DateTime?
+  feedbackReadAt DateTime?
+
+  @@unique([patientId, weekStart])
+  @@index([completedAt])
+  @@map("weekly_questionnaires")
+}
+
 model RationSheet {
   patientId String      @id
   nutrients String[]    // colonnes de nutriments, dans l'ordre (clés de src/ration.ts)
