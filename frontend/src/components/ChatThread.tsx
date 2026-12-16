@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { BookOpenCheck, CheckCheck, ChefHat, ExternalLink, FileDown, Loader2, MessagesSquare, Send, UserRound, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { notify } from '@/lib/notify';
 import { useSocketEvent } from '@/lib/socket';
 import type { Message, Person, Recipe, User } from '@/lib/types';
 import Avatar from '@/components/Avatar';
@@ -142,7 +142,15 @@ export default function ChatThread({ me, other, embedded = false }: { me: User; 
                         recipe={m.recipe}
                         // Patient : la recette n'est consultable qu'une fois apprise
                         actions={isDietitian ? undefined : <></>}
-                        footer={isDietitian ? undefined : <LearnRecipeButton recipe={m.recipe} learned={learned?.has(m.recipe.id) ?? false} />}
+                        footer={
+                          isDietitian ? undefined : (
+                            <LearnRecipeButton
+                              recipe={m.recipe}
+                              learned={learned?.has(m.recipe.id) ?? false}
+                              onLearned={(id) => setLearned((set) => new Set(set ?? []).add(id))}
+                            />
+                          )
+                        }
                       />
                     ) : (
                       m.recipeId && <p className="text-xs italic opacity-80">Recette supprimée par Clara.</p>
@@ -265,10 +273,10 @@ function RecipePicker({ disabled, onPick, onClose }: { disabled: boolean; onPick
   );
 }
 
-// « Apprendre la recette » : la recette envoyée par Clara rejoint l'onglet Recettes du patient, qui s'ouvre
-// avec la galerie centrée sur elle (/recipes?recipe=<id>). Déjà apprise : simple lien vers la vue détaillée.
-function LearnRecipeButton({ recipe, learned }: { recipe: Recipe; learned: boolean }) {
-  const router = useRouter();
+// « Apprendre la recette » : la recette envoyée par Clara rejoint l'onglet Recettes du patient, qui reste dans
+// la discussion (le bouton devient « Voir la recette » ; la notification ouvre la galerie centrée sur elle).
+// Déjà apprise : simple lien vers la vue détaillée.
+function LearnRecipeButton({ recipe, learned, onLearned }: { recipe: Recipe; learned: boolean; onLearned: (id: string) => void }) {
   const [saving, setSaving] = useState(false);
   const cls = 'w-full text-sm font-semibold rounded-lg px-3 py-2 flex items-center justify-center gap-1.5';
 
@@ -284,10 +292,11 @@ function LearnRecipeButton({ recipe, learned }: { recipe: Recipe; learned: boole
     setSaving(true);
     try {
       await apiFetch(`/api/recipes/${recipe.id}/learn`, { method: 'POST' });
-      toast.success('Recette ajoutée à vos recettes');
-      router.push(`/recipes?recipe=${recipe.id}`);
+      notify(`« ${recipe.name} » ajoutée à vos recettes.`, { id: `learned-${recipe.id}`, icon: '✅', href: `/recipes?recipe=${recipe.id}` });
+      onLearned(recipe.id);
     } catch (err: any) {
       toast.error(err.message);
+    } finally {
       setSaving(false);
     }
   };

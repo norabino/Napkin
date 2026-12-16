@@ -21,7 +21,7 @@ import { RecipesSkeleton } from '@/components/Skeleton';
 //   ses recettes, à partager aux patients depuis l'onglet Discussions ; vignettes, un clic ouvre la vue détaillée /recipes/[id] ;
 // - patient : ses recettes et celles apprises de Clara, en galerie circulaire plein écran (RecipeCarousel ;
 //   vignettes si le navigateur n'a pas WebGL2).
-// ?recipe=<id> (patient) : la galerie s'ouvre centrée sur cette recette (redirection après « Apprendre la recette »).
+// ?recipe=<id> (patient) : la galerie s'ouvre centrée sur cette recette (notification après « Apprendre la recette »).
 // Recherche par nom (sans accents ni casse, appliquée après un court délai : la galerie est remontée à chaque
 // changement de filtre) + bouton « Filtres » (components/RecipeFilters : origine pour le patient, catégorie,
 // saisons, atouts nutritionnels, régime), les filtres actifs s'affichent en pastilles retirables.
