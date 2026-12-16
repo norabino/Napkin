@@ -10,9 +10,9 @@ import { Bone, SkeletonBlock } from '@/components/Skeleton';
 // Horaires de consultation proposés en créneaux (à ajuster avec Clara) : lundi → vendredi, 9 h → 19 h, toutes les 30 min.
 // Un horaire hors grille reste possible avec « Autre horaire ».
 const CABINET_DAYS = 5;
-const OPEN_MIN = 9 * 60;
-const CLOSE_MIN = 19 * 60;
-const STEP_MIN = 30;
+export const OPEN_MIN = 9 * 60;
+export const CLOSE_MIN = 19 * 60;
+export const STEP_MIN = 30; // aussi la durée d'un rendez-vous dans l'agenda du jour (DayAgenda)
 const MAX_WEEKS_AHEAD = 52;
 
 type Busy = { date: string; own: boolean };

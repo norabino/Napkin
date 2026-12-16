@@ -2397,12 +2397,19 @@ async function announceAppointment(appt: AppointmentWithPeople, text: string | n
 }
 const withNotes = (text: string, notes: string | null) => (notes ? `${text}\n${notes}` : text);
 
-// Rendez-vous de Clara depuis 30 jours (?patientId= pour un patient)
+// Rendez-vous de Clara depuis 30 jours (?patientId= pour un patient ; ?from=&to= (ISO) pour une période,
+// ex. l'agenda du jour du tableau de bord)
 app.get('/api/appointments', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const me = currentUser(req);
   const patientFilter = typeof req.query.patientId === 'string' ? { patientId: req.query.patientId } : {};
+  const from = new Date(String(req.query.from ?? ''));
+  const to = new Date(String(req.query.to ?? ''));
+  const range =
+    Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to <= from || to.getTime() - from.getTime() > 62 * 24 * 3600 * 1000
+      ? { gte: new Date(Date.now() - 30 * 24 * 3600 * 1000) }
+      : { gte: from, lt: to };
   const appointments = await prisma.appointment.findMany({
-    where: { dietitianId: me.id, patient: { status: 'ACTIVE' }, ...patientFilter, date: { gte: new Date(Date.now() - 30 * 24 * 3600 * 1000) } },
+    where: { dietitianId: me.id, patient: { status: 'ACTIVE' }, ...patientFilter, date: range },
     include: appointmentInclude,
     orderBy: { date: 'asc' },
   });
@@ -2430,7 +2437,10 @@ app.get('/api/appointments/busy', requireAuth(), requireRole('DIETITIAN'), async
   return res.json(appointments.map((a) => ({ date: a.date, own: a.patientId === ownId })));
 });
 
-// Clara fixe un rendez-vous : { date, patientId, notes? } → confirmé d'office
+const REASON_MAX = 120;
+const withReason = (reason: string | null) => (reason ? ` (${reason})` : '');
+
+// Clara fixe un rendez-vous : { date, patientId, notes?, reason? } → confirmé d'office
 app.post('/api/appointments', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const me = currentUser(req);
   const when = parseFutureDate(req.body?.date);
@@ -2439,11 +2449,12 @@ app.post('/api/appointments', requireAuth(), requireRole('DIETITIAN'), async (re
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
 
   const notes = optionalText(req.body?.notes);
+  const reason = optionalText(req.body?.reason, REASON_MAX);
   const appt = await prisma.appointment.create({
-    data: { patientId: patient.id, dietitianId: me.id, date: when, status: 'CONFIRMED', proposedById: me.id, notes },
+    data: { patientId: patient.id, dietitianId: me.id, date: when, status: 'CONFIRMED', proposedById: me.id, notes, reason },
     include: appointmentInclude,
   });
-  await announceAppointment(appt, withNotes(`📅 Rendez-vous fixé le ${formatWhen(when)}. Si vous n'êtes pas disponible, répondez-moi ici.`, notes));
+  await announceAppointment(appt, withNotes(`📅 Rendez-vous fixé le ${formatWhen(when)}${withReason(reason)}. Si vous n'êtes pas disponible, répondez-moi ici.`, notes));
   return res.status(201).json(appt);
 });
 
@@ -2471,6 +2482,20 @@ app.post('/api/appointments/:id/cancel', requireAuth(), requireRole('DIETITIAN')
 
   const updated = await prisma.appointment.update({ where: { id: appt.id }, data: { status: 'CANCELLED' }, include: appointmentInclude });
   await announceAppointment(updated, appt.date.getTime() > Date.now() ? `📅 Rendez-vous du ${formatWhen(appt.date)} annulé.` : null);
+  return res.json(updated);
+});
+
+// Motif du rendez-vous (agenda de Clara) : { reason } ; vide = retiré. Pas de message au patient.
+app.put('/api/appointments/:id/reason', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const me = currentUser(req);
+  const appt = await findAppointmentFor(me, param(req, 'id'));
+  if (!appt) return res.status(404).json({ error: 'Rendez-vous introuvable.' });
+  const updated = await prisma.appointment.update({
+    where: { id: appt.id },
+    data: { reason: optionalText(req.body?.reason, REASON_MAX) },
+    include: appointmentInclude,
+  });
+  await announceAppointment(updated, null);
   return res.json(updated);
 });
 

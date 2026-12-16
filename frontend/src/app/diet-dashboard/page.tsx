@@ -11,6 +11,7 @@ import { connectSocket } from '@/lib/socket';
 import Avatar from '@/components/Avatar';
 import SwipeToDismiss from '@/components/SwipeToDismiss';
 import { RecipeFeedbackInbox } from '@/components/RecipeFeedback';
+import DayAgenda from '@/components/DayAgenda';
 import { useSocketEvent } from '@/lib/socket';
 import { formatAppointmentDate, type Appointment, type Notification, type User } from '@/lib/types';
 import { Bone, DashboardSkeleton, SkeletonBlock, SkeletonRows } from '@/components/Skeleton';
@@ -130,7 +131,7 @@ export default function DietDashboard() {
         </h1>
       </div>
 
-      {/* Grand écran : notifications et patients en attente à gauche ; avis sur les recettes et emploi du temps à droite */}
+      {/* Grand écran : notifications et patients en attente à gauche ; agenda du jour, avis sur les recettes et emploi du temps à droite */}
       <div className="grid gap-6 xl:grid-cols-2 items-start">
         <div className="space-y-6 min-w-0">
           {/* Notifications non lues */}
@@ -250,6 +251,8 @@ export default function DietDashboard() {
           </section>
         </div>
         <div className="space-y-6 min-w-0">
+          {session && <DayAgenda />}
+
           {session && <RecipeFeedbackInbox />}
 
           {session && <Schedule />}
@@ -260,7 +263,7 @@ export default function DietDashboard() {
   );
 }
 
-// Emploi du temps : rendez-vous à venir (confirmés et propositions) en trois périodes
+// Emploi du temps : rendez-vous à venir après aujourd'hui (la journée est dans l'agenda du jour), en deux périodes
 function Schedule() {
   const [appointments, setAppointments] = useState<Appointment[] | null>(null);
 
@@ -280,7 +283,6 @@ function Schedule() {
     .filter((a) => a.status === 'CONFIRMED' && new Date(a.date).getTime() > now.getTime())
     .sort((a, b) => a.date.localeCompare(b.date));
   const groups = [
-    { title: 'Aujourd’hui', items: upcoming.filter((a) => new Date(a.date).getTime() < endOfToday) },
     { title: 'Cette semaine', items: upcoming.filter((a) => new Date(a.date).getTime() >= endOfToday && new Date(a.date).getTime() < endOfWeek) },
     { title: 'À venir', items: upcoming.filter((a) => new Date(a.date).getTime() >= endOfWeek) },
   ];
@@ -317,7 +319,10 @@ function Schedule() {
                         <span className="block text-sm text-slate-100 truncate">
                           {a.patient.firstName} {a.patient.lastName}
                         </span>
-                        <span className="block text-xs text-slate-400 first-letter:uppercase">{formatAppointmentDate(a.date)}</span>
+                        <span className="block text-xs text-slate-400 first-letter:uppercase">
+                          {formatAppointmentDate(a.date)}
+                          {a.reason && <span className="text-slate-500"> · {a.reason}</span>}
+                        </span>
                       </span>
                     </Link>
                   </li>

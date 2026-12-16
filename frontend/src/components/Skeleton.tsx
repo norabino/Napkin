@@ -541,6 +541,9 @@ export function DashboardSkeleton() {
           </SkeletonSection>
         </div>
         <div className="space-y-6 min-w-0">
+          <SkeletonSection title="w-44">
+            <SkeletonRows rows={4} action={false} />
+          </SkeletonSection>
           <SkeletonSection title="w-48">
             <SkeletonRows rows={2} />
           </SkeletonSection>

@@ -486,9 +486,13 @@ export interface Appointment {
   status: AppointmentStatus;
   notes: string | null;
   objectives: string | null;
+  reason: string | null; // motif (agenda du jour de Clara)
   patient: Person;
   dietitian: Person;
 }
+
+// Motifs proposés à Clara (champ libre possible)
+export const APPOINTMENT_REASONS = ['Première consultation', 'Suivi', 'Bilan', 'Pesée et mensurations', 'Fin de suivi'];
 
 export const formatAppointmentDate = (iso: string) =>
   new Date(iso).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });

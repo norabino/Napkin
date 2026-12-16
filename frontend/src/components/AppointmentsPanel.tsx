@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { CalendarCheck, CalendarClock, CalendarPlus, Loader2, Repeat, Save, Target } from 'lucide-react';
+import { CalendarCheck, CalendarClock, CalendarPlus, ClipboardList, Loader2, Repeat, Save, Target } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSocketEvent } from '@/lib/socket';
-import { formatAppointmentDate, type Appointment } from '@/lib/types';
+import { APPOINTMENT_REASONS, formatAppointmentDate, type Appointment } from '@/lib/types';
 import SlotPicker from './SlotPicker';
 import { SkeletonBlock, SkeletonRows, SkeletonSection } from '@/components/Skeleton';
 
@@ -81,7 +81,10 @@ export default function AppointmentsPanel({ patientId }: { patientId: string }) 
           <ul className="mt-2 space-y-1">
             {history.map((a) => (
               <li key={a.id} className="flex justify-between gap-3 text-slate-400">
-                <span>{formatAppointmentDate(a.date)}</span>
+                <span>
+                  {formatAppointmentDate(a.date)}
+                  {a.reason && <span className="text-slate-500"> · {a.reason}</span>}
+                </span>
                 <span className="text-xs text-slate-500">{historyLabel(a)}</span>
               </li>
             ))}
@@ -126,6 +129,23 @@ function AppointmentCard({ appt, onChange }: { appt: Appointment; onChange: (a: 
   const [objectives, setObjectives] = useState(appt.objectives ?? '');
   const [saving, setSaving] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [reason, setReason] = useState(appt.reason ?? '');
+  const [savingReason, setSavingReason] = useState(false);
+
+  useEffect(() => setReason(appt.reason ?? ''), [appt.reason]);
+
+  const saveReason = async (value: string) => {
+    setReason(value);
+    setSavingReason(true);
+    try {
+      onChange(await apiFetch<Appointment>(`/api/appointments/${appt.id}/reason`, { method: 'PUT', body: { reason: value } }));
+    } catch (err: any) {
+      toast.error(err.message);
+      setReason(appt.reason ?? '');
+    } finally {
+      setSavingReason(false);
+    }
+  };
 
   useEffect(() => setObjectives(appt.objectives ?? ''), [appt.objectives]);
 
@@ -160,6 +180,14 @@ function AppointmentCard({ appt, onChange }: { appt: Appointment; onChange: (a: 
         </div>
       </div>
       {appt.notes && <p className="text-sm text-slate-300 italic whitespace-pre-line">« {appt.notes} »</p>}
+
+      <div>
+        <p className="text-xs text-slate-400 flex items-center gap-1.5 mb-1">
+          <ClipboardList className="w-3.5 h-3.5" /> Motif (affiché dans votre agenda du jour)
+          {savingReason && <Loader2 className="w-3 h-3 animate-spin" />}
+        </p>
+        <ReasonInput value={reason} onChange={setReason} onCommit={(v) => v !== (appt.reason ?? '') && saveReason(v)} />
+      </div>
 
       {moving && (
         <DateForm
@@ -206,14 +234,17 @@ function DateForm({
   submitLabel,
   onSubmit,
   onCancel,
+  withReason = false,
 }: {
   patientId: string;
   submitLabel: string;
-  onSubmit: (body: { date: string; notes: string }) => Promise<void>;
+  onSubmit: (body: { date: string; notes: string; reason: string }) => Promise<void>;
   onCancel: () => void;
+  withReason?: boolean;
 }) {
   const [date, setDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
@@ -221,7 +252,7 @@ function DateForm({
     if (!date) return;
     setSaving(true);
     try {
-      await onSubmit({ date, notes });
+      await onSubmit({ date, notes, reason });
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -232,6 +263,12 @@ function DateForm({
   return (
     <form onSubmit={submit} className="space-y-2 bg-slate-950/60 border border-slate-800 rounded-lg p-3">
       <SlotPicker value={date} onChange={setDate} patientId={patientId} />
+      {withReason && (
+        <div>
+          <p className="text-xs text-slate-400 mb-1">Motif du rendez-vous</p>
+          <ReasonInput value={reason} onChange={setReason} onCommit={setReason} />
+        </div>
+      )}
       <input
         type="text"
         maxLength={1000}
@@ -270,12 +307,55 @@ function ScheduleForm({ patientId, onCreated }: { patientId: string; onCreated: 
     <DateForm
       patientId={patientId}
       submitLabel="Fixer le rendez-vous"
+      withReason
       onCancel={() => setOpen(false)}
-      onSubmit={async ({ date, notes }) => {
-        onCreated(await apiFetch<Appointment>('/api/appointments', { method: 'POST', body: { date, notes, patientId } }));
+      onSubmit={async ({ date, notes, reason }) => {
+        onCreated(await apiFetch<Appointment>('/api/appointments', { method: 'POST', body: { date, notes, reason, patientId } }));
         setOpen(false);
         toast.success('Rendez-vous fixé, le patient est prévenu');
       }}
     />
+  );
+}
+
+// Motif : pastilles des motifs courants + champ libre. `onCommit` : choix d'une pastille, sortie du champ ou Entrée.
+function ReasonInput({ value, onChange, onCommit }: { value: string; onChange: (v: string) => void; onCommit: (v: string) => void }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-1.5">
+        {APPOINTMENT_REASONS.map((r) => {
+          const active = value === r;
+          return (
+            <button
+              key={r}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onCommit(active ? '' : r)}
+              className={`text-xs rounded-full border px-2.5 py-1 transition-colors ${
+                active ? 'bg-emerald-500 border-emerald-500 text-slate-950 font-semibold' : 'border-slate-700 text-slate-300 hover:border-emerald-500/60'
+              }`}
+            >
+              {r}
+            </button>
+          );
+        })}
+      </div>
+      <input
+        type="text"
+        maxLength={120}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={(e) => onCommit(e.target.value.trim())}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        placeholder="Autre motif…"
+        aria-label="Motif du rendez-vous"
+        className={`${inputClass} w-full`}
+      />
+    </div>
   );
 }
