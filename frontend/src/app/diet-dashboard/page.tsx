@@ -62,8 +62,8 @@ export default function DietDashboard() {
     fetchNotifications();
 
     const socket = connectSocket(token);
-    socket.on('new_patient', ({ patient }: { patient: User }) => {
-      toast.success(`Nouveau patient inscrit : ${patient.firstName} ${patient.lastName}`, { duration: 5000, icon: '🔔' });
+    // La notification d'inscription est affichée par le bandeau (Header), sur toutes les pages
+    socket.on('new_patient', () => {
       fetchPending();
       fetchNotifications();
     });

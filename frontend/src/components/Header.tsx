@@ -11,7 +11,7 @@ import { apiFetch } from '@/lib/api';
 import { toSquareJpeg } from '@/lib/image';
 import { clearSession, updateSessionUser, useSession } from '@/lib/session';
 import { disconnectSharedSocket, useSocketEvent } from '@/lib/socket';
-import { MEAL_LABELS, type MealType, type User } from '@/lib/types';
+import { MEAL_LABELS, type MealType, type Message, type User } from '@/lib/types';
 import AccountMenu from './AccountMenu';
 import NavMenu, { type NavMenuItem } from './NavMenu';
 
@@ -37,6 +37,34 @@ export default function Header() {
   }, [loggedIn, archived]);
   useEffect(refreshUnread, [refreshUnread, pathname]);
   useSocketEvent('new_message', refreshUnread);
+
+  // Patient : notification en haut à gauche quand Clara lui écrit (sauf s'il est déjà dans Discussions).
+  // Les messages automatiques de rendez-vous (📅) ont déjà leur propre notification (appointment_notice).
+  useSocketEvent<Message>('new_message', (m) => {
+    if (user?.role !== 'PATIENT' || m.senderId === user.id || pathname.startsWith('/messages')) return;
+    if (m.content.startsWith('📅')) return;
+    const what = m.rationPlanId ? 'vous a envoyé un plan alimentaire' : m.recipeId ? 'a partagé une recette avec vous' : null;
+    const preview = m.content.length > 90 ? `${m.content.slice(0, 90)}…` : m.content;
+    notify(what ? `${m.sender.firstName} ${what}.` : `${m.sender.firstName} : ${preview}`, {
+      id: `message-${m.id}`,
+      duration: 8000,
+      icon: '💬',
+      position: 'top-left',
+      href: '/messages',
+    });
+  });
+
+  // Clara : notification en haut à gauche à chaque inscription (le compte attend son NAP au tableau de bord)
+  useSocketEvent<{ patient: User }>('new_patient', ({ patient }) => {
+    if (user?.role !== 'DIETITIAN') return;
+    notify(`Nouveau patient inscrit : ${patient.firstName} ${patient.lastName}. Attribuez-lui un NAP pour valider son compte.`, {
+      id: `new-patient-${patient.id}`,
+      duration: 10000,
+      icon: '🔔',
+      position: 'top-left',
+      href: '/diet-dashboard#pending-patients',
+    });
+  });
   useSocketEvent('messages_read', refreshUnread);
 
   // Patient : avis quand Clara fixe, déplace ou annule un rendez-vous (le détail est dans la discussion)
