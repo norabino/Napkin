@@ -166,6 +166,7 @@ export default function DietDashboard() {
                       onDismiss={() => markRead(n.id)}
                       onOpen={() => {
                         if (n.type === 'NEW_PATIENT' || !n.patientId) document.getElementById('pending-patients')?.scrollIntoView({ behavior: 'smooth' });
+                        else if (n.type === 'QUESTIONNAIRE') router.push(`/patients/${n.patientId}?tab=questions`);
                         else router.push(`/patients/${n.patientId}`);
                       }}
                       label={`${n.message} (toucher pour ouvrir, glisser pour retirer)`}

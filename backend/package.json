@@ -10,6 +10,7 @@
     "db:translate-ciqual": "tsx translate-foods.ts ./ciqual.csv",
     "db:seed": "tsx seed.ts",
     "db:clean-off": "tsx cleanOff.ts",
+    "qcm:now": "tsx sendQuestionnaire.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

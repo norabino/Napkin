@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { CalendarDays, ChartNoAxesCombined, ChefHat, History, LayoutDashboard, MessagesSquare, NotebookText, Paperclip, ReceiptEuro, ShoppingCart, TrendingUp, Users } from 'lucide-react';
+import { CalendarDays, ChartNoAxesCombined, ChefHat, FileText, History, LayoutDashboard, MessagesSquare, NotebookText, ReceiptEuro, ShoppingCart, TrendingUp, Users } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { notify } from '@/lib/notify';
 import Logo from '@/components/Logo';
@@ -57,7 +57,14 @@ export default function Header() {
     notify(`Clara a donné son avis sur votre ${MEAL_LABELS[mealType].toLowerCase()} du ${day}.`, { id: `meal-comment-${comment.id}`, duration: 8000, icon: comment.emoji ?? '💬', href: '/history' });
   });
 
-  // Patient : nouveau rapport de pesée Renpho déposé par Clara
+  // Patient : QCM du dimanche 20 h, retour de Clara sur la semaine, nouveau rapport Renpho
+  useSocketEvent<{ id: string }>('questionnaire_ready', ({ id }) => {
+    notify('Le QCM est prêt : quelques questions sur votre semaine.', { id: `questionnaire-${id}`, duration: 15000, icon: '📝', href: '/questionnaire' });
+  });
+  useSocketEvent<{ id: string; feedback: string | null }>('questionnaire_feedback', ({ id, feedback }) => {
+    if (!feedback) return;
+    notify('Clara a répondu à votre questionnaire de la semaine.', { id: `questionnaire-feedback-${id}`, duration: 8000, icon: '💬', href: '/documents?vue=questions' });
+  });
   useSocketEvent<{ id: string }>('renpho_report_added', ({ id }) => {
     notify('Nouveau rapport de pesée Renpho disponible.', { id: `renpho-${id}`, duration: 8000, icon: '⚖️', href: '/documents' });
   });
@@ -115,7 +122,7 @@ export default function Header() {
     { href: '/shopping', label: 'Liste de courses', description: 'À acheter et dans le panier', Icon: ShoppingCart },
     { href: '/progress', label: 'Progression', description: 'Poids, pesées et activité', Icon: TrendingUp },
     { href: '/invoices', label: 'Mes factures', description: 'Vos factures réglées, en PDF', Icon: ReceiptEuro },
-    { href: '/documents', label: 'Mes documents', description: 'Ordonnance et documents pour Clara', Icon: Paperclip },
+    { href: '/documents', label: 'Mes PDF', description: 'Rapports Renpho, questionnaires, documents', Icon: FileText },
   ];
 
   const navLink = ({ href, label, Icon, badge }: NavLink) => {

@@ -37,6 +37,7 @@ import {
 import { invoiceFileName, renderInvoicePdf } from './invoicePdf';
 import { recipeFileName, renderRecipePdf } from './recipePdf';
 import { renderPdfPages } from './pdfPreview';
+import { FEEDBACK_MAX, QUESTIONS, lastSendWeek, parseAnswers, questionnaireFileName, renderQuestionnairePdf, type Answers, type Question } from './questionnaire';
 import { parseDietitianFood } from './dietitianFoods';
 import { mailConfigured, mailMode, sendMail } from './mailer';
 import { DRINKS, MAX_COUNT, MAX_SUGAR_LUMPS, MILKS, SUGAR_CIQUAL, SUGAR_LUMP_GRAMS, defaultVariant, drinkBarcode, drinkFoodName, drinkValues, findDrink, findMilk } from './drinks';
@@ -3193,6 +3194,146 @@ app.get('/api/me/ration-plans', requireAuth(), requireRole('PATIENT'), async (re
 });
 
 // ---------------------------------------------------------------------------
+// Questionnaire de la semaine (src/questionnaire.ts) : envoyé le dimanche à 20 h à chaque patient suivi,
+// rempli par le patient (jauges), lu par Clara (sous-onglet « Questions ») qui peut répondre par écrit.
+// Seul le dernier questionnaire reçu peut être rempli ; le rapport se télécharge en PDF.
+// ---------------------------------------------------------------------------
+const questionnaireSelect = {
+  id: true,
+  patientId: true,
+  weekStart: true,
+  questions: true,
+  answers: true,
+  sentAt: true,
+  completedAt: true,
+  feedback: true,
+  feedbackAt: true,
+  feedbackReadAt: true,
+} satisfies Prisma.WeeklyQuestionnaireSelect;
+
+// Liste d'un patient, la plus récente d'abord ; `answerable` : la dernière, pas encore remplie, patient suivi
+async function listQuestionnaires(patientId: string, active: boolean) {
+  const rows = await prisma.weeklyQuestionnaire.findMany({ where: { patientId }, select: questionnaireSelect, orderBy: { weekStart: 'desc' } });
+  return rows.map((q, i) => ({ ...q, weekStart: q.weekStart.toISOString().slice(0, 10), answerable: active && i === 0 && !q.completedAt }));
+}
+
+// Envoi du dimanche : crée le questionnaire de la semaine pour chaque patient suivi (inscrit avant l'envoi)
+// et le prévient. Idempotent (un par patient et par semaine) : relancé chaque minute, il rattrape un envoi
+// manqué pendant un arrêt du serveur, jusqu'au lundi soir (au-delà, la semaine est passée : rien n'est envoyé).
+const QUESTIONNAIRE_CATCH_UP_MS = 24 * 3600 * 1000;
+let lastQuestionnaireWeek: string | null = null;
+async function sendWeeklyQuestionnaires(now = new Date()) {
+  const { sunday, weekStart } = lastSendWeek(now);
+  if (lastQuestionnaireWeek === weekStart) return;
+  // Dimanche 20 h à Paris ≈ 19 h UTC (une heure d'écart l'été, sans importance pour la fenêtre de rattrapage)
+  if (now.getTime() - new Date(`${sunday}T19:00:00Z`).getTime() > QUESTIONNAIRE_CATCH_UP_MS) {
+    lastQuestionnaireWeek = weekStart;
+    return;
+  }
+  const sentBefore = new Date(`${sunday}T23:59:59Z`);
+  const patients = await prisma.user.findMany({
+    where: { role: 'PATIENT', status: 'ACTIVE', createdAt: { lte: sentBefore }, questionnaires: { none: { weekStart: new Date(weekStart) } } },
+    select: { id: true },
+  });
+  for (const p of patients) {
+    try {
+      const q = await prisma.weeklyQuestionnaire.create({
+        data: { patientId: p.id, weekStart: new Date(weekStart), questions: QUESTIONS as unknown as Prisma.InputJsonValue },
+        select: { id: true },
+      });
+      io.to(userRoom(p.id)).emit('questionnaire_ready', { id: q.id });
+    } catch (err) {
+      // Doublon (envoi concurrent) : déjà créé
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
+    }
+  }
+  if (patients.length) console.log(`Questionnaire de la semaine du ${weekStart} envoyé à ${patients.length} patient(s).`);
+  lastQuestionnaireWeek = weekStart;
+}
+
+// Patient : ses questionnaires (y compris après la fin du suivi, en lecture)
+app.get('/api/me/questionnaires', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  return res.json(await listQuestionnaires(me.id, me.status === 'ACTIVE'));
+});
+
+// Patient : réponses au dernier questionnaire { answers: { [questionId]: number | string } }
+app.post('/api/me/questionnaires/:id', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  if (me.status !== 'ACTIVE') return res.status(403).json({ error: 'Votre suivi est terminé.' });
+  const latest = await prisma.weeklyQuestionnaire.findFirst({ where: { patientId: me.id }, orderBy: { weekStart: 'desc' }, select: questionnaireSelect });
+  if (!latest || latest.id !== param(req, 'id')) return res.status(409).json({ error: 'Ce questionnaire n’est plus ouvert.' });
+  if (latest.completedAt) return res.status(409).json({ error: 'Questionnaire déjà rempli.' });
+  const answers = parseAnswers(latest.questions as unknown as Question[], req.body?.answers);
+  if ('error' in answers) return res.status(400).json(answers);
+
+  const updated = await prisma.weeklyQuestionnaire.update({
+    where: { id: latest.id },
+    data: { answers: answers as Prisma.InputJsonValue, completedAt: new Date() },
+    select: questionnaireSelect,
+  });
+  const notification = await prisma.notification.create({
+    data: { message: `${me.firstName} ${me.lastName} a rempli son questionnaire de la semaine.`, type: 'QUESTIONNAIRE', patientId: me.id },
+  });
+  io.to(DIETITIANS_ROOM).emit('notifications_changed', { notification });
+  io.to(DIETITIANS_ROOM).emit('questionnaire_updated', { patientId: me.id });
+  return res.json({ ...updated, weekStart: updated.weekStart.toISOString().slice(0, 10), answerable: false });
+});
+
+// Patient : retour de Clara lu (fin du badge « Nouveau »)
+app.post('/api/me/questionnaires/:id/read', requireAuth(), requireRole('PATIENT'), async (req, res) => {
+  const me = currentUser(req);
+  await prisma.weeklyQuestionnaire.updateMany({
+    where: { id: param(req, 'id'), patientId: me.id, feedback: { not: null }, feedbackReadAt: null },
+    data: { feedbackReadAt: new Date() },
+  });
+  return res.status(204).end();
+});
+
+// Clara : questionnaires d'un patient (archive comprise)
+app.get('/api/users/:id/questionnaires', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatientOrArchive(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  return res.json(await listQuestionnaires(patient.id, patient.status === 'ACTIVE'));
+});
+
+// Clara : retour écrit sur la semaine { feedback } (vide = retiré), questionnaire rempli d'un patient suivi
+app.put('/api/questionnaires/:id/feedback', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const q = await prisma.weeklyQuestionnaire.findUnique({ where: { id: param(req, 'id') }, select: { id: true, patientId: true, completedAt: true } });
+  if (!q || !(await findPatient(q.patientId))) return res.status(404).json({ error: 'Questionnaire introuvable.' });
+  if (!q.completedAt) return res.status(409).json({ error: 'Le patient n’a pas encore rempli ce questionnaire.' });
+  const feedback = optionalText(req.body?.feedback, FEEDBACK_MAX);
+  const updated = await prisma.weeklyQuestionnaire.update({
+    where: { id: q.id },
+    data: { feedback, feedbackAt: feedback ? new Date() : null, feedbackReadAt: null },
+    select: questionnaireSelect,
+  });
+  const payload = { ...updated, weekStart: updated.weekStart.toISOString().slice(0, 10), answerable: false };
+  io.to(userRoom(q.patientId)).emit('questionnaire_feedback', payload);
+  io.to(DIETITIANS_ROOM).emit('questionnaire_updated', { patientId: q.patientId });
+  return res.json(payload);
+});
+
+// PDF « Rapport hebdomadaire — Questions » : le patient (rempli) ou Clara
+app.get('/api/questionnaires/:id/pdf', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const where: Prisma.WeeklyQuestionnaireWhereInput =
+    me.role === 'DIETITIAN' ? { id: param(req, 'id') } : { id: param(req, 'id'), patientId: me.id, completedAt: { not: null } };
+  const q = await prisma.weeklyQuestionnaire.findFirst({ where, include: { patient: { select: { firstName: true, lastName: true } } } });
+  if (!q) return res.status(404).json({ error: 'Rapport introuvable.' });
+  const pdf = await renderQuestionnairePdf({
+    patientName: `${q.patient.firstName} ${q.patient.lastName}`.trim(),
+    weekStart: q.weekStart,
+    completedAt: q.completedAt,
+    questions: q.questions as unknown as Question[],
+    answers: q.answers as Answers | null,
+    feedback: q.feedback,
+    feedbackAt: q.feedbackAt,
+  });
+  return sendPdf(res, pdf, questionnaireFileName(q.weekStart));
+});
+
+// ---------------------------------------------------------------------------
 // Erreurs (Express 5 transmet automatiquement les rejets des handlers async)
 // ---------------------------------------------------------------------------
 app.use((_req, res) => {
@@ -3237,4 +3378,8 @@ repairPlaceholderFoods().catch((e) => console.error('Réparation des fiches Open
 const PORT = Number(process.env.PORT) || 4000;
 httpServer.listen(PORT, () => {
   console.log(`Serveur Backend démarré sur http://localhost:${PORT}`);
+  // Questionnaire du dimanche 20 h : vérifié au démarrage puis chaque minute
+  const tick = () => sendWeeklyQuestionnaires().catch((err) => console.error('Envoi du questionnaire de la semaine :', err));
+  tick();
+  setInterval(tick, 60_000);
 });

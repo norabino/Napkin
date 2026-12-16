@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { Activity, Archive, ArrowLeft, Calculator, CalendarDays, Check, Gauge, History, Loader2, MessagesSquare, NotebookPen, Paperclip, Pencil, ReceiptEuro, Save, Scale, SlidersHorizontal, StickyNote, Tags, Trash2, Utensils, X, type LucideIcon } from 'lucide-react';
+import { Activity, Archive, ArrowLeft, Calculator, CalendarDays, Check, ClipboardList, Gauge, History, Loader2, MessagesSquare, NotebookPen, Paperclip, Pencil, ReceiptEuro, Save, Scale, SlidersHorizontal, StickyNote, Tags, Trash2, Utensils, X, type LucideIcon } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import {
@@ -30,6 +30,7 @@ import { RecipeFeedbackInbox } from '@/components/RecipeFeedback';
 import PatientBillingPanel from '@/components/PatientBillingPanel';
 import PatientDocuments from '@/components/PatientDocuments';
 import RenphoReports from '@/components/RenphoReports';
+import QuestionnairesPanel from '@/components/QuestionnairesPanel';
 import { Bone, PatientFileSkeleton, SkeletonBlock } from '@/components/Skeleton';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
@@ -197,6 +198,7 @@ export default function PatientPage() {
             <PatientDocuments patientId={patient.id} />
           </div>
         )}
+        {tab === 'questions' && <QuestionnairesPanel patientId={patient.id} readOnly={Boolean(archivedAt)} />}
 
         {tab === 'notes' &&
           (archivedAt ? (
@@ -213,7 +215,7 @@ export default function PatientPage() {
   );
 }
 
-type Tab = 'journal' | 'tracking' | 'history' | 'messages' | 'ration' | 'adjust' | 'weights' | 'appointments' | 'billing' | 'documents' | 'notes';
+type Tab = 'journal' | 'tracking' | 'history' | 'messages' | 'ration' | 'adjust' | 'weights' | 'appointments' | 'billing' | 'documents' | 'questions' | 'notes';
 
 const TABS: { key: Tab; label: string; Icon: LucideIcon; archived: boolean }[] = [
   { key: 'journal', label: 'Journal alimentaire', Icon: Utensils, archived: true },
@@ -226,6 +228,7 @@ const TABS: { key: Tab; label: string; Icon: LucideIcon; archived: boolean }[] =
   { key: 'appointments', label: 'Rendez-vous', Icon: CalendarDays, archived: false },
   { key: 'billing', label: 'Factures', Icon: ReceiptEuro, archived: true },
   { key: 'documents', label: 'Documents', Icon: Paperclip, archived: true },
+  { key: 'questions', label: 'Questions', Icon: ClipboardList, archived: true },
   { key: 'notes', label: 'Notes', Icon: NotebookPen, archived: true },
 ];
 

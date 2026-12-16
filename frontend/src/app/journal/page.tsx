@@ -15,6 +15,7 @@ import GlucoseCard from '@/components/GlucoseCard';
 import ActivitiesCard from '@/components/ActivitiesCard';
 import DayJournal from '@/components/DayJournal';
 import ReceivedRationPlans from '@/components/ReceivedRationPlans';
+import QuestionnaireBanner from '@/components/QuestionnaireBanner';
 import Empty from '@/components/Empty';
 import { sumMacros, todayKey, type Activity, type DayLog, type GlucoseReading, type MealItem, type NutrientTarget, type User } from '@/lib/types';
 import { gaugeStyle, useGaugePop } from '@/lib/gauge';
@@ -171,6 +172,9 @@ export default function Dashboard() {
           </button>
         </div>
       </div>
+
+      {/* QCM de la semaine à remplir, ou retour de Clara à lire */}
+      <QuestionnaireBanner />
 
       {/* Post-it de la diététicienne */}
       {user.pinnedReminder && (

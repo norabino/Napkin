@@ -1,4 +1,4 @@
-.PHONY: all up down clean fclean re install db-import db-seed db-translate db-clean-off typecheck theme tunnel-url tunnel
+.PHONY: all up down clean fclean re install db-import db-seed db-translate db-clean-off qcm-now typecheck theme tunnel-url tunnel
 
 all: up
 
@@ -43,6 +43,9 @@ db-translate:
 # Nettoie les fiches Open Food Facts (non comestibles, valeurs incohérentes) ; `make db-clean-off ARGS=--dry-run` pour simuler
 db-clean-off:
 	docker compose exec backend npm run db:clean-off -- $(ARGS)
+# Envoie tout de suite le questionnaire de la dernière semaine (normalement automatique le dimanche à 20 h)
+qcm-now:
+	docker compose exec backend npm run qcm:now
 # Vérifie les types (backend en strict, frontend) dans les conteneurs
 typecheck:
 	docker compose exec backend npm run typecheck
