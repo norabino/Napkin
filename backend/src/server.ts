@@ -1359,12 +1359,24 @@ async function syncWeightFromHistory(patientId: string) {
   await emitTargetsUpdated(patient.id);
 }
 
-const weightSelect = { id: true, weight: true, date: true, source: true } satisfies Prisma.WeightEntrySelect;
+const weightSelect = { id: true, weight: true, waist: true, hips: true, date: true, source: true } satisfies Prisma.WeightEntrySelect;
 
-// { weight, date? } → pesée validée (une pesée datée d'un jour passé est enregistrée à midi UTC)
-function parseWeighing(body: any): { weight: number; date: Date } | { error: string } {
+// Mensuration facultative en cm (vide = non mesurée)
+function parseMeasure(v: unknown, label: string): number | null | { error: string } {
+  if (v === undefined || v === null || v === '') return null;
+  const n = toNumber(v);
+  if (!(n >= 30 && n <= 300)) return { error: `${label} invalide (30 à 300 cm).` };
+  return Math.round(n * 10) / 10;
+}
+
+// { weight, waist?, hips?, date? } → pesée validée (une pesée datée d'un jour passé est enregistrée à midi UTC)
+function parseWeighing(body: any): { weight: number; waist: number | null; hips: number | null; date: Date } | { error: string } {
   const weight = toNumber(body?.weight);
   if (!(weight >= 20 && weight <= 400)) return { error: 'Poids invalide (20 à 400 kg).' };
+  const waist = parseMeasure(body?.waist, 'Tour de taille');
+  if (waist && typeof waist === 'object') return waist;
+  const hips = parseMeasure(body?.hips, 'Tour de hanches');
+  if (hips && typeof hips === 'object') return hips;
   let date = new Date();
   if (body?.date !== undefined) {
     const day = parseDay(body.date);
@@ -1372,7 +1384,7 @@ function parseWeighing(body: any): { weight: number; date: Date } | { error: str
     // Pesée du jour : on garde l'heure actuelle pour qu'elle passe après les précédentes
     if (day.toISOString().slice(0, 10) !== date.toISOString().slice(0, 10)) date = new Date(day.getTime() + 12 * 3600 * 1000);
   }
-  return { weight, date };
+  return { weight, waist, hips, date };
 }
 
 // Pesée du cabinet (Clara)

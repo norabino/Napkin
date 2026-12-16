@@ -173,10 +173,10 @@ export default function PatientPage() {
 
         {tab === 'weights' &&
           (archivedAt ? (
-            <WeightPanel title="Évolution du poids" weights={weights} deletePath={() => null} onChange={load} />
+            <WeightPanel title="Pesées et mensurations" weights={weights} deletePath={() => null} onChange={load} />
           ) : (
             <WeightPanel
-              title="Évolution du poids"
+              title="Pesées et mensurations"
               hint="Les pesées du cabinet recalculent MB / AET ; les pesées maison du patient sont affichées en lilas."
               weights={weights}
               addPath={`/api/users/${patient.id}/weights`}
@@ -216,7 +216,7 @@ const TABS: { key: Tab; label: string; Icon: LucideIcon; archived: boolean }[] =
   { key: 'messages', label: 'Discussions', Icon: MessagesSquare, archived: false },
   { key: 'ration', label: 'Ration et répartition', Icon: Calculator, archived: true },
   { key: 'adjust', label: 'Ajustements', Icon: SlidersHorizontal, archived: false },
-  { key: 'weights', label: 'Pesées', Icon: Scale, archived: true },
+  { key: 'weights', label: 'Pesées et mensurations', Icon: Scale, archived: true },
   { key: 'appointments', label: 'Rendez-vous', Icon: CalendarDays, archived: false },
   { key: 'billing', label: 'Factures', Icon: ReceiptEuro, archived: true },
   { key: 'documents', label: 'Documents', Icon: Paperclip, archived: true },

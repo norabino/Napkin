@@ -98,6 +98,8 @@ export interface NutritionSettings {
 export interface WeightEntry {
   id: string;
   weight: number;
+  waist: number | null; // tour de taille (cm)
+  hips: number | null; // tour de hanches (cm)
   date: string;
   source: 'CABINET' | 'HOME'; // cabinet (Clara) : recalcule MB / AET ; maison (patient) : affichée seulement
 }

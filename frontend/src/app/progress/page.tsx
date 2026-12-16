@@ -48,6 +48,9 @@ export default function ProgressPage() {
   const first = cabinet[0];
   const delta = first ? user.weight - first.weight : 0;
   const imc = bmi(user.weight, user.height);
+  const lastWaist = [...weights].reverse().find((w) => w.waist !== null);
+  const lastHips = [...weights].reverse().find((w) => w.hips !== null);
+  const cm = (v: number) => `${fmt(v)} cm`;
 
   return (
     <div className="w-full px-4 md:px-8 pb-10 space-y-5">
@@ -55,16 +58,21 @@ export default function ProgressPage() {
         <TrendingUp className="w-6 h-6 text-emerald-400" /> Progression
       </h1>
 
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         <Stat label="Poids (cabinet)" value={`${fmt(user.weight)} kg`} sub={cabinet.length > 1 ? `${delta > 0 ? '+' : ''}${fmt(delta)} kg depuis le début` : undefined} />
         <Stat label="IMC" value={fmt(imc)} sub={bmiCategory(imc)} />
         <Stat label="Dernière pesée maison" value={lastHome ? `${fmt(lastHome.weight)} kg` : '—'} sub={lastHome ? new Date(lastHome.date).toLocaleDateString('fr-FR') : 'aucune pour l’instant'} />
+        <Stat
+          label="Tour de taille / hanches"
+          value={lastWaist || lastHips ? `${lastWaist ? cm(lastWaist.waist!) : '—'} / ${lastHips ? cm(lastHips.hips!) : '—'}` : '—'}
+          sub={lastWaist || lastHips ? `mesuré le ${new Date((lastWaist ?? lastHips)!.date).toLocaleDateString('fr-FR')}` : 'aucune mesure pour l’instant'}
+        />
         <Stat label="Pesées" value={String(weights.length)} sub={`${cabinet.length} au cabinet · ${weights.length - cabinet.length} à la maison`} />
       </section>
 
       <WeightPanel
-        title="Évolution du poids"
-        hint="Ajoutez vos pesées maison : elles s’affichent en lilas. Vos objectifs suivent les pesées faites au cabinet."
+        title="Pesées et mensurations"
+        hint="Ajoutez vos pesées maison, avec si vous le souhaitez vos tours de taille et de hanches : elles s’affichent en lilas. Vos objectifs suivent les pesées faites au cabinet."
         weights={weights}
         addPath="/api/me/weights"
         deletePath={(w) => (w.source === 'HOME' ? `/api/me/weights/${w.id}` : null)}

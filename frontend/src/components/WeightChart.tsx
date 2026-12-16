@@ -6,10 +6,21 @@ import type { WeightEntry } from '@/lib/types';
 const HEIGHT = 200;
 const PAD = { top: 16, right: 16, bottom: 28, left: 40 };
 
-// Courbe de poids : axe des dates proportionnel au temps, réticule + infobulle au survol.
-// Pesées du cabinet en vert (ligne pleine, référence de MB / AET), pesées maison en lilas (pointillés).
-// La liste sous le graphique sert de vue tableau.
-export default function WeightChart({ weights }: { weights: WeightEntry[] }) {
+// Mesures affichables : poids (kg) ou mensurations (cm), choisies au-dessus du graphique (WeightPanel)
+export type Metric = 'weight' | 'waist' | 'hips';
+export const METRICS: { key: Metric; label: string; unit: string; noun: string }[] = [
+  { key: 'weight', label: 'Poids', unit: 'kg', noun: 'pesées' },
+  { key: 'waist', label: 'Tour de taille', unit: 'cm', noun: 'mesures du tour de taille' },
+  { key: 'hips', label: 'Tour de hanches', unit: 'cm', noun: 'mesures du tour de hanches' },
+];
+
+// Courbe d'une mesure : axe des dates proportionnel au temps, réticule + infobulle au survol.
+// Mesures du cabinet en vert (ligne pleine ; le poids du cabinet sert au MB / AET), mesures maison en lilas (pointillés).
+// Seules les pesées où la mesure a été prise comptent. La liste sous le graphique sert de vue tableau.
+export default function WeightChart({ weights: all, metric = 'weight' }: { weights: WeightEntry[]; metric?: Metric }) {
+  const info = METRICS.find((m) => m.key === metric)!;
+  const weights = all.filter((w) => w[metric] !== null);
+  const valueOf = (w: WeightEntry) => w[metric] as number;
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [hover, setHover] = useState<number | null>(null);
@@ -23,14 +34,19 @@ export default function WeightChart({ weights }: { weights: WeightEntry[] }) {
   }, []);
 
   if (weights.length < 2) {
-    return <p className="text-sm text-slate-500">La courbe s&apos;affichera à partir de deux pesées.</p>;
+    // Même conteneur que le graphique : la mesure de largeur reste branchée quand on change de courbe
+    return (
+      <div ref={ref} className="relative w-full">
+        <p className="text-sm text-slate-500 py-6">La courbe s&apos;affichera à partir de deux {info.noun}.</p>
+      </div>
+    );
   }
 
   const times = weights.map((w) => new Date(w.date).getTime());
-  const values = weights.map((w) => w.weight);
+  const values = weights.map(valueOf);
   const tMin = Math.min(...times);
   const tMax = Math.max(...times);
-  // Échelle Y arrondie au kilo, avec 1 kg de marge
+  // Échelle Y arrondie à l'unité (kg ou cm), avec une unité de marge
   const yMin = Math.floor(Math.min(...values)) - 1;
   const yMax = Math.ceil(Math.max(...values)) + 1;
 
@@ -43,7 +59,7 @@ export default function WeightChart({ weights }: { weights: WeightEntry[] }) {
   const yTicks: number[] = [];
   for (let v = yMin; v <= yMax; v += step) yTicks.push(v);
 
-  const points = weights.map((w, i) => ({ x: x(times[i]!), y: y(w.weight), w }));
+  const points = weights.map((w, i) => ({ x: x(times[i]!), y: y(valueOf(w)), w }));
   const line = (pts: typeof points) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
   const cabinet = points.filter((p) => p.w.source !== 'HOME');
   const home = points.filter((p) => p.w.source === 'HOME');
@@ -63,7 +79,7 @@ export default function WeightChart({ weights }: { weights: WeightEntry[] }) {
 
   return (
     <div ref={ref} className="relative w-full">
-      <svg width={width} height={HEIGHT} role="img" aria-label="Évolution du poids">
+      <svg width={width} height={HEIGHT} role="img" aria-label={`Évolution : ${info.label.toLowerCase()}`}>
         {yTicks.map((v) => (
           <g key={v}>
             <line x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} className="stroke-slate-800" strokeWidth={1} />
@@ -114,7 +130,7 @@ export default function WeightChart({ weights }: { weights: WeightEntry[] }) {
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /> Cabinet
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-sky-400" /> Pesée maison
+            <span className="w-2.5 h-2.5 rounded-full bg-sky-400" /> Maison
           </span>
         </p>
       )}
@@ -124,9 +140,11 @@ export default function WeightChart({ weights }: { weights: WeightEntry[] }) {
           className="pointer-events-none absolute -translate-x-1/2 -translate-y-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs shadow-lg whitespace-nowrap"
           style={{ left: active.x, top: active.y - 10 }}
         >
-          <p className="text-slate-100 font-semibold">{active.w.weight.toLocaleString('fr-FR')} kg</p>
+          <p className="text-slate-100 font-semibold">
+            {valueOf(active.w).toLocaleString('fr-FR')} {info.unit}
+          </p>
           <p className="text-slate-400">
-            {new Date(active.w.date).toLocaleDateString('fr-FR')} · {active.w.source === 'HOME' ? 'pesée maison' : 'cabinet'}
+            {new Date(active.w.date).toLocaleDateString('fr-FR')} · {active.w.source === 'HOME' ? 'maison' : 'cabinet'}
           </p>
         </div>
       )}
