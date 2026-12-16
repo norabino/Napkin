@@ -36,6 +36,7 @@ import {
 } from './billing';
 import { invoiceFileName, renderInvoicePdf } from './invoicePdf';
 import { recipeFileName, renderRecipePdf } from './recipePdf';
+import { renderPdfPages } from './pdfPreview';
 import { parseDietitianFood } from './dietitianFoods';
 import { mailConfigured, mailMode, sendMail } from './mailer';
 import { DRINKS, MAX_COUNT, MAX_SUGAR_LUMPS, MILKS, SUGAR_CIQUAL, SUGAR_LUMP_GRAMS, defaultVariant, drinkBarcode, drinkFoodName, drinkValues, findDrink, findMilk } from './drinks';
@@ -112,6 +113,7 @@ const testEmailLimiter = rateLimit('test-email', 5, 15 * 60 * 1000);
 const passwordCheckLimiter = rateLimit('password', 10, 15 * 60 * 1000);
 // Documents du patient (ordonnance en PDF ou photo, ≤ 5 Mo) : data URL plus lourde que le reste de l'API
 app.use('/api/me/documents', express.json({ limit: '8mb' }));
+app.use('/api/users/:id/documents', express.json({ limit: '8mb' })); // rapports Renpho déposés par Clara
 app.use(express.json({ limit: '1mb' })); // photo de profil en base64 à l'inscription
 
 // ---------------------------------------------------------------------------
@@ -2826,7 +2828,19 @@ const DOCUMENT_SIGNATURES: Record<string, (b: Buffer) => boolean> = {
   'image/jpeg': AVATAR_SIGNATURES['image/jpeg']!,
   'image/png': AVATAR_SIGNATURES['image/png']!,
 };
-const documentSelect = { id: true, name: true, mime: true, size: true, createdAt: true } satisfies Prisma.PatientDocumentSelect;
+const documentSelect = {
+  id: true,
+  name: true,
+  mime: true,
+  size: true,
+  category: true,
+  reportDate: true,
+  pageCount: true,
+  createdAt: true,
+} satisfies Prisma.PatientDocumentSelect;
+// Rapports Renpho du plus ancien au plus récent (défilement chronologique), puis les documents du patient
+const documentOrder: Prisma.PatientDocumentOrderByWithRelationInput[] = [{ reportDate: 'asc' }, { createdAt: 'desc' }];
+const MAX_RENPHO_REPORTS = 300;
 
 function parseDocument(body: any): { name: string; mime: string; data: Buffer } | { error: string } {
   const name = typeof body?.name === 'string' ? body.name.trim().replace(/[\\/\r\n"]/g, '_').slice(0, 120) : '';
@@ -2840,9 +2854,10 @@ function parseDocument(body: any): { name: string; mime: string; data: Buffer } 
   return { name, mime, data };
 }
 
+// Documents du patient : les siens et les rapports Renpho déposés par Clara
 app.get('/api/me/documents', requireAuth(), requireRole('PATIENT'), async (req, res) => {
   const me = currentUser(req);
-  return res.json(await prisma.patientDocument.findMany({ where: { patientId: me.id }, select: documentSelect, orderBy: { createdAt: 'desc' } }));
+  return res.json(await prisma.patientDocument.findMany({ where: { patientId: me.id }, select: documentSelect, orderBy: documentOrder }));
 });
 
 // { name, data: data URL } (PDF, JPEG ou PNG ≤ 5 Mo)
@@ -2850,7 +2865,7 @@ app.post('/api/me/documents', requireAuth(), requireRole('PATIENT'), async (req,
   const me = currentUser(req);
   const parsed = parseDocument(req.body);
   if ('error' in parsed) return res.status(400).json(parsed);
-  if ((await prisma.patientDocument.count({ where: { patientId: me.id } })) >= MAX_DOCUMENTS) {
+  if ((await prisma.patientDocument.count({ where: { patientId: me.id, category: 'PATIENT' } })) >= MAX_DOCUMENTS) {
     return res.status(409).json({ error: `${MAX_DOCUMENTS} documents au maximum : supprimez-en un d'abord.` });
   }
   const doc = await prisma.patientDocument.create({ data: { patientId: me.id, ...parsed, size: parsed.data.length }, select: documentSelect });
@@ -2860,7 +2875,7 @@ app.post('/api/me/documents', requireAuth(), requireRole('PATIENT'), async (req,
 
 app.delete('/api/me/documents/:id', requireAuth(), requireRole('PATIENT'), async (req, res) => {
   const me = currentUser(req);
-  const { count } = await prisma.patientDocument.deleteMany({ where: { id: param(req, 'id'), patientId: me.id } });
+  const { count } = await prisma.patientDocument.deleteMany({ where: { id: param(req, 'id'), patientId: me.id, category: 'PATIENT' } });
   if (!count) return res.status(404).json({ error: 'Document introuvable.' });
   io.to(DIETITIANS_ROOM).emit('documents_updated', { patientId: me.id });
   return res.status(204).end();
@@ -2869,7 +2884,74 @@ app.delete('/api/me/documents/:id', requireAuth(), requireRole('PATIENT'), async
 app.get('/api/users/:id/documents', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
   const patient = await findPatientOrArchive(param(req, 'id'));
   if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
-  return res.json(await prisma.patientDocument.findMany({ where: { patientId: patient.id }, select: documentSelect, orderBy: { createdAt: 'desc' } }));
+  return res.json(await prisma.patientDocument.findMany({ where: { patientId: patient.id }, select: documentSelect, orderBy: documentOrder }));
+});
+
+// Rapport Renpho déposé par Clara : { name, data: data URL d'un PDF, reportDate: AAAA-MM-JJ (jour de la pesée) }.
+// Les pages sont converties en images pour l'aperçu ; le patient est prévenu.
+app.post('/api/users/:id/documents', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const parsed = parseDocument(req.body);
+  if ('error' in parsed) return res.status(400).json(parsed);
+  if (parsed.mime !== 'application/pdf') return res.status(400).json({ error: 'Le rapport Renpho doit être un PDF.' });
+  const reportDate = parseDay(req.body?.reportDate);
+  if (!reportDate || reportDate.getTime() > Date.now()) return res.status(400).json({ error: 'Date de la pesée invalide.' });
+  if ((await prisma.patientDocument.count({ where: { patientId: patient.id, category: 'RENPHO' } })) >= MAX_RENPHO_REPORTS) {
+    return res.status(409).json({ error: `${MAX_RENPHO_REPORTS} rapports au maximum pour un patient.` });
+  }
+
+  let pages: Buffer[];
+  try {
+    pages = await renderPdfPages(parsed.data);
+  } catch (err) {
+    console.error('Aperçu du rapport Renpho impossible :', err);
+    return res.status(400).json({ error: 'PDF illisible : impossible d’en faire l’aperçu.' });
+  }
+  if (pages.length === 0) return res.status(400).json({ error: 'PDF sans page lisible.' });
+
+  const doc = await prisma.patientDocument.create({
+    data: {
+      patientId: patient.id,
+      category: 'RENPHO',
+      reportDate,
+      ...parsed,
+      size: parsed.data.length,
+      pageCount: pages.length,
+      pages: { create: pages.map((data, index) => ({ index, data })) },
+    },
+    select: documentSelect,
+  });
+  io.to(DIETITIANS_ROOM).emit('documents_updated', { patientId: patient.id });
+  io.to(userRoom(patient.id)).emit('renpho_report_added', doc);
+  return res.status(201).json(doc);
+});
+
+// Clara retire un rapport Renpho (erreur de patient ou de fichier)
+app.delete('/api/users/:id/documents/:docId', requireAuth(), requireRole('DIETITIAN'), async (req, res) => {
+  const patient = await findPatient(param(req, 'id'));
+  if (!patient) return res.status(404).json({ error: 'Patient introuvable.' });
+  const { count } = await prisma.patientDocument.deleteMany({ where: { id: param(req, 'docId'), patientId: patient.id, category: 'RENPHO' } });
+  if (!count) return res.status(404).json({ error: 'Rapport introuvable.' });
+  io.to(DIETITIANS_ROOM).emit('documents_updated', { patientId: patient.id });
+  io.to(userRoom(patient.id)).emit('documents_updated', { patientId: patient.id });
+  return res.status(204).end();
+});
+
+// Aperçu d'une page d'un rapport Renpho (PNG) : le patient concerné ou Clara
+app.get('/api/documents/:id/pages/:index', requireAuth(), async (req, res) => {
+  const me = currentUser(req);
+  const index = Number(param(req, 'index'));
+  if (!Number.isInteger(index) || index < 0) return res.status(404).json({ error: 'Page introuvable.' });
+  const page = await prisma.documentPage.findFirst({
+    where: { index, document: me.role === 'DIETITIAN' ? { id: param(req, 'id') } : { id: param(req, 'id'), patientId: me.id } },
+    select: { data: true },
+  });
+  if (!page) return res.status(404).json({ error: 'Page introuvable.' });
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.send(Buffer.from(page.data));
 });
 
 // Contenu du document : son auteur ou Clara

@@ -20,7 +20,7 @@ export default function PatientDocuments({ patientId }: { patientId?: string }) 
 
   const load = useCallback(() => {
     apiFetch<PatientDocument[]>(listPath)
-      .then(setDocs)
+      .then((list) => setDocs(list.filter((d) => d.category === 'PATIENT'))) // rapports Renpho : RenphoReports
       .catch((err) => toast.error(err.message));
   }, [listPath]);
 

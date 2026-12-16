@@ -79,11 +79,15 @@ export interface Revenue {
   years: number[];
 }
 
+// PATIENT : déposé par le patient (ordonnance…) ; RENPHO : rapport de pesée déposé par Clara (aperçu en images)
 export interface PatientDocument {
   id: string;
   name: string;
   mime: string;
   size: number;
+  category: 'PATIENT' | 'RENPHO';
+  reportDate: string | null; // rapport Renpho : jour de la pesée
+  pageCount: number;
   createdAt: string;
 }
 

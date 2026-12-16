@@ -29,6 +29,7 @@ import DayCheckPill from '@/components/DayCheckPill';
 import { RecipeFeedbackInbox } from '@/components/RecipeFeedback';
 import PatientBillingPanel from '@/components/PatientBillingPanel';
 import PatientDocuments from '@/components/PatientDocuments';
+import RenphoReports from '@/components/RenphoReports';
 import { Bone, PatientFileSkeleton, SkeletonBlock } from '@/components/Skeleton';
 
 const fmt = (n: number, digits = 1) => n.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
@@ -190,7 +191,12 @@ export default function PatientPage() {
 
         {/* Factures et documents : l'archivage n'y touche pas */}
         {tab === 'billing' && <PatientBillingPanel patientId={patient.id} />}
-        {tab === 'documents' && <PatientDocuments patientId={patient.id} />}
+        {tab === 'documents' && (
+          <div className="space-y-6">
+            <RenphoReports patientId={patient.id} readOnly={Boolean(archivedAt)} />
+            <PatientDocuments patientId={patient.id} />
+          </div>
+        )}
 
         {tab === 'notes' &&
           (archivedAt ? (

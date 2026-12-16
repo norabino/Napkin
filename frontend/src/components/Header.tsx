@@ -57,6 +57,11 @@ export default function Header() {
     notify(`Clara a donné son avis sur votre ${MEAL_LABELS[mealType].toLowerCase()} du ${day}.`, { id: `meal-comment-${comment.id}`, duration: 8000, icon: comment.emoji ?? '💬', href: '/history' });
   });
 
+  // Patient : nouveau rapport de pesée Renpho déposé par Clara
+  useSocketEvent<{ id: string }>('renpho_report_added', ({ id }) => {
+    notify('Nouveau rapport de pesée Renpho disponible.', { id: `renpho-${id}`, duration: 8000, icon: '⚖️', href: '/documents' });
+  });
+
   // Fin de prise en charge décidée par Clara : l'onglet Discussions disparaît, le post-it aussi
   useSocketEvent<{ user: User }>('patient_archived', ({ user: fresh }) => {
     updateSessionUser(fresh);

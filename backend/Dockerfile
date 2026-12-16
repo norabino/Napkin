@@ -2,7 +2,8 @@ FROM node:20-alpine
 
 # Prisma a besoin d'OpenSSL : sans lui, le moteur de migration ne se charge pas
 # ("Could not parse schema engine response") et le conteneur redémarre en boucle.
-RUN apk add --no-cache openssl
+# poppler-utils (pdftoppm) : aperçu en images des rapports Renpho (src/pdfPreview.ts)
+RUN apk add --no-cache openssl poppler-utils
 
 WORKDIR /app
 
