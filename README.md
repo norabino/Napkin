@@ -11,13 +11,16 @@ Un patient s'inscrit, la diététicienne valide son compte en lui attribuant un 
 - Objectifs du jour : métabolisme de base (formule de Black) × NAP, répartition protéines / glucides / lipides, fibres, nutriments suivis selon le profil
 - Historique en calendrier hebdomadaire (repas × jours, hydratation, activité ; avis de la diététicienne par repas), pesées à domicile, recettes (personnelles ou reçues de la diététicienne, avec avis, téléchargeables en PDF ou imprimables), planning de la semaine (jours dépliables, repas glissé vers le journal du jour), liste de courses (par rayon ou par repas)
 - Messagerie en temps réel, rendez-vous, plans alimentaires reçus, factures réglées, dépôt de documents (ordonnances…)
+- Mes PDF : rapports de pesée Renpho à faire défiler dans le temps, questionnaire de la semaine (envoyé le dimanche à 20 h, jauges de satisfaction) avec le retour écrit de la diététicienne, en PDF
+- Pesées à domicile avec tours de taille et de hanches, courbe au choix
 - Paramètres : email, mot de passe, thème clair ou sombre (palettes, couleurs du texte, du fond, des encarts…), suppression du compte (RGPD)
 
 **Côté diététicienne**
 - Validation des inscriptions, fiche patient en sous-onglets (journal alimentaire, suivi, historique, discussion, ration et répartition, objectifs, pesées cabinet avec import Renpho CSV, étiquettes de suivi, notes privées, archivage)
 - Tableau « Ration et répartition » par patient avec export PDF et envoi au patient
 - Recettes partagées et suivi des recettes non aimées ; aliments créés par la diététicienne, proposés à tous les patients
-- Agenda des rendez-vous
+- Agenda du jour (heure par heure, patient et motif de chaque rendez-vous)
+- Rapports Renpho (PDF) déposés sur la fiche, réponses aux questionnaires de la semaine (sous-onglet Questions) avec retour écrit, mensurations dans les pesées
 - Facturation (micro-entreprise) : numérotation chronologique sans trou, factures PDF envoyées par email au paiement, chiffre d'affaires par trimestre, livre des recettes exportable en CSV
 
 ## Stack
